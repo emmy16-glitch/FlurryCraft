@@ -327,6 +327,10 @@ export class Player {
     if ((B.SHAPE[id] === 1 || id === B.TORCH) && !g.supported(px, py, pz, id)) return false;
     if (id === B.CACTUS && w.getBlock(px, py - 1, pz) !== B.SAND && w.getBlock(px, py - 1, pz) !== B.CACTUS) return false;
     w.setBlock(px, py, pz, id);
+    // Genuine hand placement: the only caller of the Lofi quest counter.
+    // (System placements — Smart Build, blueprints, dungeons — go through
+    // World.setBlock directly and must not complete the quest.)
+    g.flurry?.countPlayerPlacement(px, py, pz, cur, id);
     g.sound.play('place', { sound: B.BLOCKS[id].sound, pos: { x: px + 0.5, y: py + 0.5, z: pz + 0.5 } });
     this.consumeHeld();
     return true;

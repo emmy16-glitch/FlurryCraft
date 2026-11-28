@@ -72,7 +72,7 @@ const game = window.game = {
     if (this.items.length > 260) this.items.shift().remove();
   },
   releasePointer() { if (document.pointerLockElement) document.exitPointerLock(); },
-  requestPointer() { if (touchMode) return; setTimeout(() => { if (!locked() && game.state === 'play' && !ui.isOpen && !game.paused && !lockFail) { lockFail = true; ui.toast('Mouse capture blocked by this browser' + (window.isSecureContext ? '' : ' (page is not HTTPS)') + ': steer by moving the cursor left/right/up/down of screen centre'); } }, 700); try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} },
+  requestPointer() { if (touchMode) return; setTimeout(() => { if (!locked() && game.state === 'play' && !ui.isOpen && !game.paused && !lockFail && document.getElementById('flurryModal')?.style.display !== 'flex') { lockFail = true; ui.toast('Mouse capture blocked by this browser' + (window.isSecureContext ? '' : ' (page is not HTTPS)') + ': steer by moving the cursor left/right/up/down of screen centre'); } }, 700); try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} },
   supported(x, y, z, id) {
     const w = this.world;
     if (B.SOLID[w.getBlock(x, y - 1, z)]) return true;
@@ -156,7 +156,7 @@ game.onEquip = () => game.achieve('suit');
 
 // ---------------------------------------------------------------- input
 const keys = {}; let mouseL = false, mouseR = false, rightPressed = false, lastSpace = 0;
-let lockFail = false, dragging = false, everLocked = false, mouseX = 0, mouseY = 0, mouseIn = false;
+let lockFail = false, dragging = false, everLocked = false, mouseX = 0, mouseY = 0, mouseIn = false, mouseOverCanvas = false;
 document.documentElement.addEventListener('mouseleave', () => { mouseIn = false; });
 const locked = () => document.pointerLockElement === canvas;
 const controlOn = () => locked() || lockFail || touchMode;
@@ -168,13 +168,13 @@ document.addEventListener('pointerlockchange', () => {
 });
 function showPause(v) { game.paused = v; if (v) game.resetTouchControls?.(); $('pause').style.display = v ? 'flex' : 'none'; if (v) { $('pRender').value = settings.render; $('pRenderV').textContent = settings.render; } }
 document.addEventListener('mousemove', (e) => {
-  mouseX = e.clientX; mouseY = e.clientY; mouseIn = true;
+  mouseX = e.clientX; mouseY = e.clientY; mouseIn = true; mouseOverCanvas = e.target === canvas;
   if (!locked() || game.paused || ui.isOpen || player.dead) return;
   const s = 0.0022 * settings.sens / 100;
   player.yaw -= e.movementX * s; player.pitch -= e.movementY * s; player.pitch = Math.max(-1.5533, Math.min(1.5533, player.pitch));
 });
 document.addEventListener('mousedown', (e) => {
-  const interactiveUI=game.tourActive||(e.target&&e.target.closest&&e.target.closest('#pause,#screen,#death,#touch,#flurryModal,#fcJudgeTour,#fcQuickMenu,#flurryActions,#fcAdventurePill,#fcDungeonEntry,#fcMiniMap,#fcNavBeacon,#fcInspectLandmark,#fcTalkLofi'));
+  const interactiveUI=game.tourActive||(e.target&&e.target.closest&&e.target.closest('#pause,#screen,#death,#touch,#flurryModal,#fcJudgeTour,#fcQuickMenu,#flurryActions,#fcAdventurePill,#fcDungeonEntry,#fcMiniMap,#fcNavBeacon,#fcInspectLandmark,#fcTalkLofi,#hotbar,#fcBlueprintPreview,#fcSurvivalVitals,#fcSiegeHUD,#fcExpeditionTracker'));
   if (game.state === 'play' && !game.paused && !ui.isOpen && !player.dead && !locked() && !touchMode && !interactiveUI) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (err) {} }
   if (game.state !== 'play') return;
   if (game.paused || ui.isOpen || interactiveUI) return;
@@ -212,7 +212,7 @@ function pickBlock() {
   for (let i = 0; i < 9; i++) if (player.inv[i] && player.inv[i].id === id) { player.sel = i; return; }
   if (player.creative && B.ITEMS[id]) { let slot = player.inv.findIndex((s, i) => i < 9 && !s); if (slot < 0) slot = player.sel; player.inv[slot] = { id, n: 64 }; player.sel = slot; ui.dirtyInv = true; }
 }
-canvas.addEventListener('click', () => { if (game.state === 'play' && !game.paused && !ui.isOpen && !player.dead && !locked() && !touchMode) { lockFail = false; game.requestPointer(); } });
+canvas.addEventListener('click', () => { if (game.state !== 'play' || game.paused || ui.isOpen || player.dead || touchMode) return; if (game.flurry?.tryClickLofi?.()) return; if (!game.tourActive && !locked()) { lockFail = false; game.requestPointer(); } });
 
 // ---------------------------------------------------------------- selection + crack + hand
 const selBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)), new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.85 }));
@@ -500,7 +500,9 @@ function startGame(cont, id) {
     if (result !== false && game.flurry) {
       game.flurry.recordChange(world, x, y, z, old, id);
       game.adventure?.trackBlock(world,x,y,z,old,id);
-      if (!game.flurry.isApplyingEdit()) game.flurry.countPlayerPlacement(x, y, z, old, id);
+      // The Lofi "place 8 blocks" quest counts hand placements only, via
+      // Player.rightAction — not this wrapper, which also sees Smart Build,
+      // blueprint installs, dungeon construction and falling blocks.
       // Local preview points only; these events are not proof for crypto payouts.
       if(!game.flurry.isApplyingEdit()&&game.state==='play'&&
         old===B.AIR&&id!==B.AIR&&!player.creative&&
@@ -536,17 +538,31 @@ function startGame(cont, id) {
     $('bar').firstChild.style.width = (ok / total * 100) + '%';
     if (ok < total && frames++ < 2000) { requestAnimationFrame(prime); return; }
     if (!save) {
-      // find open ground: not under a tree canopy
+      // find open ground: not under a tree canopy, not inside a trunk, and
+      // not beside a pit. The old check only rejected oak LOG: in this
+      // permanently snowy world almost every tree is spruce, so a spawn
+      // could sit inside a spruce trunk and the collision guard below would
+      // push the player up out of the canopy — then they fell back down.
+      const isTree = (b) => b === B.LEAVES || b === B.LOG || b === B.SPRUCE_LOG || b === B.BIRCH_LOG;
       const cx0 = Math.floor(player.x), cz0 = Math.floor(player.z); let best = null;
       search: for (let r = 0; r < 14; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
         const x = cx0 + dx, z = cz0 + dz; let y = CH - 1;
         while (y > 0 && !world.getBlock(x, y, z)) y--;
         const top = world.getBlock(x, y, z);
-        if (top === B.LEAVES || top === B.LOG || top === B.WATER || top === B.ICE || top === B.CACTUS || y <= SEA + 1) continue;
+        if (isTree(top) || top === B.WATER || top === B.ICE || top === B.CACTUS || y <= SEA + 1) continue;
         if (B.SHAPE[top] === 1) { y--; }
-        let cramped = false; for (let ax = -2; ax <= 2 && !cramped; ax++) for (let az = -2; az <= 2 && !cramped; az++) for (let ay = 1; ay <= 4; ay++) { const nb = world.getBlock(x + ax, y + ay, z + az); if (nb === B.LEAVES || nb === B.LOG) { cramped = true; break; } }
+        let cramped = false; for (let ax = -2; ax <= 2 && !cramped; ax++) for (let az = -2; az <= 2 && !cramped; az++) for (let ay = 1; ay <= 4; ay++) { const nb = world.getBlock(x + ax, y + ay, z + az); if (isTree(nb)) { cramped = true; break; } }
         if (cramped) continue;
+        // No pit edge within 3 blocks: the ground must not drop more than
+        // 3 blocks (the fall-damage threshold) next to the spawn.
+        let pit = false;
+        for (let px = -3; px <= 3 && !pit; px++) for (let pz = -3; pz <= 3 && !pit; pz++) {
+          let gy = y + 2;
+          while (gy > y - 12 && !world.getBlock(x + px, gy, z + pz)) gy--;
+          if (y - gy > 3) pit = true;
+        }
+        if (pit) continue;
         best = { x: x + 0.5, y: y + 1, z: z + 0.5 }; break search;
       }
       if (best) { player.x = best.x; player.y = best.y; player.z = best.z; }
@@ -641,18 +657,23 @@ function frame(now) {
   // Full-screen in-game panels are non-combat spaces: prevent accidental
   // mining, movement and monster attacks while reading progress or building.
   const flurryDialogOpen=document.getElementById('flurryModal')?.style.display==='flex';
+  const quickMenuEl=document.getElementById('fcQuickMenu');
+  const quickMenuOpen=!!quickMenuEl&&!quickMenuEl.hidden;
   const active = !game.paused&&!flurryDialogOpen;
   // Menus and death must drain gestures, not merely hide the touch controls.
   // Otherwise a touch released over a dialog can resume mining after close.
   if (game.touch && (!active || ui.isOpen || player.dead)) game.resetTouchControls?.();
   game.time += dt; $('toasts').style.display = ui.isOpen ? 'none' : 'block';
   if (active) {
-    const open = ui.isOpen || player.dead;
+    const open = ui.isOpen || player.dead || quickMenuOpen;
     input.fwd = open ? 0 : (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0); input.strafe = open ? 0 : (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
     input.jump = !open && !!keys.Space; input.sneak = !open && (!!keys.KeyC || !!keys.ControlLeft); input.sprint = !open && (!!keys.ShiftLeft || !!keys.ShiftRight);
     input.guard = !open && !!keys.KeyG;
     input.left = !open && mouseL && controlOn(); input.attackPressed=false; input.right = !open && mouseR && controlOn(); input.rightPressed = rightPressed && !open; rightPressed = false;
-    if (!open && lockFail && !locked() && mouseIn && !game.touchMode) { const dz = (v) => { const a = Math.abs(v); return a < 0.12 ? 0 : Math.sign(v) * (a - 0.12) / 0.88; }; const nx = (mouseX - innerWidth / 2) / (innerWidth / 2), ny = (mouseY - innerHeight / 2) / (innerHeight / 2); player.yaw -= dz(nx) * 3.0 * dt * settings.sens / 100; player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch - dz(ny) * 2.0 * dt * settings.sens / 100)); }
+    // Fallback steering (pointer lock unavailable) only while the cursor is
+    // actually over the 3D canvas. Hovering/clicking a HUD button, the Quick
+    // Menu, or the guided tour must never swing the camera.
+    if (!open && lockFail && !locked() && mouseIn && mouseOverCanvas && !game.tourActive && !game.touchMode) { const dz = (v) => { const a = Math.abs(v); return a < 0.12 ? 0 : Math.sign(v) * (a - 0.12) / 0.88; }; const nx = (mouseX - innerWidth / 2) / (innerWidth / 2), ny = (mouseY - innerHeight / 2) / (innerHeight / 2); player.yaw -= dz(nx) * 3.0 * dt * settings.sens / 100; player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch - dz(ny) * 2.0 * dt * settings.sens / 100)); }
     if (!open && (keys.ArrowLeft || keys.ArrowRight || keys.ArrowUp || keys.ArrowDown)) { player.yaw += ((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0)) * 2 * dt; player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch + ((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0)) * 1.6 * dt)); }
     if (!open && game.touch) { const T = game.touch; input.attackPressed=!!T.attackPressed;T.attackPressed=false; input.fwd = Math.max(-1, Math.min(1, input.fwd + T.fwd)); input.strafe = Math.max(-1, Math.min(1, input.strafe + T.strafe)); input.jump = input.jump || T.jump; input.sneak = input.sneak || T.sneak; input.sprint = input.sprint || T.sprint; input.left = input.left || T.left; input.right = input.right || T.right; input.rightPressed = input.rightPressed || T.rightPressed; input.guard = input.guard || T.guard; T.rightPressed = false; }
     if (game.force) Object.assign(input, game.force);

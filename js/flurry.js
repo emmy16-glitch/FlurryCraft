@@ -323,7 +323,12 @@ export function initFlurry(game) {
     if(game.state!=='play'||!game.world)return;
     const p=game.player,sp=p.spawn;
     if(!sp||!Number.isFinite(sp.x)||!Number.isFinite(sp.z)){notify(game,'Spawn not available');return;}
-    enterBuildMode();
+    // Return to Spawn must NOT flip the world to Creative: enterBuildMode()
+    // sets player.creative and persists settings.mode='c', which hides the
+    // health/food HUD, refuses Frost Ruins dungeon combat, and auto-completes
+    // the wood quest (firing a false "place 8 blocks" toast) — permanently,
+    // because the flipped mode is then saved with the world. Flying alone
+    // (already set below) is enough to get back down safely; landing ends it.
     game.tp(sp.x,Math.min(88,Math.max(8,sp.y+10)),sp.z);
     p.vx=p.vy=p.vz=0;p.onGround=false;p.flying=true;third=false;
     notify(game,'Back at spawn. Flying on.');
@@ -353,9 +358,12 @@ export function initFlurry(game) {
   menuItem('Switch Camera',()=>{third=!third;notify(game,third?'Third person':'First person');});
   menuItem('My Yeti',()=>showCustomizer());
   menuItem('Fly On / Off',()=>{
-    const p=game.player;enterBuildMode();p.flying=!p.flying;
+    // Fly is just flight: it must not silently flip the world to Creative
+    // (the old enterBuildMode() call did, hiding the HUD and blocking
+    // dungeons). Landing ends flight on its own.
+    const p=game.player;p.flying=!p.flying;
     if(p.flying)p.vy=0;
-    notify(game,p.flying?'Flying on':'Flying off');
+    notify(game,p.flying?'Flying on — land to stop flying':'Flying off');
   });
   const dayButton=menuItem('☀ Always Daytime',toggleDay);
   const weatherButton=menuItem('Weather: '+weatherProfile(winterMode).label,()=>{
@@ -426,7 +434,7 @@ export function initFlurry(game) {
   else {const newWorldButton=$('bNew');newWorldButton?.insertAdjacentElement('afterend',menuButton);}
   menuButton.addEventListener('click', () => showCustomizer());
 
-  const close = () => { overlay.style.display='none'; panel.replaceChildren(); panel.classList.remove('fc-studio-wide','fc-sui-panel','fc-map-panel'); };
+  const close = () => { overlay.style.display='none'; panel.replaceChildren(); panel.classList.remove('fc-studio-wide','fc-sui-panel','fc-map-panel'); if (game.state==='play' && !game.tourActive) game.requestPointer(); };
   overlay.addEventListener('pointerdown', e => { if(e.target===overlay) close(); });
   const make = (tag,text,parent=panel) => { const el=document.createElement(tag); if(text!==undefined) el.textContent=text; parent.appendChild(el); return el; };
   const button = (title, fn, muted=false) => {const el=make('button',title); if(muted)el.className='muted'; el.addEventListener('click',fn); return el;};
@@ -543,6 +551,23 @@ export function initFlurry(game) {
       });
     }
     button('Open Expedition Board',()=>game.rewards.open(),true);
+    // A world stuck in Creative (e.g. flipped by the old Return-to-Spawn
+    // bug) must always have a way back. Rendered every time from live state
+    // — no one-time flag — so it can never vanish after a first visit.
+    if(game.player.creative){
+      button('⚔ Switch to Survival',()=>{
+        const p=game.player;
+        p.creative=false;
+        if(!game.settings.diff)game.settings.diff=1;
+        game.settings.mode='s';
+        game.difficulty=[0,1,1.5][game.settings.diff]??1;
+        try{localStorage.setItem('flurrycraft_settings_v1',JSON.stringify(game.settings));}catch{}
+        game.saveRewards?.();
+        close();
+        notify(game,'Survival mode on — health, hunger and monsters are live now.');
+        openLofiDialogue();
+      });
+    }
     button('📖 Explorer Journal',()=>game.journal.open(),true);
     // Lofi now offers skill and exploration objectives beyond the story chain.
     const winter=game.rewards.winterTrials();
@@ -559,7 +584,27 @@ export function initFlurry(game) {
     }
     return true;
   }
-  const complete = () => {quest=Math.min(4,quest+1); save(QUEST,quest); placed=0; lastQuestText=''; notify(game,quest===4?'Lofi: Amazing! You are a true Yeti creator!':'Quest completed! '+questNames[quest]);};
+  // Clicking Lofi (not just the F key) opens his dialogue: when the player
+  // is within talk range and Lofi is roughly under the crosshair, a canvas
+  // click talks instead of re-capturing the mouse. Returns true when the
+  // dialogue opened, so the caller can skip pointer-lock handling.
+  function tryClickLofi(){
+    if(game.state!=='play'||game.paused||game.player.dead||
+      game.ui.isOpen||overlay.style.display==='flex'||
+      !npcPosition)return false;
+    const p=game.player;
+    if(!nearLofi(p,npcPosition))return false;
+    const dx=npcPosition.x-p.x,dy=(npcPosition.y+1.2)-p.eyeY,dz=npcPosition.z-p.z;
+    const dist=Math.hypot(dx,dy,dz);
+    if(dist<0.5)return openLofiDialogue();
+    const cp=Math.cos(p.pitch),fx=-Math.sin(p.yaw)*cp,fy=Math.sin(p.pitch),fz=-Math.cos(p.yaw)*cp;
+    if((dx*fx+dy*fy+dz*fz)/dist<0.93)return false;
+    return openLofiDialogue();
+  }
+  // Name the quest that just finished BEFORE advancing: the old code
+  // incremented first and toasted the NEXT quest's name, so completing the
+  // wood quest falsely announced "place 8 blocks".
+  const complete = () => {const done=questNames[quest]; quest=Math.min(4,quest+1); save(QUEST,quest); placed=0; lastQuestText=''; notify(game,quest===4?'Lofi: Amazing! You are a true Yeti creator!':'Quest completed! '+done);};
   creatorStudio=initCreatorStudioUI({
     game,B,panel,openDialog:open,closeDialog:close,showCapture:showBlueprint,
     startPreview,notify,onMintTestnet:blueprint=>suiMarket.open({blueprint})
@@ -1132,6 +1177,26 @@ export function initFlurry(game) {
       p.pitch=0;
     }
     if(isNew)notify(game,'❄️ Welcome! Meet Lofi by the starter shack.');
+    if(isNew&&game.isJudgeDemo&&!p.creative){
+      // A judge must be able to fight within the first minutes. Natural
+      // spawning refuses the 19-block ring around spawn, so without this the
+      // demo can have no combat at all. One Frostling, 20+ blocks out
+      // (outside that ring, far enough to arrive after the tour starts),
+      // on open ground, clear of Lofi and the shack.
+      const kind=game.adventure?.roamingKind?.()||'frostling';
+      for(let attempt=0;attempt<8;attempt++){
+        const a=attempt*0.9+0.6,d=20+attempt*1.0;
+        const x=Math.floor(p.spawn.x+Math.cos(a)*d)+0.5;
+        const z=Math.floor(p.spawn.z+Math.sin(a)*d)+0.5;
+        const y=w.gen.column(Math.floor(x),Math.floor(z)).h+1;
+        if(!w.loaded(Math.floor(x),Math.floor(z)))continue;
+        if(w.getBlock(Math.floor(x),y,Math.floor(z))!==B.AIR)continue;
+        if(!B.SOLID[w.getBlock(Math.floor(x),y-1,Math.floor(z))])continue;
+        if(Math.hypot(x-npcPosition.x,z-npcPosition.z)<8)continue;
+        try{game.mobs.push(new game.Mob(game,kind,x,y+0.05,z));}catch{/* unknown kind: skip */}
+        break;
+      }
+    }
   }
   function updatePlacementGhost(isPlaying){
     placementGhost.visible=false;
@@ -1196,8 +1261,10 @@ export function initFlurry(game) {
     lofiPoll-=dt;
     if(lofiPoll<=0){
       lofiPoll=.18;
+      // The tour's first step IS "Meet Lofi": the talk prompt and the F key
+      // must work during the tour, not be suppressed by it.
       const canTalk=nearLofi(p,npcPosition)&&!p.dead&&!game.ui.isOpen&&
-        !game.tourActive&&!game.paused&&overlay.style.display!=='flex'&&
+        !game.paused&&overlay.style.display!=='flex'&&
         menu.hidden&&!previewState;
       lofiPrompt.style.display=canTalk?'block':'none';
       if(canTalk){
@@ -1227,9 +1294,12 @@ export function initFlurry(game) {
       if(text!==lastQuestText){lastQuestText=text;questView.replaceChildren();const strong=document.createElement('strong');strong.textContent='❄️ '+text.split('|')[0];questView.appendChild(strong);questView.appendChild(document.createTextNode(text.split('|')[1]));}
     }
   }
-  // Only count player placements within reach, never world generation.
+  // Only count genuine hand placements within reach (called from
+  // Player.rightAction). System placements never reach this function, so no
+  // edit-history guard is needed — and hand placements in Creative run
+  // inside an edit transaction, so an applying-guard would wrongly skip them.
   const countPlayerPlacement = (x,y,z,oldId,newId) => {
-    if(editHistory.applying||game.state!=='play'||quest!==2||oldId!==B.AIR||newId===B.AIR)return;
+    if(game.state!=='play'||quest!==2||oldId!==B.AIR||newId===B.AIR)return;
     const p=game.player;
     if(Math.hypot(x-p.x,y-p.y,z-p.z)<7)placed++;
   };
@@ -1290,7 +1360,7 @@ export function initFlurry(game) {
   all.style.pointerEvents='auto';
   all.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();showBuildMenu();});
   hotbar.appendChild(all);
-  game.flurry={update,onWorldReady,openLofiDialogue,guideToLofi,
+  game.flurry={update,onWorldReady,openLofiDialogue,tryClickLofi,guideToLofi,
     getLofiPosition:()=>npcPosition?{...npcPosition}:null,
     countPlayerPlacement,recordChange,isApplyingEdit:()=>editHistory.applying,buildInProgress:()=>!!buildJob,isThird:()=>third,daylightLocked:()=>brightWorld,openBlockLibrary:showBuildMenu,openCreatorStudio:()=>creatorStudio.open(),openMarketplace:()=>suiMarket.open(),startJudgeTour:()=>judgeTour.start(),showSmartBuilder,undoEdit:undoSmartBuild,redoEdit:redoLastEdit};
   document.addEventListener('keydown', e=>{
@@ -1318,7 +1388,7 @@ export function initFlurry(game) {
     // G is reserved for Sword Guard; N opens the building catalog.
     if(e.code==='KeyN')showBuildMenu();
     if(e.code==='KeyF'&&!e.repeat&&menu.hidden&&overlay.style.display!=='flex'&&
-      !previewState&&!game.tourActive){
+      !previewState){
       e.preventDefault();
       // Lofi remains first priority near his shack; elsewhere F opens the
       // nearest genuine winter landmark, if the player is standing beside it.
