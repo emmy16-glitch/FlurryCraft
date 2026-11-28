@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js';
-import { Arrow } from './entities.js';
-import { assistedMeleeTarget } from './combat-targeting.js';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js';
+import * as B from './blocks.js?v=2';
+import { Arrow } from './entities.js?v=2';
+import { assistedMeleeTarget } from './combat-targeting.js?v=2';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=2';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=2';
 
 const REACH = 5.0;
 export class Player {
@@ -223,12 +223,15 @@ export class Player {
     for (const m of g.mobs) {
       if (m.dead || m.deadT > 0) continue;
       const t = rayAABB(ex, ey, ez, dx, dy, dz, m.x - m.hw, m.y, m.z - m.hw, m.x + m.hw, m.y + m.h, m.z + m.hw);
-      if (t !== null && t <= 3.8 && (!hit || t < hit.t) && (!best || t < best.t)) best = { m, t };
+      if (t !== null && t <= reach && (!hit || t < hit.t) && (!best || t < best.t)) best = { m, t };
     }
-    // Normal precise hitboxes stay intact on desktop; Android gets a slight,
-    // strictly wall-aware tolerance for moving arctic creatures.
-    const assist=!best&&g.touchMode?
-      assistedMeleeTarget([ex,ey,ez],[dx,dy,dz],g.mobs,hit?.t??Infinity):null;
+    // Melee aim assist on desktop too, not just touch: a Frostling is only
+    // 0.60 m wide × 1.30 m tall, the eye is at 1.62 m, so a level ray passes
+    // over its head and can never hit it — the exact ray alone made close
+    // sword swings whiff silently. The assist is wall-aware (block raycast
+    // still blocks) and slightly tighter on desktop (4.5 m) than touch.
+    const assist=!best?
+      assistedMeleeTarget([ex,ey,ez],[dx,dy,dz],g.mobs,hit?.t??Infinity,4.5):null;
     this.mobTarget=best?.m||assist||null;
     this.target = this.mobTarget ? null : hit;
   }
@@ -256,7 +259,7 @@ export class Player {
         if (this.digSnd <= 0 && this.mineNeed > 0) { this.digSnd = 0.22; g.sound.play('dig', { sound: B.BLOCKS[t.block].sound, pos: { x: t.x + 0.5, y: t.y + 0.5, z: t.z + 0.5 } }); const av = B.tileAvg(B.BLOCKS[t.block].tiles.side); g.particles.burst(t.x + 0.5 + t.nx * 0.5, t.y + 0.5 + t.ny * 0.5, t.z + 0.5 + t.nz * 0.5, av, 2, 2); }
         if (this.creative) { if (this.mineT >= 0.22 || this.mineNeed === 0 && this.mineT > 0.0) { if (!this.creativeCool || this.creativeCool <= 0) { this.breakBlock(t.x, t.y, t.z); this.creativeCool = 0.25; this.mineKey = ''; } } }
         else if (this.mineT >= this.mineNeed) { this.breakBlock(t.x, t.y, t.z); this.mineKey = ''; this.mineT = 0; }
-      } else { this.mineKey = ''; this.mineT = 0; if (this.swing <= 0 && this.attackCd <= 0) { this.swing = 1; this.attackCd = 0.3; } }
+      } else { this.mineKey = ''; this.mineT = 0; if (this.swing <= 0 && this.attackCd <= 0) { this.swing = 1; this.attackCd = 0.3; g.sound.play('click', { vol: 0.25 }); } }
     } else { this.mineKey = ''; this.mineT = 0; }
     if (this.creativeCool > 0) this.creativeCool -= dt;
     this.mineProgress = this.mineKey && this.mineNeed > 0 ? Math.min(1, this.mineT / this.mineNeed) : 0;

@@ -1,6 +1,6 @@
 // Short, dismissible judge-first walkthrough. It never grants items, XP,
 // cryptocurrency, NFT ownership or simulated wins.
-import {JUDGE_TOUR_STEPS,tourStep} from './judge-tour-core.js';
+import {JUDGE_TOUR_STEPS,tourStep} from './judge-tour-core.js?v=2';
 export function initJudgeTour({game,openAdventure,openBlocks,openRewards,openStudio,openMarketplace,isDialogOpen}){
   let active=false,index=0,lastVisible=false;
   const root=document.createElement('aside');

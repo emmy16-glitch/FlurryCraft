@@ -1,20 +1,21 @@
 import * as THREE from 'three';
-import * as B from './blocks.js';
-import { World, CH, SEA } from './world.js';
-import { BIOME_NAMES } from './worldgen.js';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js';
-import { Sound } from './audio.js';
-import { Player } from './player.js';
-import { UI } from './ui.js';
-import { Mob } from './mobs.js';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js';
-import { Weather } from './weather.js';
-import { initTouch } from './touch.js';
-import { initFlurry } from './flurry.js';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js';
-import { migratePlayerHealth } from './combat-progression.js';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js';
+import * as B from './blocks.js?v=2';
+import { World, CH, SEA } from './world.js?v=2';
+import { BIOME_NAMES } from './worldgen.js?v=2';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=2';
+import { Sound } from './audio.js?v=2';
+import { Player } from './player.js?v=2';
+import { UI } from './ui.js?v=2';
+import { Mob } from './mobs.js?v=2';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=2';
+import { Weather } from './weather.js?v=2';
+import { initTouch } from './touch.js?v=2';
+import { initFlurry } from './flurry.js?v=2';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=2';
+import { migratePlayerHealth } from './combat-progression.js?v=2';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=2';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=2';
+import { createTitleLens } from './title-lens.js?v=2';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -156,34 +157,51 @@ game.onEquip = () => game.achieve('suit');
 
 // ---------------------------------------------------------------- input
 const keys = {}; let mouseL = false, mouseR = false, rightPressed = false, lastSpace = 0;
-let lockFail = false, dragging = false, everLocked = false, mouseX = 0, mouseY = 0, mouseIn = false, mouseOverCanvas = false;
-document.documentElement.addEventListener('mouseleave', () => { mouseIn = false; });
+let lockFail = false, dragging = false, everLocked = false, mouseX = 0, mouseY = 0, mouseIn = false, mouseOverCanvas = false, lastDragX = 0, lastDragY = 0;
+document.documentElement.addEventListener('mouseleave', () => { mouseIn = false; mouseOverCanvas = false; dragging = false; });
 const locked = () => document.pointerLockElement === canvas;
 const controlOn = () => locked() || lockFail || touchMode;
 document.addEventListener('pointerlockerror', () => { lockFail = true; });
 document.addEventListener('pointerlockchange', () => {
   if (locked()) { everLocked = true; lockFail = false; }
+  else { mouseX = innerWidth / 2; mouseY = innerHeight / 2; mouseOverCanvas = false; dragging = false; }
   const modalOpen=document.getElementById('flurryModal')?.style.display==='flex';
   if (!locked() && everLocked && game.state === 'play' && !game.tourActive && !ui.isOpen && !modalOpen && !player.dead && performance.now() - (ui.lastToggle || 0) > 500) showPause(true);
 });
 function showPause(v) { game.paused = v; if (v) game.resetTouchControls?.(); $('pause').style.display = v ? 'flex' : 'none'; if (v) { $('pRender').value = settings.render; $('pRenderV').textContent = settings.render; } }
 document.addEventListener('mousemove', (e) => {
   mouseX = e.clientX; mouseY = e.clientY; mouseIn = true; mouseOverCanvas = e.target === canvas;
+  // Drag-to-look is the ONLY unlocked look path: a genuine mouse drag on
+  // the canvas, at the same calm rate as pointer-locked look. An idle
+  // cursor parked off-centre must never steer the camera (the old
+  // positional fallback pitched it to the sky in under a second).
+  if (dragging && !locked() && !game.paused && !ui.isOpen && !player.dead && mouseOverCanvas) {
+    const s = 0.0022 * settings.sens / 100;
+    const dx = e.movementX || (e.clientX - lastDragX), dy = e.movementY || (e.clientY - lastDragY);
+    player.yaw -= dx * s; player.pitch -= dy * s; player.pitch = Math.max(-1.5533, Math.min(1.5533, player.pitch));
+  }
+  lastDragX = e.clientX; lastDragY = e.clientY;
   if (!locked() || game.paused || ui.isOpen || player.dead) return;
   const s = 0.0022 * settings.sens / 100;
   player.yaw -= e.movementX * s; player.pitch -= e.movementY * s; player.pitch = Math.max(-1.5533, Math.min(1.5533, player.pitch));
 });
 document.addEventListener('mousedown', (e) => {
-  const interactiveUI=game.tourActive||(e.target&&e.target.closest&&e.target.closest('#pause,#screen,#death,#touch,#flurryModal,#fcJudgeTour,#fcQuickMenu,#flurryActions,#fcAdventurePill,#fcDungeonEntry,#fcMiniMap,#fcNavBeacon,#fcInspectLandmark,#fcTalkLofi,#hotbar,#fcBlueprintPreview,#fcSurvivalVitals,#fcSiegeHUD,#fcExpeditionTracker'));
+  // The tour is a guide panel, not a modal: only clicks ON the panel itself
+  // are interactive UI. A bare tourActive here blocked every canvas click
+  // (including sword attacks) for the whole tour.
+  const interactiveUI=(e.target&&e.target.closest&&e.target.closest('#pause,#screen,#death,#touch,#flurryModal,#fcJudgeTour,#fcQuickMenu,#flurryActions,#fcAdventurePill,#fcDungeonEntry,#fcMiniMap,#fcNavBeacon,#fcInspectLandmark,#fcTalkLofi,#hotbar,#fcBlueprintPreview,#fcSurvivalVitals,#fcSiegeHUD,#fcExpeditionTracker'));
+  // Clicking Lofi on the canvas talks to him — check before any pointer
+  // lock request, so the lock never fires first and swallows the click.
+  if (e.target === canvas && game.state === 'play' && !game.paused && !ui.isOpen && !player.dead && !touchMode && !interactiveUI && game.flurry?.tryClickLofi?.()) return;
   if (game.state === 'play' && !game.paused && !ui.isOpen && !player.dead && !locked() && !touchMode && !interactiveUI) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (err) {} }
   if (game.state !== 'play') return;
   if (game.paused || ui.isOpen || interactiveUI) return;
+  if (!touchMode && e.target === canvas) { dragging = true; lastDragX = e.clientX; lastDragY = e.clientY; }
   if (!controlOn()) return;
-  if (lockFail && !touchMode) dragging = true;
   if (e.button === 0) mouseL = true; if (e.button === 2) { mouseR = true; rightPressed = true; }
   if (e.button === 1) { e.preventDefault(); pickBlock(); }
 });
-document.addEventListener('mouseup', (e) => { if (e.button === 0) mouseL = false; if (e.button === 2) mouseR = false; if (!e.buttons) dragging = false; });
+document.addEventListener('mouseup', (e) => { if (e.button === 0) mouseL = false; if (e.button === 2) mouseR = false; if (!e.buttons) { dragging = false; mouseOverCanvas = false; } });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('wheel', (e) => { if (!controlOn() || ui.isOpen) return; player.sel = (player.sel + (e.deltaY > 0 ? 1 : 8)) % 9; }, { passive: true });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseL = mouseR = false; });
@@ -620,13 +638,31 @@ const input = { fwd: 0, strafe: 0, jump: false, sneak: false, sprint: false, lef
 function resize() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); handCam.aspect = w / h; handCam.updateProjectionMatrix(); }
 window.addEventListener('resize', resize); resize();
 
+// Title-screen lens only (see js/title-lens.js): damped mouse parallax
+// + a mild dolly-zoom. It lives and dies in menuFrame — the gameplay
+// frame() overwrites camera position/rotation/FOV every frame, so it
+// can never fight the gameplay camera. The HTML title/buttons are never
+// transformed, so they stay exactly where the cursor expects them.
+const titleLens = createTitleLens({reducedMotion: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches});
+window.addEventListener('pointermove', (e) => { if (game.state === 'menu') titleLens.pointer((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1); }, {passive: true});
+window.addEventListener('wheel', (e) => { if (game.state === 'menu' && !e.ctrlKey && !e.metaKey) titleLens.wheel(e.deltaY); }, {passive: true});
 let menuWorld = null, menuT = 2.2, menuPos = null;
 function menuFrame(dt) {
   if (!menuWorld) { menuWorld = new World(777, scene, mats); menuWorld.setRadius(6); const sp = menuWorld.gen.findSpawn(); menuPos = { x: sp.x, y: sp.y + 24, z: sp.z }; }
-  menuT += dt * 0.045;
+  // Reduced motion: a still title frame — no orbit, parallax or zoom.
+  if (!titleLens.reducedMotion) menuT += dt * 0.045;
   menuWorld.update(menuPos.x, menuPos.z, 9);
-  camera.position.set(menuPos.x, menuPos.y, menuPos.z); camera.rotation.order = 'YXZ'; camera.rotation.set(-0.2, menuT, 0);
-  if (camera.fov !== 68) { camera.fov = 68; camera.updateProjectionMatrix(); }
+  const lens = titleLens.update(dt);
+  // Dolly zoom: widen the FOV and move the camera toward the subject
+  // (28 units ahead) by the same spread, so the title framing stays
+  // put while the background expands a few percent.
+  const pitch = -0.2 + lens.pitch, yaw = menuT + lens.yaw;
+  const cp = Math.cos(pitch), fx = -Math.sin(yaw) * cp, fy = Math.sin(pitch), fz = -Math.cos(yaw) * cp;
+  const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  const dolly = 28 * (1 - 1 / lens.spread);
+  camera.position.set(menuPos.x + fx * dolly + rx * lens.offsetX, menuPos.y + fy * dolly + lens.offsetY, menuPos.z + fz * dolly + rz * lens.offsetX);
+  camera.rotation.order = 'YXZ'; camera.rotation.set(pitch, yaw, 0);
+  if (camera.fov !== lens.fov) { camera.fov = lens.fov; camera.updateProjectionMatrix(); }
   mats.shared.uFogNear.value = 40; mats.shared.uFogFar.value = 92; mats.shared.uTime.value += dt;
   game.env.dayLight = 1; sky.update(camera, 0.29, dt, 0, mats.shared, false); mats.shared.uBright.value = 0;
   renderer.setClearColor(new THREE.Color(sky.fog[0], sky.fog[1], sky.fog[2]), 1);
@@ -670,10 +706,11 @@ function frame(now) {
     input.jump = !open && !!keys.Space; input.sneak = !open && (!!keys.KeyC || !!keys.ControlLeft); input.sprint = !open && (!!keys.ShiftLeft || !!keys.ShiftRight);
     input.guard = !open && !!keys.KeyG;
     input.left = !open && mouseL && controlOn(); input.attackPressed=false; input.right = !open && mouseR && controlOn(); input.rightPressed = rightPressed && !open; rightPressed = false;
-    // Fallback steering (pointer lock unavailable) only while the cursor is
-    // actually over the 3D canvas. Hovering/clicking a HUD button, the Quick
-    // Menu, or the guided tour must never swing the camera.
-    if (!open && lockFail && !locked() && mouseIn && mouseOverCanvas && !game.tourActive && !game.touchMode) { const dz = (v) => { const a = Math.abs(v); return a < 0.12 ? 0 : Math.sign(v) * (a - 0.12) / 0.88; }; const nx = (mouseX - innerWidth / 2) / (innerWidth / 2), ny = (mouseY - innerHeight / 2) / (innerHeight / 2); player.yaw -= dz(nx) * 3.0 * dt * settings.sens / 100; player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch - dz(ny) * 2.0 * dt * settings.sens / 100)); }
+    // No positional fallback steering: steering from an idle cursor's
+    // distance from screen centre pitched the camera to the sky in under
+    // a second whenever a HUD button / tour panel / map closed under a
+    // stationary cursor at the top of the screen. Unlocked look is
+    // drag-only (see the mousemove handler) at the pointer-lock rate.
     if (!open && (keys.ArrowLeft || keys.ArrowRight || keys.ArrowUp || keys.ArrowDown)) { player.yaw += ((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0)) * 2 * dt; player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch + ((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0)) * 1.6 * dt)); }
     if (!open && game.touch) { const T = game.touch; input.attackPressed=!!T.attackPressed;T.attackPressed=false; input.fwd = Math.max(-1, Math.min(1, input.fwd + T.fwd)); input.strafe = Math.max(-1, Math.min(1, input.strafe + T.strafe)); input.jump = input.jump || T.jump; input.sneak = input.sneak || T.sneak; input.sprint = input.sprint || T.sprint; input.left = input.left || T.left; input.right = input.right || T.right; input.rightPressed = input.rightPressed || T.rightPressed; input.guard = input.guard || T.guard; T.rightPressed = false; }
     if (game.force) Object.assign(input, game.force);

@@ -2,10 +2,10 @@
 // No wallet signature, payout request, or server call is made by this module.
 import {createRewardsState,rewardCards,collectLocalPoints,recordRewardPlacement,
   requestCryptoPayout,CRYPTO_REWARDS_ENABLED,acceptExpeditionMission,
-  collectExpeditionMission,recordRewardParry,recordRewardTravel} from './rewards-core.js';
-import {isValidTravelStep,trialProgressText} from './winter-trials.js';
-import * as B from './blocks.js';
-import {expeditionGuideTarget} from './expedition-guide.js';
+  collectExpeditionMission,recordRewardParry,recordRewardTravel} from './rewards-core.js?v=2';
+import {isValidTravelStep,trialProgressText} from './winter-trials.js?v=2';
+import * as B from './blocks.js?v=2';
+import {expeditionGuideTarget} from './expedition-guide.js?v=2';
 
 export function initRewardsHub({game,panel,openDialog,notify,onOpenMarketplace,
   onNavigate=()=>{},onExpeditionEvent=()=>{}}){

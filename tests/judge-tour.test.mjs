@@ -45,8 +45,11 @@ test('guided demo creates only a new Survival world and is available from menu',
 
 test('desktop input never captures camera or attacks while judge UI and dialogs are active',()=>{
   const main=code('js/main.js');
-  assert.match(main,/const interactiveUI=game\.tourActive/);
+  // The tour panel itself is interactive UI, but a bare tourActive gate
+  // blocked every canvas click (including sword attacks) for the whole
+  // tour. Only clicks ON the panel (via closest('#fcJudgeTour')) block.
   assert.match(main,/#flurryModal,#fcJudgeTour,#fcQuickMenu,#flurryActions/);
+  assert.doesNotMatch(main,/const interactiveUI=game\.tourActive/);
   assert.match(main,/!touchMode && !interactiveUI/);
   assert.match(main,/if \(game\.paused \|\| ui\.isOpen \|\| interactiveUI\) return/);
 });

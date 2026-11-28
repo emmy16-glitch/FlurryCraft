@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import * as B from './blocks.js';
-import { TINT_TABLE } from './worldgen.js';
+import * as B from './blocks.js?v=2';
+import { TINT_TABLE } from './worldgen.js?v=2';
 
 THREE.ColorManagement.enabled = false;
 

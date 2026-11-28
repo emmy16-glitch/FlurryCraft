@@ -2,22 +2,22 @@
 // This module intentionally contains NO wallet calls or real-money listings.
 // NFT mint/list/buy requires audited Move contracts and an ownership-aware backend.
 import * as THREE from 'three';
-import * as B from './blocks.js';
-import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js';
-import { normalizeBlueprint } from './creator-studio.js';
-import { initCreatorStudioUI } from './creator-studio-ui.js';
-import { initSuiMarketUI } from './sui-market-ui.js';
-import { EditHistory } from './edit-history.js';
-import { weatherProfile,cycleWeatherMode } from './winter-weather.js';
-import { initExplorerMap } from './explorer-map.js';
-import { initExplorerJournal } from './explorer-journal.js';
-import { initWinterLandmarks } from './winter-landmarks.js';
-import { initWorldExploration } from './world-exploration.js';
-import { initAdventure } from './adventure.js';
-import { initJudgeTour } from './judge-tour.js';
-import { initRewardsHub } from './rewards-ui.js';
-import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js';
-import { makeSwordMesh,setItemLight } from './render.js';
+import * as B from './blocks.js?v=2';
+import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=2';
+import { normalizeBlueprint } from './creator-studio.js?v=2';
+import { initCreatorStudioUI } from './creator-studio-ui.js?v=2';
+import { initSuiMarketUI } from './sui-market-ui.js?v=2';
+import { EditHistory } from './edit-history.js?v=2';
+import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=2';
+import { initExplorerMap } from './explorer-map.js?v=2';
+import { initExplorerJournal } from './explorer-journal.js?v=2';
+import { initWinterLandmarks } from './winter-landmarks.js?v=2';
+import { initWorldExploration } from './world-exploration.js?v=2';
+import { initAdventure } from './adventure.js?v=2';
+import { initJudgeTour } from './judge-tour.js?v=2';
+import { initRewardsHub } from './rewards-ui.js?v=2';
+import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=2';
+import { makeSwordMesh,setItemLight } from './render.js?v=2';
 
 const PREFERENCES = 'flurrycraft_yeti_v1';
 const BLUEPRINTS = 'flurrycraft_blueprints_v1';
@@ -329,6 +329,10 @@ export function initFlurry(game) {
     // the wood quest (firing a false "place 8 blocks" toast) — permanently,
     // because the flipped mode is then saved with the world. Flying alone
     // (already set below) is enough to get back down safely; landing ends it.
+    // Self-heal: re-derive creative from the world's persisted mode, so
+    // Return to Spawn can never itself hide the Survival HUD, even if an
+    // in-memory flip (e.g. from a stale cached build) happened earlier.
+    p.creative = game.settings.mode === 'c';
     game.tp(sp.x,Math.min(88,Math.max(8,sp.y+10)),sp.z);
     p.vx=p.vy=p.vz=0;p.onGround=false;p.flying=true;third=false;
     notify(game,'Back at spawn. Flying on.');
@@ -558,6 +562,7 @@ export function initFlurry(game) {
       button('⚔ Switch to Survival',()=>{
         const p=game.player;
         p.creative=false;
+        p.flying=false;
         if(!game.settings.diff)game.settings.diff=1;
         game.settings.mode='s';
         game.difficulty=[0,1,1.5][game.settings.diff]??1;
@@ -594,11 +599,15 @@ export function initFlurry(game) {
       !npcPosition)return false;
     const p=game.player;
     if(!nearLofi(p,npcPosition))return false;
-    const dx=npcPosition.x-p.x,dy=(npcPosition.y+1.2)-p.eyeY,dz=npcPosition.z-p.z;
+    // Aim at the head/face (+1.7), not the chest (+1.2): at point-blank
+    // range the face is ~28° off the chest direction, so the old 0.93
+    // cone (21.5°) failed deterministically when aiming at Lofi's face
+    // or his "?" badge (+2.9). Within 2.5 m, proximity alone is intent.
+    const dx=npcPosition.x-p.x,dy=(npcPosition.y+1.7)-p.eyeY,dz=npcPosition.z-p.z;
     const dist=Math.hypot(dx,dy,dz);
-    if(dist<0.5)return openLofiDialogue();
+    if(dist<2.5)return openLofiDialogue();
     const cp=Math.cos(p.pitch),fx=-Math.sin(p.yaw)*cp,fy=Math.sin(p.pitch),fz=-Math.cos(p.yaw)*cp;
-    if((dx*fx+dy*fy+dz*fz)/dist<0.93)return false;
+    if((dx*fx+dy*fy+dz*fz)/dist<0.85)return false;
     return openLofiDialogue();
   }
   // Name the quest that just finished BEFORE advancing: the old code
@@ -1228,6 +1237,12 @@ export function initFlurry(game) {
     game.rewards?.update?.(dt);
     explorer.update(dt);
     const isPlaying=game.state==='play' && !game.paused;
+    // Self-heal, every frame: creative must always match the world's
+    // persisted mode. Any in-memory flip hides the Survival HUD (health /
+    // food / XP) and blocks dungeon combat until a reload; syncing here
+    // makes it recover on the next frame instead.
+    if(game.state==='play'&&(game.settings.mode==='s'||game.settings.mode==='c'))
+      game.player.creative = game.settings.mode === 'c';
     actions.style.display=isPlaying&&!game.ui.isOpen&&!previewState&&overlay.style.display!=='flex'?'flex':'none';
     if(!isPlaying||game.ui.isOpen||previewState)setMoreMenu(false);
     questView.style.display=isPlaying&&questVisible&&overlay.style.display!=='flex'?'block':'none';
@@ -1393,7 +1408,9 @@ export function initFlurry(game) {
       // Lofi remains first priority near his shack; elsewhere F opens the
       // nearest genuine winter landmark, if the player is standing beside it.
       if(nearLofi(game.player,npcPosition))openLofiDialogue();
-      else game.landmarks?.interact?.();
+      else if(!game.landmarks?.interact?.()&&npcPosition&&
+        Math.hypot(game.player.x-npcPosition.x,game.player.z-npcPosition.z)<12)
+        notify(game,'Move closer to Lofi to talk to him.');
     }
   });
 }
