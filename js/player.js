@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=8';
-import { Arrow } from './entities.js?v=8';
-import { assistedMeleeTarget } from './combat-targeting.js?v=8';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=8';
+import * as B from './blocks.js?v=9';
+import { Arrow } from './entities.js?v=9';
+import { assistedMeleeTarget } from './combat-targeting.js?v=9';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=9';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=8';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=9';
 
 const REACH = 5.0;
 export class Player {
@@ -317,9 +317,12 @@ export class Player {
         this.mineKey = ''; this.mineT = 0;
         if (input.attackPressed) {
           // Whiff: visible swing + click, no damage, no cooldown cost, so
-          // a missed click never delays the next real hit.
+          // a missed click never delays the next real hit. The grey ✕
+          // marker (adventure.whiffFeedback) is the visible twin of the
+          // gold damage number: a live test can tell a miss from a hit.
           if (this.swing <= 0) this.swing = 1;
           g.sound.play('click', { vol: 0.25 });
+          g.adventure?.whiffFeedback?.();
         } else if (this.swing <= 0 && this.attackCd <= 0) { this.swing = 1; this.attackCd = 0.3; g.sound.play('click', { vol: 0.25 }); }
       }
     } else { this.mineKey = ''; this.mineT = 0; }

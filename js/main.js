@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=8';
-import { World, CH, SEA } from './world.js?v=8';
-import { BIOME_NAMES } from './worldgen.js?v=8';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=8';
-import { Sound } from './audio.js?v=8';
-import { Player } from './player.js?v=8';
-import { UI } from './ui.js?v=8';
-import { Mob } from './mobs.js?v=8';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=8';
-import { Weather } from './weather.js?v=8';
-import { initTouch } from './touch.js?v=8';
-import { initFlurry } from './flurry.js?v=8';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=8';
-import { migratePlayerHealth } from './combat-progression.js?v=8';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=8';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=8';
-import { createTitleLens } from './title-lens.js?v=8';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=8';
-import { pickMobByRay } from './combat-targeting.js?v=8';
-import { cycleHotbarSelection } from './hotbar-select.js?v=8';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=8';
-import { tourResumeStep } from './judge-tour-core.js?v=8';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=8';
+import * as B from './blocks.js?v=9';
+import { World, CH, SEA } from './world.js?v=9';
+import { BIOME_NAMES } from './worldgen.js?v=9';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=9';
+import { Sound } from './audio.js?v=9';
+import { Player } from './player.js?v=9';
+import { UI } from './ui.js?v=9';
+import { Mob } from './mobs.js?v=9';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=9';
+import { Weather } from './weather.js?v=9';
+import { initTouch } from './touch.js?v=9';
+import { initFlurry } from './flurry.js?v=9';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=9';
+import { migratePlayerHealth } from './combat-progression.js?v=9';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=9';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=9';
+import { createTitleLens } from './title-lens.js?v=9';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=9';
+import { pickMobByRay } from './combat-targeting.js?v=9';
+import { cycleHotbarSelection } from './hotbar-select.js?v=9';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=9';
+import { tourResumeStep } from './judge-tour-core.js?v=9';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=9';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -793,6 +793,13 @@ function startGame(cont, id) {
     // being loaded is an older copy.
     const loadedTour = bestTourState(save?.tour, readTourProgress(localStorage, currentId));
     if (loadedTour) game.flurry?.restoreTourState?.(loadedTour);
+    // Spawn protection starts at the first in-play frame, by
+    // construction: the 2 s set in startGame is set again here, just
+    // before state flips to 'play'. (The frame loop returns early
+    // while loading, so the load-time value does not tick down — but
+    // re-arming here is what makes the guarantee explicit, and it is
+    // what the trial-restart grace in adventure.js builds on.)
+    if (save) player.invuln = Math.max(player.invuln, 2);
     $('loading').style.display = 'none'; $('hud').style.display = 'block'; game.state = 'play'; if (touchMode) initTouch(game, player, ui, { pause: () => showPause(true), settings }); last = performance.now();
     ui.dirtyInv = true;
     // The judge's guided tour starts with a visible cursor, not a captured

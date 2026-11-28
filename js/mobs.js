@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=8';
-import { Arrow } from './entities.js?v=8';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=8';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=8';
-import { borealPulse } from './aurora-citadel.js?v=8';
-import { abyssPulse } from './frostbound-abyss.js?v=8';
-import { monsterMaxHealth } from './combat-progression.js?v=8';
+import * as B from './blocks.js?v=9';
+import { Arrow } from './entities.js?v=9';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=9';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=9';
+import { borealPulse } from './aurora-citadel.js?v=9';
+import { abyssPulse } from './frostbound-abyss.js?v=9';
+import { monsterMaxHealth } from './combat-progression.js?v=9';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -410,7 +410,15 @@ export class Mob {
     if (this.dead || this.deadT > 0) return;
     this.hp -= dmg; this.hurtT = 0.4;
     const dx = this.x - sx, dz = this.z - sz, d = Math.hypot(dx, dz) || 1;
-    this.vx += dx / d * 6; this.vz += dz / d * 6; this.vy = 5;
+    // Knockback used to throw a small Frostling 3–4 blocks away: a
+    // 6 m/s impulse plus a 5 m/s hop, airborne with low friction, so
+    // after every hit the creature landed outside the ~2-block range a
+    // judge could actually hit at, and the next click whiffed. Small
+    // creatures now take a 3 m/s shove and a 2.5 hop — about one block
+    // of displacement — so consecutive sword swings can connect.
+    // Bosses keep the full throw.
+    const kb = this.sp.boss ? 6 : 3;
+    this.vx += dx / d * kb; this.vz += dz / d * kb; this.vy = this.sp.boss ? 5 : 2.5;
     this.game.sound.play('hit', { pos: this });
     if (this.sp.passive) { this.fleeT = 5; this.fleeFrom = { x: sx, z: sz }; this.game.sound.play(this.sp.snd, { pos: this }); }
     if (this.sp.spider) this.angry = true;

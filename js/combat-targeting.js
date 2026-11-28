@@ -60,7 +60,11 @@ export function pickMobByRay(origin, dir, mobs, blockDistance = Infinity, maxRea
   if (!origin || !dir || !Array.isArray(mobs)) return null;
   const [ox, oy, oz] = origin, [dx, dy, dz] = dir;
   if (![ox, oy, oz, dx, dy, dz].every(Number.isFinite)) return null;
-  const margin = 0.18;
+  // A Frostling is only 0.60 m wide; at 3–4 blocks its sprite is a
+  // small target and a click a pixel off its edge whiffed silently.
+  // A quarter-block margin forgives that without reaching through
+  // walls (the block raycast still blocks) or past sword reach.
+  const margin = 0.25;
   let best = null, bestT = Infinity;
   for (const m of mobs) {
     if (!m || m.dead || m.deadT > 0 || !(m.hp > 0)) continue;

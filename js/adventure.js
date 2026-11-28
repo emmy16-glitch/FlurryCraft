@@ -3,25 +3,25 @@
 // Future chapters can reuse the 1–100 rules without cluttering gameplay.
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob }
-from './adventure-core.js?v=8';
+from './adventure-core.js?v=9';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=8';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=8';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=8';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=9';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=9';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=9';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=8';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=9';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=8';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=9';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=8';
+  from './stormspire-dungeon.js?v=9';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=8';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=9';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=8';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=9';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -33,12 +33,39 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   // restored outside the dungeon while the HUD still claims mid-trial.
   let pendingTrialRestart=null;
   let pendingRestartToast=null;
+  // Trial-restart spawn protection. Round 8 gave the player 2 s of
+  // invulnerability set at load time, but the live test still bled
+  // 21 -> 18 HP on re-entry and 24 -> 8 on a second reload: the 2 s
+  // expired while the tester was still finding the "Enter Frost Ruins"
+  // button (screenshots take ~5 s), and the wave spawns 6.5 blocks
+  // from the door and walks into melee in ~2 s. So the grace is now
+  // two-stage and visible. (a) Entrance safe zone: while a restarted
+  // trial is armed and the player stands at the entrance, invulnerability
+  // is refreshed every in-play frame — it cannot expire before the
+  // player chooses to enter. (b) Trial grace: the moment the trial
+  // actually restarts, the player gets 6 s of protection with a visible
+  // shield pill counting down, so a live test can SEE the grace instead
+  // of inferring it from silence. graceT is the authoritative timer:
+  // adventure.update refreshes player.invuln from it every frame, so
+  // the two can never drift apart the way the load-time value did.
+  let restartGrace=false, restartDoor=null, graceT=0, markerT=0, whiffT=0;
   function trialSnapshot(){ return trial?{chapter:trial.chapter,wave:trial.wave}:null; }
   function armTrialRestart(snapshot){
     pendingTrialRestart = snapshot && typeof snapshot==='object' &&
       ['frost','storm','aurora','abyss'].includes(snapshot.chapter)
       ? {chapter:snapshot.chapter,wave:Math.max(0,Math.floor(Number(snapshot.wave)||0))} : null;
   }
+  // The trial actually restarted (the player clicked Enter after a
+  // reload, or the pending entry fired): 6 s of real protection
+  // starting NOW — not at load time, where it expired before the
+  // player ever reached the fight — with a visible countdown.
+  function grantRestartGrace(){
+    if(!restartGrace)return;
+    restartGrace=false;restartDoor=null;
+    graceT=6;if(game.player)game.player.invuln=Math.max(game.player.invuln||0,6);
+    notify(game,'🛡 Trial restarted — protected for 6 seconds');
+  }
+  function graceInfo(){return {entranceSafe:restartGrace,seconds:Math.max(0,graceT)};}
   // The player asked to enter Frost Ruins while the rooms were still
   // building: take them to the entrance when the build finishes.
   let pendingFrostEntry=false;
@@ -88,6 +115,8 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     '#fcDungeonEntry{position:fixed;z-index:27;top:179px;left:12px;display:none;min-height:43px;max-width:min(200px,46vw);padding:9px 13px;background:#88dce9;border:1px solid #bdf8ff;border-radius:12px;color:#092f42;font:800 12px system-ui;box-shadow:0 5px 20px #001b2b86;cursor:pointer;touch-action:manipulation}',
     '#fcDungeonEntry:focus-visible{outline:2px solid #e8ffff;outline-offset:2px}',
     '#fcDungeonStatus{position:fixed;z-index:25;top:12px;left:50%;transform:translateX(-50%);display:none;max-width:45vw;min-width:140px;padding:7px 12px;background:#0b3348df;border:1px solid #5087a0;border-radius:12px;color:#e8fbff;text-align:center;font:750 11px system-ui;pointer-events:none;backdrop-filter:blur(7px)}',
+    '#fcGraceShield{position:fixed;z-index:26;top:96px;left:50%;transform:translateX(-50%);display:none;max-width:70vw;padding:7px 12px;background:#0b3348df;border:1px solid #7fd1e9;border-radius:12px;color:#dffaff;text-align:center;font:800 11px system-ui;pointer-events:none;backdrop-filter:blur(7px)}',
+    '#fcHitMarker{position:fixed;z-index:30;left:50%;top:42%;transform:translate(-50%,-50%);display:none;font:900 26px/1 system-ui;color:#ffe9a8;text-shadow:0 2px 8px #000,0 0 2px #000;pointer-events:none}',
     '#fcLevelNotice{position:fixed;z-index:32;left:50%;top:72px;transform:translateX(-50%);min-width:164px;max-width:min(255px,60vw);padding:12px 19px;border:1px solid #a4ebf3;border-radius:15px;background:linear-gradient(160deg,#256581f5,#0a324be9);color:#f4feff;box-shadow:0 12px 32px #001b2b9c;text-align:center;pointer-events:none;animation:fcLevelEnter .3s ease-out}',
     '#fcLevelNotice strong{display:block;font:900 12px system-ui;letter-spacing:.16em;color:#a7f4ff}',
     '#fcLevelNotice span{display:block;margin-top:3px;font:900 22px/1.2 system-ui}',
@@ -150,6 +179,8 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   entryButton.addEventListener('pointerdown',e=>e.stopPropagation());
   entryButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();startTrial(entryChapter);});
   const dungeonStatus=make('div','',document.body);dungeonStatus.id='fcDungeonStatus';
+  const graceShield=make('div','',document.body);graceShield.id='fcGraceShield';
+  const hitMarker=make('div','',document.body);hitMarker.id='fcHitMarker';
   const siegeHUD=make('section',undefined,document.body);siegeHUD.id='fcSiegeHUD';
   siegeHUD.setAttribute('role','status');
   const siegeText=make('div','',siegeHUD);
@@ -165,7 +196,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       aurora:{...progress.aurora,site:progress.aurora.site?{...progress.aurora.site}:null},
       abyss:{...progress.abyss,site:progress.abyss.site?{...progress.abyss.site}:null}};
   }
-  function load(raw){stopSiege(null,false);stopTrial(null);wardCooldowns.clear();wardFireAcc=0;progress=safeAdventure(raw);world=game.world;trial=null;denPending=false;pendingFrostEntry=false;stormPending=false;auroraPending=false;abyssPending=false;
+  function load(raw){stopSiege(null,false);stopTrial(null);wardCooldowns.clear();wardFireAcc=0;restartGrace=false;restartDoor=null;graceT=0;markerT=0;whiffT=0;graceShield.style.display='none';hitMarker.style.display='none';progress=safeAdventure(raw);world=game.world;trial=null;denPending=false;pendingFrostEntry=false;stormPending=false;auroraPending=false;abyssPending=false;
     buildPlan=[];buildIndex=0;stormBuildPlan=[];stormBuildIndex=0;
     auroraBuildPlan=[];auroraBuildIndex=0;abyssBuildPlan=[];abyssBuildIndex=0;nextRun++;levelNoticeTime=0;hitTimer=0;levelNotice.hidden=true;
     enemyHUD.hidden=true;entryButton.style.display='none';dungeonStatus.style.display='none';
@@ -194,6 +225,9 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
           snap.chapter==='aurora'?'Aurora Citadel':'Frostbound Abyss';
         // Deferred: update() shows it on the first in-play frame.
         pendingRestartToast=name+' trial was in progress — it restarts from Wave 1';
+        // Arm the entrance safe zone: until the player enters the trial,
+        // standing at this door cannot cost HP (see update()).
+        restartGrace=true;restartDoor={x:at.x,y:at.y,z:at.z};
       }
     }
     refreshPill();refreshVitals();
@@ -682,7 +716,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   }
   function finishTrial(){
     const chapter=trial?.chapter||'frost';
-    trial=null;
+    trial=null;graceT=0;graceShield.style.display='none';
     if(chapter==='abyss'){
       const first=progress.abyss.clears===0;
       progress.abyss.clears++;
@@ -741,7 +775,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   function stopTrial(reason){
     if(!trial)return;
     for(const mob of trial.remaining){if(!mob.dead)mob.remove();}
-    trial=null;refreshPill();
+    trial=null;restartGrace=false;restartDoor=null;graceT=0;graceShield.style.display='none';refreshPill();
     if(reason)notify(game,reason);
   }
   function startTrial(chapter='frost'){
@@ -796,6 +830,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     trial={id:++nextRun,chapter:abyss?'abyss':aurora?'aurora':storm?'storm':'frost',wave:0,
       remaining:new Set(),nextIn:0,waiting:false};
     spawnWave();
+    grantRestartGrace();
   }
   function guide(){
     if(!progress.den)return;
@@ -1095,6 +1130,25 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     enemyCount.textContent='Hit · −'+Math.round(damage*10)/10;
     lastTargetStamp='';
     hitTimer=.3;
+    // Visible hit discriminator: a gold damage number at screen
+    // centre, so a live test can tell a landed hit from a whiffed
+    // swing at a glance instead of squinting at the enemy HP bar.
+    hitMarker.textContent='−'+Math.round(damage*10)/10;
+    hitMarker.style.color='#ffe9a8';
+    hitMarker.style.display='block';
+    markerT=.35;whiffT=0;
+  }
+  // A swing at air: a grey ✕ at screen centre, throttled so holding
+  // the button does not spam it. Distinct from the gold damage number.
+  let lastWhiff=0;
+  function whiffFeedback(){
+    const now=(typeof performance!=='undefined'&&performance.now)?performance.now():0;
+    if(now-lastWhiff<500)return;
+    lastWhiff=now;
+    hitMarker.textContent='✕';
+    hitMarker.style.color='#9fb8c4';
+    hitMarker.style.display='block';
+    whiffT=.3;markerT=0;
   }
   let hitTimer=0;
   function syncAimUI(visible){
@@ -1144,6 +1198,34 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       vitalsTick-=dt;
       if(vitalsTick<=0){refreshVitals();vitalsTick=.18;}
     }
+    // Trial-restart spawn protection. Entrance safe zone: while a
+    // restarted trial is armed and the player stands at the restart
+    // door with no trial running, invulnerability is refreshed every
+    // in-play frame — it cannot expire while the player is still
+    // deciding to enter. Walking away clears it. Trial grace: once
+    // the trial restarts, graceT counts down from 6 s and
+    // player.invuln is refreshed from it every frame, so the two
+    // timers can never drift apart.
+    if(game.state==='play'&&!game.paused&&!game.player.dead){
+      if(restartGrace&&!trial){
+        const p=game.player;
+        const near=restartDoor&&Math.abs(p.y-restartDoor.y)<7&&
+          Math.hypot(p.x-restartDoor.x,p.z-restartDoor.z)<=6.5;
+        if(near){
+          p.invuln=Math.max(p.invuln||0,1);
+          graceShield.textContent='🛡 Safe at the entrance — enter when ready';
+          graceShield.style.display='block';
+        }else{restartGrace=false;restartDoor=null;graceShield.style.display='none';}
+      }else if(graceT>0){
+        graceT=Math.max(0,graceT-dt);
+        game.player.invuln=Math.max(game.player.invuln||0,graceT);
+        if(graceT>0){graceShield.textContent='🛡 Protected · '+Math.ceil(graceT)+'s';graceShield.style.display='block';}
+        else graceShield.style.display='none';
+      }else if(!restartGrace){graceShield.style.display='none';}
+      if(markerT>0)markerT-=dt;
+      if(whiffT>0)whiffT-=dt;
+      if(markerT<=0&&whiffT<=0)hitMarker.style.display='none';
+    }
     syncAimUI(unobstructed);
     if(hitTimer>0){
       hitTimer-=dt;
@@ -1178,6 +1260,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
         game.tp?.(door.x,door.y,door.z);
         trial={id:++nextRun,chapter:'frost',wave:0,remaining:new Set(),nextIn:0,waiting:false};
         spawnWave();
+        grantRestartGrace();
         notify(game,'Frost Ruins ready · Entering through the north gate');
       }
     }
@@ -1232,7 +1315,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   refreshPill();
   return {serialize,load,resetWorld,open,update,mobLevel,roamingKind,stopTrial,trialSnapshot,armTrialRestart,showAttacker,
     siegeWardTarget,siegeWardHit,isSiegeActive:()=>!!siege,isDungeonActive:()=>!!trial,
-    monsterDefeated,hitFeedback,trackBlock,isShielded,awardExpeditionXP,markStarterSword(){progress.swordClaimed=true;},
+    monsterDefeated,hitFeedback,whiffFeedback,graceInfo,trackBlock,isShielded,awardExpeditionXP,markStarterSword(){progress.swordClaimed=true;},
     get level(){return progress.level;},
     get den(){return progress.den;}};
 }

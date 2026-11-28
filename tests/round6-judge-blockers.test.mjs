@@ -130,7 +130,7 @@ test('tour survives the exact live sequence: advance, close panel, reload, resum
 test('tour wiring: every tour change writes the dedicated key, world load reads the best of key and save', () => {
   assert.match(flurry, /onTourChange:\(state\)=>\{game\.saveGame\?\.\(\);if\(game\.worldId\)writeTourProgress\(localStorage,game\.worldId,state\);\}/,
     'onTourChange writes both the world save and the per-world tour key');
-  assert.match(flurry, /from '\.\/tour-progress\.js\?v=8'/, 'flurry imports the tour-progress module');
+  assert.match(flurry, /from '\.\/tour-progress\.js\?v=9'/, 'flurry imports the tour-progress module');
   assert.match(main, /bestTourState\(save\?\.tour, readTourProgress\(localStorage, currentId\)\)/,
     'prime() takes the best of the world save and the tour key');
   assert.match(main, /tourResumeStep\(loadedTour\)/, 'prime() auto-resumes from the merged tour state');
@@ -242,13 +242,17 @@ test('tapping an empty hotbar slot opens the library without moving the selectio
 test('a desktop player can catch and finish a Frostling: no flee, faster than the chase, 5m reach', () => {
   // Frostling spec: no `passive` flag, so hurt() never sets fleeT — it
   // does not run away when hit. The "retreat ~8 blocks" the live tester
-  // saw is the knockback impulse (vx/vz 6 + a hop) plus the leashed
-  // walk-home, not a flee behaviour.
+  // saw is the knockback impulse plus the leashed walk-home, not a flee
+  // behaviour. Round 9 halved the impulse for non-boss mobs (6 -> 3
+  // m/s, hop 5 -> 2.5) because the old throw landed the Frostling 3-4
+  // blocks away after every hit, outside effective melee range.
   assert.doesNotMatch(mobsSrc, /frostling: \{[^}]*passive/,
     'Frostling is not passive, so it never flees on hurt');
   assert.match(mobsSrc, /if \(this\.sp\.passive\) \{ this\.fleeT = 5;/,
     'only passive mobs flee when hurt');
-  assert.match(mobsSrc, /this\.vx \+= dx \/ d \* 6; this\.vz \+= dz \/ d \* 6; this\.vy = 5;/,
+  assert.match(mobsSrc, /const kb = this\.sp\.boss \? 6 : 3;/,
+    'knockback is halved for non-boss mobs; bosses keep the full throw');
+  assert.match(mobsSrc, /this\.vx \+= dx \/ d \* kb; this\.vz \+= dz \/ d \* kb; this\.vy = this\.sp\.boss \? 5 : 2\.5;/,
     'the retreat is the knockback impulse, not a flee');
   // Player walk 4.3 / sprint 5.7 m/s vs Frostling chase 2.35 m/s; sword
   // reach 5.0 m with a 0.42 s cooldown: three clicks land in a few
@@ -260,12 +264,12 @@ test('a desktop player can catch and finish a Frostling: no flee, faster than th
   assert.match(playerSrc, /const REACH = 5\.0;/, 'sword reach is 5.0 m');
 });
 
-// --- Cache-bust: the new build is ?v=8 ---
-test('game modules are cache-busted with ?v=8 from the title page down', () => {
-  assert.match(html, /js\/main\.js\?v=8/);
-  assert.match(main, /from '\.\/flurry\.js\?v=8'/);
-  assert.match(main, /from '\.\/tour-progress\.js\?v=8'/);
-  assert.match(flurry, /from '\.\/tour-progress\.js\?v=8'/);
+// --- Cache-bust: the new build is ?v=9 ---
+test('game modules are cache-busted with ?v=9 from the title page down', () => {
+  assert.match(html, /js\/main\.js\?v=9/);
+  assert.match(main, /from '\.\/flurry\.js\?v=9'/);
+  assert.match(main, /from '\.\/tour-progress\.js\?v=9'/);
+  assert.match(flurry, /from '\.\/tour-progress\.js\?v=9'/);
   assert.doesNotMatch(main, /\?v=5/);
   assert.doesNotMatch(flurry, /\?v=5/);
   assert.doesNotMatch(adventure, /\?v=5/);
