@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=10';
-import { World, CH, SEA } from './world.js?v=10';
-import { BIOME_NAMES } from './worldgen.js?v=10';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=10';
-import { Sound } from './audio.js?v=10';
-import { Player } from './player.js?v=10';
-import { UI } from './ui.js?v=10';
-import { Mob } from './mobs.js?v=10';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=10';
-import { Weather } from './weather.js?v=10';
-import { initTouch } from './touch.js?v=10';
-import { initFlurry } from './flurry.js?v=10';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=10';
-import { migratePlayerHealth } from './combat-progression.js?v=10';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=10';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=10';
-import { createTitleLens } from './title-lens.js?v=10';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=10';
-import { pickMobByRay } from './combat-targeting.js?v=10';
-import { cycleHotbarSelection } from './hotbar-select.js?v=10';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=10';
-import { tourResumeStep } from './judge-tour-core.js?v=10';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=10';
+import * as B from './blocks.js?v=11';
+import { World, CH, SEA } from './world.js?v=11';
+import { BIOME_NAMES } from './worldgen.js?v=11';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=11';
+import { Sound } from './audio.js?v=11';
+import { Player } from './player.js?v=11';
+import { UI } from './ui.js?v=11';
+import { Mob } from './mobs.js?v=11';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=11';
+import { Weather } from './weather.js?v=11';
+import { initTouch } from './touch.js?v=11';
+import { initFlurry } from './flurry.js?v=11';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=11';
+import { migratePlayerHealth } from './combat-progression.js?v=11';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=11';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=11';
+import { createTitleLens } from './title-lens.js?v=11';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=11';
+import { pickMobByRay } from './combat-targeting.js?v=11';
+import { cycleHotbarSelection } from './hotbar-select.js?v=11';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=11';
+import { tourResumeStep } from './judge-tour-core.js?v=11';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=11';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -955,6 +955,10 @@ function frame(now) {
   // back: HP drained 24→22 "with the menu open" and 24→3 in a dungeon
   // trial while the tester was not even looking at the fight.
   const combatActive = active && !ui.isOpen && !quickMenuOpen;
+  // Shared with the Player: passive regen freezes under the exact same
+  // gate that freezes the mobs (see player.js) — a save made from an
+  // open menu must capture the HP the player had when the menu opened.
+  game.combatActive = combatActive;
   // Menus and death must drain gestures, not merely hide the touch controls.
   // Otherwise a touch released over a dialog can resume mining after close.
   if (game.touch && (!active || ui.isOpen || player.dead)) game.resetTouchControls?.();

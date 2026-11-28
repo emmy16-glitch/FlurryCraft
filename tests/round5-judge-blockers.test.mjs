@@ -357,13 +357,13 @@ test('a flying player on the ground keeps flying during the takeoff grace, then 
   assert.equal(p.flying, false, 'landing after the grace still ends flight');
 });
 
-// --- Cache-bust: the new build is ?v=10 ---
-test('game modules are cache-busted with ?v=10 from the title page down', () => {
-  assert.match(html, /js\/main\.js\?v=10/);
-  assert.match(main, /from '\.\/flurry\.js\?v=10'/);
-  assert.match(main, /from '\.\/spawn-guard\.js\?v=10'/);
-  assert.match(main, /from '\.\/judge-tour-core\.js\?v=10'/);
-  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=10'/);
+// --- Cache-bust: the new build is ?v=11 ---
+test('game modules are cache-busted with ?v=11 from the title page down', () => {
+  assert.match(html, /js\/main\.js\?v=11/);
+  assert.match(main, /from '\.\/flurry\.js\?v=11'/);
+  assert.match(main, /from '\.\/spawn-guard\.js\?v=11'/);
+  assert.match(main, /from '\.\/judge-tour-core\.js\?v=11'/);
+  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=11'/);
   assert.doesNotMatch(main, /\?v=4/);
   assert.doesNotMatch(flurry, /\?v=4/);
 });

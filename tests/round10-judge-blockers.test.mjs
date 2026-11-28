@@ -1,4 +1,4 @@
-// Round 10 — live judge blockers from the round-9 re-test (?v=10, 2026-11-28).
+// Round 10 — live judge blockers from the round-9 re-test (?v=11, 2026-11-28).
 // Round 9 passed the combat kill live for the first time (3 clicks,
 // 12 -> 8 -> 4 -> 0, +16 XP), but the save/reload HP story still failed
 // both ways: mobs kept hitting after Save was clicked and during reload,
@@ -585,8 +585,15 @@ test('Lofi is visually distinct from a Frostling at distance', () => {
   assert.match(flurry, /map:badgeTexture,transparent:true,depthWrite:false,depthTest:false/,
     'the "?" badge renders through trees and walls (depthTest off)');
   assert.match(flurry, /badgeSprite\.renderOrder=999/, 'the badge draws last, on top of the world');
-  assert.match(flurry, /game\.isJudgeDemo&&Math\.hypot\(p\.x-p\.spawn\.x,p\.z-p\.spawn\.z\)<2/,
-    'the entry yaw aims at Lofi whenever the player is at spawn in the demo — fresh or resumed');
+  // Round 11: the aim is a shared helper keyed on the demo world NAME
+  // (a resumed demo has isJudgeDemo false), fired on world load, on
+  // Return to Spawn, and on going Back to tour step 1.
+  assert.match(flurry, /function faceLofiIfAtSpawn\(\)/,
+    'one shared aim helper for every demo entry');
+  assert.match(flurry, /game\.isJudgeDemo\|\|game\.worldName==='Guided Adventure'/,
+    'the aim fires on a resumed demo too, not only a fresh one');
+  assert.match(flurry, /faceLofiIfAtSpawn\(\);/,
+    'the aim helper is called');
   assert.match(flurry, /p\.yaw=aimYawAt\(p,npcPosition\)/, 'the aim uses the shared aimYawAt helper');
   assert.match(mobsSrc, /frostling: \{hw:\.30,h:1\.30,hp:12,spd:2\.35,snd:'zombie',drops:\[\[B\.FROST_SHARD,0,2\]\],dmg:1\.25,iceNative:true\}/,
     'the Frostling keeps its ice-blue fur — only Lofi changed');
@@ -656,13 +663,13 @@ test('regression: three rapid click-picked swings still kill the demo Frostling 
 });
 
 // --- Cache-bust + regressions ---
-test('round-10 imports are cache-busted at ?v=10', () => {
+test('round-10 imports are cache-busted at ?v=11', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=10/, 'the entry module is ?v=10');
+  assert.match(html, /js\/main\.js\?v=11/, 'the entry module is ?v=11');
   assert.doesNotMatch(html, /\?v=9/, 'no ?v=9 left in the page');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=10'/, 'the Lofi spot import is ?v=10');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=10'/, 'the trial-restart import is ?v=10');
-  assert.match(adventureSrc, /from '\.\/adventure-core\.js\?v=10'/, 'the adventure-core import is ?v=10');
+  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=11'/, 'the Lofi spot import is ?v=11');
+  assert.match(main, /from '\.\/trial-restart\.js\?v=11'/, 'the trial-restart import is ?v=11');
+  assert.match(adventureSrc, /from '\.\/adventure-core\.js\?v=11'/, 'the adventure-core import is ?v=11');
   assert.doesNotMatch(main, /\?v=9/, 'main.js has no stale ?v=9 import');
   assert.doesNotMatch(flurry, /\?v=9/, 'flurry.js has no stale ?v=9 import');
   assert.doesNotMatch(adventureSrc, /\?v=9/, 'adventure.js has no stale ?v=9 import');

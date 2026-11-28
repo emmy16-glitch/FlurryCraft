@@ -4,28 +4,30 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds }
-from './adventure-core.js?v=10';
+from './adventure-core.js?v=11';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=10';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=10';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=10';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=11';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=11';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=11';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=10';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=11';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=10';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=11';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=10';
+  from './stormspire-dungeon.js?v=11';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=10';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=11';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=10';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=11';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
+  // The world id of the last load() — see the same-world merge in load().
+  let lastLoadedWorldId=null;
   // A trial saved mid-run cannot resume where it stopped: mobs are not in
   // the world save. The snapshot (chapter + wave) is stored OUTSIDE the
   // adventure progress object — safeAdventure() drops unknown fields —
@@ -50,19 +52,27 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   // adventure.update refreshes player.invuln from it every frame, so
   // the two can never drift apart the way the load-time value did.
   let restartGrace=false, restartDoor=null, graceT=0, graceDeadline=0, markerT=0, whiffT=0;
+  // Wall-clock deadline for the entrance safe-zone window (see
+  // update()): the zone is generous, not infinite — 60 s, twice the
+  // longest live entrance stand (30 s) — and the pill counts it down
+  // in real time so the protection is visible, never silent.
   function trialSnapshot(){ return trial?{chapter:trial.chapter,wave:trial.wave}:null; }
   function armTrialRestart(snapshot){
     pendingTrialRestart = snapshot && typeof snapshot==='object' &&
       ['frost','storm','aurora','abyss'].includes(snapshot.chapter)
       ? {chapter:snapshot.chapter,wave:Math.max(0,Math.floor(Number(snapshot.wave)||0))} : null;
   }
-  // The trial actually restarted (the player clicked Enter after a
-  // reload, or the pending entry fired): 6 s of real protection
-  // starting NOW — not at load time, where it expired before the
-  // player ever reached the fight — with a visible countdown.
-  function grantRestartGrace(){
-    if(!restartGrace)return;
-    restartGrace=false;restartDoor=null;
+  // Every trial entry grants 6 s of real protection starting NOW —
+  // not at load time, where it expired before the player ever reached
+  // the fight — with a visible countdown. It used to be gated on
+  // restartGrace, which only a reload arms: the round-10 live test
+  // entered via Winter Adventure -> Enter Dungeon (a fresh trial, no
+  // restart armed) and got no pill and no protection at all. The
+  // toast names a restart vs a fresh entry.
+  let entranceDeadline=0;
+  function grantTrialGrace(){
+    const restarted=restartGrace;
+    restartGrace=false;restartDoor=null;entranceDeadline=0;
     // Wall-clock deadline, not a frame-counted timer: frame dt is
     // clamped to 0.05 s, so a dt countdown runs slower than real time
     // on a heavy page (round 9 live: the pill still read 3 s after
@@ -70,7 +80,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     // every frame, so it can never drift from the wall clock.
     graceDeadline=performance.now()+6000;graceT=6;
     if(game.player){game.player.invuln=Math.max(game.player.invuln||0,6);game.player.regenT=0;}
-    notify(game,'🛡 Trial restarted — protected for 6 seconds');
+    notify(game,restarted?'🛡 Trial restarted — protected for 6 seconds':'🛡 Trial started — protected for 6 seconds');
   }
   function graceInfo(){return {entranceSafe:restartGrace,seconds:Math.max(0,graceT)};}
   // The player asked to enter Frost Ruins while the rooms were still
@@ -206,7 +216,28 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       aurora:{...progress.aurora,site:progress.aurora.site?{...progress.aurora.site}:null},
       abyss:{...progress.abyss,site:progress.abyss.site?{...progress.abyss.site}:null}};
   }
-  function load(raw){stopSiege(null,false);stopTrial(null);wardCooldowns.clear();wardFireAcc=0;restartGrace=false;restartDoor=null;graceT=0;graceDeadline=0;markerT=0;whiffT=0;graceShield.style.display='none';hitMarker.style.display='none';progress=safeAdventure(raw);world=game.world;trial=null;denPending=false;pendingFrostEntry=false;stormPending=false;auroraPending=false;abyssPending=false;
+  function load(raw){stopSiege(null,false);stopTrial(null);wardCooldowns.clear();wardFireAcc=0;restartGrace=false;restartDoor=null;graceT=0;graceDeadline=0;entranceDeadline=0;markerT=0;whiffT=0;graceShield.style.display='none';hitMarker.style.display='none';
+    // Re-entering the SAME world in the same page session must never
+    // downgrade progress earned since the last save: the round-10 live
+    // test earned 16 XP / 1 kill / 1 shard, re-entered the demo, and
+    // Winter Adventure showed 0/0/0 — the disk save the re-entry
+    // loaded predated the kill, and load() overwrote the earned
+    // in-memory progress with it (rescue()/stopTrial never touches
+    // progress — verified in Node — the wipe is this reload). XP,
+    // kills and clears only ever increase, so the best of the two
+    // wins. A different world (or a fresh page load, where no world
+    // was loaded before) loads its save exactly as stored.
+    const incoming=safeAdventure(raw);
+    if(raw&&game.worldId&&game.worldId===lastLoadedWorldId){
+      incoming.xp=Math.max(incoming.xp||0,progress.xp||0);
+      incoming.kills=Math.max(incoming.kills||0,progress.kills||0);
+      incoming.clears=Math.max(incoming.clears||0,progress.clears||0);
+      incoming.level=Math.max(incoming.level||0,progress.level||0);
+      for(const c of ['storm','aurora','abyss'])
+        if(incoming[c]&&progress[c])incoming[c].clears=Math.max(incoming[c].clears||0,progress[c].clears||0);
+    }
+    progress=incoming;lastLoadedWorldId=game.worldId||null;
+    world=game.world;trial=null;denPending=false;pendingFrostEntry=false;stormPending=false;auroraPending=false;abyssPending=false;
     buildPlan=[];buildIndex=0;stormBuildPlan=[];stormBuildIndex=0;
     auroraBuildPlan=[];auroraBuildIndex=0;abyssBuildPlan=[];abyssBuildIndex=0;nextRun++;levelNoticeTime=0;hitTimer=0;levelNotice.hidden=true;
     enemyHUD.hidden=true;entryButton.style.display='none';dungeonStatus.style.display='none';
@@ -236,8 +267,12 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
         // Deferred: update() shows it on the first in-play frame.
         pendingRestartToast=name+' trial was in progress — it restarts from Wave 1';
         // Arm the entrance safe zone: until the player enters the trial,
-        // standing at this door cannot cost HP (see update()).
+        // standing at this door cannot cost HP (see update()). The zone
+        // holds for a 60 s wall-clock window (see entranceDeadline):
+        // generous — twice the longest live entrance stand — and the
+        // pill counts it down, so the protection is visible.
         restartGrace=true;restartDoor={x:at.x,y:at.y,z:at.z};
+        entranceDeadline=performance.now()+60000;
       }
     }
     refreshPill();refreshVitals();
@@ -553,6 +588,14 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       // XP apparently stuck, and there was no visible grant to tell a
       // real award from a lost one apart.
       notify(game,(FROST_CREATURES[mob.kind]?.name||'Creature')+' defeated · +'+gained+' XP');
+      // Persist immediately, not at the next 30 s autosave: the
+      // round-10 live test earned 16 XP / 1 kill / 1 shard and a
+      // re-entry minutes later loaded a disk save that predated the
+      // kill, showing 0/0/0. A kill is the moment progress becomes
+      // real; the disk must agree from that moment. This is an
+      // autosave (manual=false), so it never touches the manual-only
+      // trial-restart key.
+      game.saveGame?.();
     }
     if(trial&&mob.trialId===trial.id){
       trial.remaining.delete(mob);
@@ -785,7 +828,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   function stopTrial(reason){
     if(!trial)return;
     for(const mob of trial.remaining){if(!mob.dead)mob.remove();}
-    trial=null;restartGrace=false;restartDoor=null;graceT=0;graceDeadline=0;graceShield.style.display='none';refreshPill();
+    trial=null;restartGrace=false;restartDoor=null;graceT=0;graceDeadline=0;entranceDeadline=0;graceShield.style.display='none';refreshPill();
     if(reason)notify(game,reason);
   }
   function startTrial(chapter='frost'){
@@ -840,7 +883,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     trial={id:++nextRun,chapter:abyss?'abyss':aurora?'aurora':storm?'storm':'frost',wave:0,
       remaining:new Set(),nextIn:0,waiting:false};
     spawnWave();
-    grantRestartGrace();
+    grantTrialGrace();
   }
   function guide(){
     if(!progress.den)return;
@@ -1227,7 +1270,14 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
         const p=game.player;
         const near=restartDoor&&Math.abs(p.y-restartDoor.y)<7&&
           Math.hypot(p.x-restartDoor.x,p.z-restartDoor.z)<=6.5;
-        if(near){
+        // The entrance pill is a real wall-clock countdown, like the
+        // trial pill: the round-10 live test found "Safe at the
+        // entrance" with no countdown and no way to tell the zone was
+        // still holding. The 60 s window is generous (twice the
+        // longest live entrance stand); when it runs out the zone
+        // ends, exactly as walking away ends it.
+        const entranceLeft=entranceDeadline?graceRemainingSeconds(entranceDeadline,performance.now()):60;
+        if(near&&entranceLeft>0){
           p.invuln=Math.max(p.invuln||0,1);
           // Passive regen must not rewrite the HP the reload restored:
           // the round-9 live test saved at 23, re-entered at 18, then
@@ -1235,9 +1285,9 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
           // restored value was lost in both directions. Regen resumes
           // once the player leaves the safe zone / the grace expires.
           p.regenT=0;
-          graceShield.textContent='🛡 Safe at the entrance — enter when ready';
+          graceShield.textContent='🛡 Protected · '+Math.ceil(entranceLeft)+'s';
           graceShield.style.display='block';
-        }else{restartGrace=false;restartDoor=null;graceShield.style.display='none';}
+        }else{restartGrace=false;restartDoor=null;entranceDeadline=0;graceShield.style.display='none';}
       }else if(graceDeadline>0||graceT>0){
         // Wall-clock countdown: graceT is derived from the deadline
         // every frame, never decremented by clamped frame dt.

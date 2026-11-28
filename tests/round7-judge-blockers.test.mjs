@@ -313,15 +313,15 @@ test('round 6 fixes are still wired: tour auto-save, calm drag, trial labels, sl
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('every game import is cache-busted at ?v=10', () => {
+test('every game import is cache-busted at ?v=11', () => {
   const html = read('index.html');
-  assert.match(html, /js\/main\.js\?v=10/, 'the entry module is ?v=10');
+  assert.match(html, /js\/main\.js\?v=11/, 'the entry module is ?v=11');
   assert.doesNotMatch(html, /\?v=7/, 'no ?v=7 left in the page');
   for (const f of ['js/main.js', 'js/flurry.js', 'js/player.js', 'js/mobs.js',
     'js/adventure.js', 'js/explorer-map.js', 'js/explorer-map-core.js',
     'js/combat-targeting.js', 'js/hotbar-select.js']) {
     assert.doesNotMatch(read(f), /\?v=7/, f + ' has no stale ?v=7 import');
   }
-  assert.match(read('js/main.js'), /combat-targeting\.js\?v=10/, 'the new pick import is ?v=10');
-  assert.match(read('js/flurry.js'), /hotbar-select\.js\?v=10/, 'the new hotbar import is ?v=10');
+  assert.match(read('js/main.js'), /combat-targeting\.js\?v=11/, 'the new pick import is ?v=11');
+  assert.match(read('js/flurry.js'), /hotbar-select\.js\?v=11/, 'the new hotbar import is ?v=11');
 });

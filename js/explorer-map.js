@@ -4,8 +4,8 @@ import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
  markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress,
  clusterMapLabels,planMapLabels,navDirection
-} from './explorer-map-core.js?v=10';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=10';
+} from './explorer-map-core.js?v=11';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=11';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
@@ -72,7 +72,13 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     }
     const bearing=directionTo(game.player.x,game.player.z,active.x,active.z,game.player.yaw);
     const dir=navDirection(bearing.angle);
-    navArrow.style.transform='rotate('+dir.pillRotation+'rad)';
+    // The pill glyph IS the shared arrow character (→ for Right), not
+    // a rotated '↑': the round-10 live test read the pill as diagonal
+    // (↗/↘) while the text said "Right" and the minimap said "→" —
+    // the continuous rotation is more precise than the coarse turn
+    // word, so the two disagreed. Glyph, text and minimap all render
+    // the one navDirection() now.
+    navArrow.textContent=dir.arrow;navArrow.style.transform='';
     navTitle.textContent=active.name;
     navDistance.textContent=bearing.distance+' blocks · '+dir.turn;
     nav.setAttribute('aria-label','Guiding to '+active.name+', '+bearing.distance+' blocks, '+dir.turn);
@@ -185,6 +191,9 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     const me=pos(),side=MINI_SIZE;
     const coord=(x,z)=>worldToMap(x,z,miniCenter.x,miniCenter.z,MINI_STEP,side);
     const player=coord(me.x,me.z);
+    // Clamped destination point, shared by the dashed guide line above
+    // and the distinct target ring drawn last below.
+    let destRing=null;
     if(active){
       const dest=coord(active.x,active.z);
       const dx=dest.x-player.x,dz=dest.y-player.y;
@@ -192,6 +201,7 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       const maxDist=(side*.5)-8;
       const factor=Math.min(1,maxDist/magnitude);
       const ax=player.x+dx*factor,ay=player.y+dz*factor;
+      destRing={x:ax,y:ay};
       miniCtx.beginPath();miniCtx.moveTo(player.x,player.y);miniCtx.lineTo(ax,ay);
       miniCtx.lineWidth=2;miniCtx.strokeStyle='#f5ca7c';
       miniCtx.setLineDash([3,3]);miniCtx.stroke();miniCtx.setLineDash([]);
@@ -268,6 +278,20 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     miniCtx.lineWidth=2;miniCtx.strokeStyle='#073348';miniCtx.fillStyle='#70e6ff';
     miniCtx.beginPath();miniCtx.moveTo(0,-10);miniCtx.lineTo(6.5,8);miniCtx.lineTo(0,4);
     miniCtx.lineTo(-6.5,8);miniCtx.closePath();miniCtx.fill();miniCtx.stroke();miniCtx.restore();
+    // The player triangle shows where the player FACES (rotate(-yaw)
+    // is the facing vector on this north-up map — verified against
+    // the facing formula for every cardinal yaw). It does not point
+    // at the target, so the target gets its own unmistakable marker,
+    // drawn LAST so no pin paints over it: a gold ring + dot at the
+    // (edge-clamped) destination. The round-10 live test could not
+    // identify the target among the many same-sized coloured dots —
+    // the old gold dot was drawn first and buried under later pins.
+    if(destRing){
+      miniCtx.beginPath();miniCtx.arc(destRing.x,destRing.y,7,0,Math.PI*2);
+      miniCtx.strokeStyle='#ffd76a';miniCtx.lineWidth=2;miniCtx.stroke();
+      miniCtx.beginPath();miniCtx.arc(destRing.x,destRing.y,3,0,Math.PI*2);
+      miniCtx.fillStyle='#ffd76a';miniCtx.fill();
+    }
     miniCtx.font='bold 10px system-ui';miniCtx.fillStyle='#effcff';miniCtx.fillText('N',6,12);
     if(active){
       const b=directionTo(game.player.x,game.player.z,active.x,active.z,game.player.yaw);

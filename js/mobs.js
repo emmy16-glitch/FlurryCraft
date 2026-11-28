@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=10';
-import { Arrow } from './entities.js?v=10';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=10';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=10';
-import { borealPulse } from './aurora-citadel.js?v=10';
-import { abyssPulse } from './frostbound-abyss.js?v=10';
-import { monsterMaxHealth } from './combat-progression.js?v=10';
+import * as B from './blocks.js?v=11';
+import { Arrow } from './entities.js?v=11';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=11';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=11';
+import { borealPulse } from './aurora-citadel.js?v=11';
+import { abyssPulse } from './frostbound-abyss.js?v=11';
+import { monsterMaxHealth } from './combat-progression.js?v=11';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -581,10 +581,23 @@ export class Mob {
           const trialNow = (typeof g.time === 'number' ? g.time : this.age);
           const trialMates = this.trialId ? g.mobs.filter(m => m !== this && !m.dead &&
             m.trialId === this.trialId && Math.hypot(m.x - p.x, m.z - p.z) < 12) : [];
+          // A mate only holds the turn if it can actually take it —
+          // i.e. it is in melee reach of the player right now. The old
+          // rule waited on ANY mate with an older lastHitAt, so one
+          // mate wedged behind dungeon geometry (or still walking in
+          // from the arena edge, lastHitAt never set) silenced the
+          // whole trial: the round-10 live test watched one Frostling
+          // stand ~15 blocks away at the arena edge while its mate,
+          // in reach, hit once in 30 s and then never again, and hits
+          // came every 10–20 s only when the stuck mate drifted out
+          // of the 12-block mate radius. A stuck mate must not veto
+          // the fight; a mate in reach still alternates normally.
+          const mateInReach = (m) => Math.hypot(m.x - p.x, m.z - p.z) < winterMeleeSpacing(m.kind).attack &&
+            Math.abs(m.y - p.y) < 1.7;
           const trialBusy = this.trialId && trialMates.some(m =>
             ((m.windup || 0) > 0 || (m.cool || 0) > 0) ||
             (trialNow - (m.lastHitAt ?? -1e9)) < 4 ||
-            (m.lastHitAt ?? -1e9) < (this.lastHitAt ?? -1e9));
+            ((m.lastHitAt ?? -1e9) < (this.lastHitAt ?? -1e9) && mateInReach(m)));
           if (inReach && los && this.cool <= 0 && !trialBusy) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.cool = 1.1; this.lastHitAt = (typeof g.time === 'number' ? g.time : this.age); if(raidTarget){
               g.adventure?.siegeWardHit?.(this,sp.dmg*this.attackScale*g.difficulty);
             }else{

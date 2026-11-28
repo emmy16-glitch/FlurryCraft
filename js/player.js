@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=10';
-import { Arrow } from './entities.js?v=10';
-import { assistedMeleeTarget } from './combat-targeting.js?v=10';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=10';
+import * as B from './blocks.js?v=11';
+import { Arrow } from './entities.js?v=11';
+import { assistedMeleeTarget } from './combat-targeting.js?v=11';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=11';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=10';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=11';
 
 const REACH = 5.0;
 export class Player {
@@ -230,6 +230,17 @@ export class Player {
       // cannot fire a heal the first frame after the grace expires.
       const grace=this.game?.adventure?.graceInfo?.();
       if (grace && (grace.entranceSafe || grace.seconds > 0)) { this.regenT = 0; }
+      // No passive regen while ANY interface is open either. Mobs are
+      // already frozen while a menu or panel is open (combatActive in
+      // main.js), but regen kept ticking: the round-10 live test opened
+      // Menu -> Save World at 23 HP and watched it regenerate to 24
+      // while the menu was open, before the save completed — so the
+      // save captured a post-click heal, not the HP the player had
+      // when they opened the menu. game.combatActive is set every
+      // frame by the frame loop from the same gate that freezes the
+      // mobs; a game object that never sets it (test doubles) keeps
+      // the old behaviour, since undefined is not false.
+      else if (this.game?.combatActive === false) { this.regenT = 0; }
       else if (this.hunger >= 18 && this.health < this.maxHealth) { this.regenT += dt * (this.hunger >= 20 ? 2 : 1); if (this.regenT > 4) { this.regenT = 0; this.health = Math.min(this.maxHealth, this.health + 1); this.exh += 0.6; } }
       else if (this.hunger <= 0) { this.starveT += dt; if (this.starveT > 4) { this.starveT = 0; if (this.health > 1) this.hurt(1); } } else { this.regenT = 0; this.starveT = 0; }
     } else { this.health = this.maxHealth; this.hunger = 20; }

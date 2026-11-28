@@ -1,4 +1,4 @@
-// Round 9 — live judge blockers from the round-8 re-test (?v=10, 2026-11-28).
+// Round 9 — live judge blockers from the round-8 re-test (?v=11, 2026-11-28).
 // Round 7's trial-save fix and round 8's trial key both passed in Node but
 // failed live in ways Node didn't catch — autosave overwriting, toasts
 // expiring behind the loading screen, invulnerability not surviving the
@@ -288,7 +288,10 @@ test('trial restart: entrance safe zone holds HP for 30 s while the player stand
       }
       assert.equal(h2.game.player.health, 20, 'no HP lost at the entrance during 30 s of attacks, HP ' + h2.game.player.health);
       assert.equal(shield.style.display, 'block', 'shield pill is visible while the safe zone holds');
-      assert.match(shield.textContent, /Safe at the entrance/, 'shield pill names the safe zone, got: ' + shield.textContent);
+      // Round 11: the entrance pill is a real countdown ("Protected ·
+      // Ns"), not the old static "Safe at the entrance" text — the
+      // round-10 live test could not tell the zone was still holding.
+      assert.match(shield.textContent, /Protected · \d+s/, 'entrance pill counts down, got: ' + shield.textContent);
       // Walking away ends the safe zone: the protection is for the
       // entrance, not a permanent bubble.
       h2.game.player.x = door.x + 20; h2.game.player.z = door.z + 20;
@@ -528,7 +531,7 @@ test('the round-8 Lofi spot was actually hidden behind the shack wall', () => {
   // The new spot replaces it in flurry.js, not a hardcoded coordinate.
   assert.match(flurry, /chooseLofiSpot\(\{world:w,spawn:p\.spawn,shack:\{x:baseX,z:baseZ\}\}\)/,
     'onWorldReady places Lofi via chooseLofiSpot');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=10'/, 'flurry imports the Lofi spot module');
+  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=11'/, 'flurry imports the Lofi spot module');
 });
 
 test('the demo Frostling still finds a spot with the new Lofi position', () => {
@@ -543,12 +546,12 @@ test('the demo Frostling still finds a spot with the new Lofi position', () => {
 });
 
 // --- Cache-bust + regressions ---
-test('round-9 imports are cache-busted at ?v=10', () => {
+test('round-9 imports are cache-busted at ?v=11', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=10/, 'the entry module is ?v=10');
+  assert.match(html, /js\/main\.js\?v=11/, 'the entry module is ?v=11');
   assert.doesNotMatch(html, /\?v=9/, 'no ?v=9 left in the page');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=10'/, 'the new Lofi spot import is ?v=10');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=10'/, 'the trial-restart import is ?v=10');
+  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=11'/, 'the new Lofi spot import is ?v=11');
+  assert.match(main, /from '\.\/trial-restart\.js\?v=11'/, 'the trial-restart import is ?v=11');
   assert.doesNotMatch(main, /\?v=9/, 'main.js has no stale ?v=9 import');
   assert.doesNotMatch(flurry, /\?v=9/, 'flurry.js has no stale ?v=9 import');
   assert.doesNotMatch(adventureSrc, /\?v=9/, 'adventure.js has no stale ?v=9 import');

@@ -2,26 +2,26 @@
 // This module intentionally contains NO wallet calls or real-money listings.
 // NFT mint/list/buy requires audited Move contracts and an ownership-aware backend.
 import * as THREE from 'three';
-import * as B from './blocks.js?v=10';
-import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=10';
-import { normalizeBlueprint } from './creator-studio.js?v=10';
-import { initCreatorStudioUI } from './creator-studio-ui.js?v=10';
-import { initSuiMarketUI } from './sui-market-ui.js?v=10';
-import { EditHistory } from './edit-history.js?v=10';
-import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=10';
-import { initExplorerMap } from './explorer-map.js?v=10';
-import { initExplorerJournal } from './explorer-journal.js?v=10';
-import { initWinterLandmarks } from './winter-landmarks.js?v=10';
-import { initWorldExploration } from './world-exploration.js?v=10';
-import { initAdventure } from './adventure.js?v=10';
-import { initJudgeTour } from './judge-tour.js?v=10';
-import { writeTourProgress } from './tour-progress.js?v=10';
-import { normalizeHotbarSelection } from './hotbar-select.js?v=10';
-import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=10';
-import { chooseLofiSpot, aimYawAt } from './lofi-spot.js?v=10';
-import { initRewardsHub } from './rewards-ui.js?v=10';
-import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=10';
-import { makeSwordMesh,setItemLight } from './render.js?v=10';
+import * as B from './blocks.js?v=11';
+import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=11';
+import { normalizeBlueprint } from './creator-studio.js?v=11';
+import { initCreatorStudioUI } from './creator-studio-ui.js?v=11';
+import { initSuiMarketUI } from './sui-market-ui.js?v=11';
+import { EditHistory } from './edit-history.js?v=11';
+import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=11';
+import { initExplorerMap } from './explorer-map.js?v=11';
+import { initExplorerJournal } from './explorer-journal.js?v=11';
+import { initWinterLandmarks } from './winter-landmarks.js?v=11';
+import { initWorldExploration } from './world-exploration.js?v=11';
+import { initAdventure } from './adventure.js?v=11';
+import { initJudgeTour } from './judge-tour.js?v=11';
+import { writeTourProgress } from './tour-progress.js?v=11';
+import { normalizeHotbarSelection } from './hotbar-select.js?v=11';
+import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=11';
+import { chooseLofiSpot, aimYawAt } from './lofi-spot.js?v=11';
+import { initRewardsHub } from './rewards-ui.js?v=11';
+import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=11';
+import { makeSwordMesh,setItemLight } from './render.js?v=11';
 
 const PREFERENCES = 'flurrycraft_yeti_v1';
 const BLUEPRINTS = 'flurrycraft_blueprints_v1';
@@ -364,6 +364,11 @@ export function initFlurry(game) {
     p.vx=p.vy=p.vz=0;p.kbx=p.kbz=0;p.fallDist=0;p.onGround=false;p.flying=false;p.fallGrace=3;third=false;
     let rescueGuard=0;
     while(game.world?.collides?.(p.x,p.y,p.z,p.hw,p.h)&&rescueGuard++<100)p.y+=1;
+    // Back at spawn in the demo, face Lofi again: onWorldReady only
+    // runs on world load, so a rescue never re-aimed — the round-10
+    // live test came back to spawn and found Lofi 7 blocks to the
+    // Right behind a tree trunk.
+    faceLofiIfAtSpawn();
     notify(game,'Back at spawn.');
   }
   function dropHeld(){
@@ -682,7 +687,12 @@ export function initFlurry(game) {
     // World at step 3 resumed fine). The key is written synchronously on
     // every change and read back on world load, so closing the panel can
     // never silently drop the step again.
-    onTourChange:(state)=>{game.saveGame?.();if(game.worldId)writeTourProgress(localStorage,game.worldId,state);}});
+    onTourChange:(state)=>{game.saveGame?.();if(game.worldId)writeTourProgress(localStorage,game.worldId,state);
+      // Going Back to tour step 1 is "Meet Lofi": put him in the
+      // centre of the view again (round-10 live: Back to step 1 left
+      // the player staring at a tree trunk while Lofi stood 7 blocks
+      // to the Right).
+      if(state.active&&state.index===0)faceLofiIfAtSpawn();}});
   game.rewards=initRewardsHub({game,panel,openDialog:open,notify,
     onOpenMarketplace:()=>suiMarket.open(),
     onNavigate:place=>explorer.guideTo(place),
@@ -1174,6 +1184,23 @@ export function initFlurry(game) {
     runBuildBatch(world,'Install '+data.name,moves);
   }
   function chooseImport(){creatorStudio.open();}
+  // Face Lofi whenever the player is at spawn in the demo — fresh
+  // entry, resumed entry, Return to Spawn, or going Back to tour
+  // step 1 ("Meet Lofi"). Round 9 fixed this for a FRESH demo only:
+  // the aim was gated on game.isJudgeDemo, which is only true while
+  // the demo button mints a fresh world — on a resumed demo (and
+  // after a reload) it is false, so the player kept the saved yaw
+  // and Lofi sat 7 blocks to the Right behind tree trunks (round-10
+  // live). The demo world is recognised by name on resume, like the
+  // demo Frostling placement below. Only fires at spawn: a player
+  // who walked away keeps the view they chose.
+  function faceLofiIfAtSpawn(){
+    const p=game.player;
+    if(!npcPosition||!p||!p.spawn)return;
+    if(!(game.isJudgeDemo||game.worldName==='Guided Adventure'))return;
+    if(Math.hypot(p.x-p.spawn.x,p.z-p.spawn.z)>=2)return;
+    p.yaw=aimYawAt(p,npcPosition);p.pitch=0;
+  }
   function onWorldReady(isNew){
     const p=game.player,w=game.world;
     toolState=null;selectionState=null;buildJob=null;progress.hidden=true;editHistory.reset(w);clearPreview();refreshToolActions();
@@ -1246,15 +1273,7 @@ export function initFlurry(game) {
     npcPosition=lofiSpot||{x:baseX+4.5,y:w.gen.column(baseX+4,baseZ).h+1,z:baseZ+.5};
     lofi.group.position.set(npcPosition.x,npcPosition.y,npcPosition.z);lofi.group.visible=true;
     // Point towards the real Lofi guide before enabling navigation.
-    // Round 9 fixed this for a FRESH demo only; a resumed demo kept
-    // the saved yaw, so after Return to Spawn / a reload Lofi was
-    // 7 blocks to the Right, hidden behind tree trunks. On every
-    // demo entry the player spawns at the spawn point, so face Lofi
-    // whenever the player is at spawn — fresh or resumed.
-    if(game.isJudgeDemo&&Math.hypot(p.x-p.spawn.x,p.z-p.spawn.z)<2){
-      p.yaw=aimYawAt(p,npcPosition);
-      p.pitch=0;
-    }
+    faceLofiIfAtSpawn();
     if(isNew)notify(game,'❄️ Welcome! Meet Lofi by the starter shack.');
     // A judge must be able to fight within the first minutes. Natural
     // spawning refuses the 19-block ring around spawn, so without this the
