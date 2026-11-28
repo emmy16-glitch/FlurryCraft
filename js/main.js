@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=9';
-import { World, CH, SEA } from './world.js?v=9';
-import { BIOME_NAMES } from './worldgen.js?v=9';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=9';
-import { Sound } from './audio.js?v=9';
-import { Player } from './player.js?v=9';
-import { UI } from './ui.js?v=9';
-import { Mob } from './mobs.js?v=9';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=9';
-import { Weather } from './weather.js?v=9';
-import { initTouch } from './touch.js?v=9';
-import { initFlurry } from './flurry.js?v=9';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=9';
-import { migratePlayerHealth } from './combat-progression.js?v=9';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=9';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=9';
-import { createTitleLens } from './title-lens.js?v=9';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=9';
-import { pickMobByRay } from './combat-targeting.js?v=9';
-import { cycleHotbarSelection } from './hotbar-select.js?v=9';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=9';
-import { tourResumeStep } from './judge-tour-core.js?v=9';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=9';
+import * as B from './blocks.js?v=10';
+import { World, CH, SEA } from './world.js?v=10';
+import { BIOME_NAMES } from './worldgen.js?v=10';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=10';
+import { Sound } from './audio.js?v=10';
+import { Player } from './player.js?v=10';
+import { UI } from './ui.js?v=10';
+import { Mob } from './mobs.js?v=10';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=10';
+import { Weather } from './weather.js?v=10';
+import { initTouch } from './touch.js?v=10';
+import { initFlurry } from './flurry.js?v=10';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=10';
+import { migratePlayerHealth } from './combat-progression.js?v=10';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=10';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=10';
+import { createTitleLens } from './title-lens.js?v=10';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=10';
+import { pickMobByRay } from './combat-targeting.js?v=10';
+import { cycleHotbarSelection } from './hotbar-select.js?v=10';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=10';
+import { tourResumeStep } from './judge-tour-core.js?v=10';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=10';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -611,13 +611,19 @@ function saveGame(manual=false) {
     };
     saveWorldSafely(localStorage,currentId,data);
     // The trial-restart record lives in its own per-world key (see
-    // js/trial-restart.js): it is written by every save made while a
-    // trial is active, and cleared only by a MANUAL save made with no
-    // trial active, by finishing the trial, or by being consumed on
-    // load. That is what survives the autosave-overwrite that broke
-    // the round-7 live test.
-    if (trialSnap) writeTrialRestart(localStorage, currentId, {...trialSnap, hp: player.health, x: player.x, y: player.y, z: player.z});
-    else if (manual) clearTrialRestart(localStorage, currentId);
+    // js/trial-restart.js). Round 10: ONLY a manual save may write or
+    // clear it. The round-8 live failure was a background save (30 s
+    // autosave / beforeunload) made after the trial ended — death,
+    // respawn at spawn with full HP and trial:null — overwriting the
+    // manual mid-trial save's HP. Autosaves now never touch the key,
+    // so the manual save's HP is the ground truth a reload restores.
+    // A manual save also grants a brief 2 s shield so mobs cannot
+    // drain HP in the window between the Save click and the reload.
+    if (manual) {
+      if (trialSnap) writeTrialRestart(localStorage, currentId, {...trialSnap, hp: player.health, x: player.x, y: player.y, z: player.z});
+      else clearTrialRestart(localStorage, currentId);
+      if (player.invuln !== undefined) player.invuln = Math.max(player.invuln || 0, 2);
+    }
     // The demo flag marks the Guided Adventure world in the index, so the
     // demo button can find it again even if several same-seed worlds exist
     // (every fresh demo shares the CLAY-LOFI-ADVENTURE seed, spawn point
@@ -665,16 +671,19 @@ function startGame(cont, id) {
   game.time = 0;
   if(game.adventure)game.adventure.load(save?.adventure);
   // A trial saved mid-run restarts at the dungeon entrance on this load
-  // (see adventure.resetWorld): mobs are not in the world save. The
-  // restart is armed from the world save's trial field first; when that
-  // field is empty — e.g. the save was overwritten after the trial ended
-  // — the dedicated per-world trial key (js/trial-restart.js) is the
-  // fallback, with the HP the player had when the trial was last saved.
-  // The key is consumed here so a finished or deliberately left trial
-  // is not resurrected by a later reload.
+  // (see adventure.resetWorld): mobs are not in the world save. Round
+  // 10: the dedicated per-world trial key (js/trial-restart.js) is
+  // PREFERRED over the world save's trial field. The key is written
+  // only by a manual save, so it holds the HP from the last manual
+  // mid-trial save; the world save may have been overwritten since
+  // by a background autosave made after the trial ended (death,
+  // respawn at spawn, full HP, trial:null) — that overwrite is
+  // exactly what the round-8/9 live tests lost HP to. The key is
+  // consumed here so a finished or deliberately left trial is not
+  // resurrected by a later reload.
   const trialFromSave = save?.trial || null;
-  const trialFromKey = trialFromSave ? null : readTrialRestart(localStorage, id);
-  const restartSnap = trialFromSave || trialFromKey;
+  const trialFromKey = readTrialRestart(localStorage, id);
+  const restartSnap = trialFromKey || trialFromSave;
   game.adventure?.armTrialRestart?.(restartSnap);
   if (restartSnap) clearTrialRestart(localStorage, id);
   // Finishing a trial clears its restart record (see adventure.js).
@@ -721,10 +730,12 @@ function startGame(cont, id) {
     // than resetting injuries, and never recalculate this on later saves.
     player.health=migratePlayerHealth(save.player.health,save.player.healthCap,player.maxHealth);
     player.healthCap=player.maxHealth;
-    // When the restart came from the trial key (the world save's trial
-    // field was empty), the save itself is a later overwrite — usually
-    // post-death, full HP at spawn. The key holds the HP from the last
-    // save made mid-trial, and that is the HP the reload must restore.
+    // When the restart came from the trial key, the world save itself
+    // may be a later overwrite — usually post-death, full HP at spawn.
+    // The key holds the HP from the last MANUAL mid-trial save, and
+    // that is the HP the reload must restore. (When the restart came
+    // from save.trial instead, save.player.health is already that
+    // manual save's HP.)
     if (trialFromKey && Number.isFinite(trialFromKey.hp))
       player.health = Math.max(1, Math.min(player.maxHealth, trialFromKey.hp));
     // A save+reload must preserve HP exactly: the save itself round-trips
@@ -735,6 +746,11 @@ function startGame(cont, id) {
     // protection while the world settles.
     player.vx=player.vy=player.vz=0; player.kbx=player.kbz=0;
     player.fallDist=0; player.invuln=2; player.fallGrace=3;
+    // Reset the passive-regen accumulator: a pre-save accumulation
+    // must not fire a heal the first frame after the reload restores
+    // the saved HP (round 9 live: saved 23, re-entered 18, then the
+    // entrance regenerated it to 22 — the restored value was lost).
+    player.regenT=0;
     player.inv = save.player.inv; game.env.tod = 0.25; game.adv = new Set(save.adv || []);
   } else {
     const sp = world.gen.findSpawn(); player.x = sp.x; player.y = sp.y; player.z = sp.z; player.spawn = { x: sp.x, y: sp.y, z: sp.z };

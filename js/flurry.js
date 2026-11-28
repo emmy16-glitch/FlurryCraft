@@ -2,26 +2,26 @@
 // This module intentionally contains NO wallet calls or real-money listings.
 // NFT mint/list/buy requires audited Move contracts and an ownership-aware backend.
 import * as THREE from 'three';
-import * as B from './blocks.js?v=9';
-import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=9';
-import { normalizeBlueprint } from './creator-studio.js?v=9';
-import { initCreatorStudioUI } from './creator-studio-ui.js?v=9';
-import { initSuiMarketUI } from './sui-market-ui.js?v=9';
-import { EditHistory } from './edit-history.js?v=9';
-import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=9';
-import { initExplorerMap } from './explorer-map.js?v=9';
-import { initExplorerJournal } from './explorer-journal.js?v=9';
-import { initWinterLandmarks } from './winter-landmarks.js?v=9';
-import { initWorldExploration } from './world-exploration.js?v=9';
-import { initAdventure } from './adventure.js?v=9';
-import { initJudgeTour } from './judge-tour.js?v=9';
-import { writeTourProgress } from './tour-progress.js?v=9';
-import { normalizeHotbarSelection } from './hotbar-select.js?v=9';
-import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=9';
-import { chooseLofiSpot } from './lofi-spot.js?v=9';
-import { initRewardsHub } from './rewards-ui.js?v=9';
-import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=9';
-import { makeSwordMesh,setItemLight } from './render.js?v=9';
+import * as B from './blocks.js?v=10';
+import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=10';
+import { normalizeBlueprint } from './creator-studio.js?v=10';
+import { initCreatorStudioUI } from './creator-studio-ui.js?v=10';
+import { initSuiMarketUI } from './sui-market-ui.js?v=10';
+import { EditHistory } from './edit-history.js?v=10';
+import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=10';
+import { initExplorerMap } from './explorer-map.js?v=10';
+import { initExplorerJournal } from './explorer-journal.js?v=10';
+import { initWinterLandmarks } from './winter-landmarks.js?v=10';
+import { initWorldExploration } from './world-exploration.js?v=10';
+import { initAdventure } from './adventure.js?v=10';
+import { initJudgeTour } from './judge-tour.js?v=10';
+import { writeTourProgress } from './tour-progress.js?v=10';
+import { normalizeHotbarSelection } from './hotbar-select.js?v=10';
+import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=10';
+import { chooseLofiSpot, aimYawAt } from './lofi-spot.js?v=10';
+import { initRewardsHub } from './rewards-ui.js?v=10';
+import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=10';
+import { makeSwordMesh,setItemLight } from './render.js?v=10';
 
 const PREFERENCES = 'flurrycraft_yeti_v1';
 const BLUEPRINTS = 'flurrycraft_blueprints_v1';
@@ -50,7 +50,11 @@ function createYeti(colors, isLofi = false) {
   };
   const fur = isLofi ? '#f7fdff' : (colors.fur || '#f7fdff');
   const face = isLofi ? '#4e9cd0' : (colors.face || '#4e9cd0');
-  const scarf = isLofi ? '#45cdeb' : (colors.scarf || '#37c5e1');
+  // Lofi's scarf is GOLD: at 10+ blocks he and a Frostling share the
+  // same light-blue blocky silhouette (round 9 live), and the cyan
+  // scarf read as more of the same ice-blue. Gold is visible at
+  // distance and matches the guide/quest accent used elsewhere.
+  const scarf = isLofi ? '#f2b544' : (colors.scarf || '#37c5e1');
   const ivory='#e6f7fc', ice='#b8dce8', dark='#1c3b59';
   // Boots and legs create a readable shape at a distance.
   cube('legL',.34,.59,.49,-.26,.28,0,fur);
@@ -127,11 +131,18 @@ export function initFlurry(game) {
   badgeCanvas.width=badgeCanvas.height=128;
   const badgeContext=badgeCanvas.getContext('2d');
   const badgeTexture=new THREE.CanvasTexture(badgeCanvas);
+  // The "?" badge is Lofi's beacon at distance: it must render through
+  // trees and walls (depthTest:false, drawn last) so the guide is
+  // findable from spawn even when trunks stand between him and the
+  // player — the round-9 live test lost him behind tree trunks after
+  // Return to Spawn. A Frostling has no badge, so the marker alone
+  // tells the two light-blue silhouettes apart at 10+ blocks.
   const badgeSprite=new THREE.Sprite(new THREE.SpriteMaterial({
-    map:badgeTexture,transparent:true,depthWrite:false,depthTest:true
+    map:badgeTexture,transparent:true,depthWrite:false,depthTest:false
   }));
   badgeSprite.position.set(0,2.9,0);
   badgeSprite.scale.set(1.05,1.05,1);
+  badgeSprite.renderOrder=999;
   lofi.group.add(badgeSprite);
   let previousBadge='';
   function updateLofiBadge(symbol){
@@ -1234,10 +1245,14 @@ export function initFlurry(game) {
     const lofiSpot=chooseLofiSpot({world:w,spawn:p.spawn,shack:{x:baseX,z:baseZ}});
     npcPosition=lofiSpot||{x:baseX+4.5,y:w.gen.column(baseX+4,baseZ).h+1,z:baseZ+.5};
     lofi.group.position.set(npcPosition.x,npcPosition.y,npcPosition.z);lofi.group.visible=true;
-    if(isNew&&game.isJudgeDemo){
-      // Point towards the real Lofi guide before enabling navigation.
-      const dx=npcPosition.x-p.x,dz=npcPosition.z-p.z;
-      p.yaw=Math.atan2(-dx,-dz);
+    // Point towards the real Lofi guide before enabling navigation.
+    // Round 9 fixed this for a FRESH demo only; a resumed demo kept
+    // the saved yaw, so after Return to Spawn / a reload Lofi was
+    // 7 blocks to the Right, hidden behind tree trunks. On every
+    // demo entry the player spawns at the spawn point, so face Lofi
+    // whenever the player is at spawn — fresh or resumed.
+    if(game.isJudgeDemo&&Math.hypot(p.x-p.spawn.x,p.z-p.spawn.z)<2){
+      p.yaw=aimYawAt(p,npcPosition);
       p.pitch=0;
     }
     if(isNew)notify(game,'❄️ Welcome! Meet Lofi by the starter shack.');

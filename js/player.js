@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=9';
-import { Arrow } from './entities.js?v=9';
-import { assistedMeleeTarget } from './combat-targeting.js?v=9';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=9';
+import * as B from './blocks.js?v=10';
+import { Arrow } from './entities.js?v=10';
+import { assistedMeleeTarget } from './combat-targeting.js?v=10';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=10';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=9';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=10';
 
 const REACH = 5.0;
 export class Player {
@@ -221,7 +221,16 @@ export class Player {
     if (!this.creative) {
       this.exh += moved * (this.sprinting ? 0.1 : 0.0) ;
       if (this.exh > 4) { this.exh -= 4; if (this.sat > 0) this.sat = Math.max(0, this.sat - 1); else this.hunger = Math.max(0, this.hunger - 1); }
-      if (this.hunger >= 18 && this.health < this.maxHealth) { this.regenT += dt * (this.hunger >= 20 ? 2 : 1); if (this.regenT > 4) { this.regenT = 0; this.health = Math.min(this.maxHealth, this.health + 1); this.exh += 0.6; } }
+      // No passive regen while a trial grace is active (entrance safe
+      // zone or the 6 s post-entry protection): the round-9 live test
+      // saved at 23, re-entered at 18, then watched HP regenerate to
+      // 22/24 at the entrance — the restored value was lost in both
+      // directions. Regen resumes once the player is safely in play.
+      // The grace timer is zeroed too, so a pre-save accumulation
+      // cannot fire a heal the first frame after the grace expires.
+      const grace=this.game?.adventure?.graceInfo?.();
+      if (grace && (grace.entranceSafe || grace.seconds > 0)) { this.regenT = 0; }
+      else if (this.hunger >= 18 && this.health < this.maxHealth) { this.regenT += dt * (this.hunger >= 20 ? 2 : 1); if (this.regenT > 4) { this.regenT = 0; this.health = Math.min(this.maxHealth, this.health + 1); this.exh += 0.6; } }
       else if (this.hunger <= 0) { this.starveT += dt; if (this.starveT > 4) { this.starveT = 0; if (this.health > 1) this.hurt(1); } } else { this.regenT = 0; this.starveT = 0; }
     } else { this.health = this.maxHealth; this.hunger = 20; }
     // footsteps + bobbing

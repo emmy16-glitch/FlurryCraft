@@ -168,6 +168,21 @@ export function directionTo(x,z,targetX,targetZ,yaw=0){
   const angle=Math.atan2(Math.sin(absolute-yaw),Math.cos(absolute-yaw));
   return {distance:Math.round(Math.hypot(dx,dz)),angle:angle||0};
 }
+// ONE shared rendering of a bearing, used by the guiding pill, its text
+// and the minimap label — they must never disagree again. Round 9 live:
+// the pill arrow (↖/↑/←), the text ("Right") and the minimap ("→") all
+// pointed different ways for the same target. The word and the minimap
+// arrow agreed with each other; the pill's rotated arrow was mirrored:
+// the pill glyph is an '↑' rotated by CSS, where positive rotation is
+// clockwise, while a bearing angle is positive counter-clockwise — so a
+// target on the player's right (angle -π/2) rotated the arrow to point
+// LEFT. The pill rotation is therefore -angle.
+export function navDirection(angle){
+  const a=Number.isFinite(angle)?angle:0;
+  const turn=Math.abs(a)>2.5?'Behind':a<-.22?'Right':a>.22?'Left':'Ahead';
+  const arrow=turn==='Right'?'→':turn==='Left'?'←':turn==='Behind'?'↓':'↑';
+  return {turn,arrow,pillRotation:-a||0};
+}
 export function markerKey(worldId){
   return 'flurrycraft_places_v1_'+String(worldId||'unknown').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,48);
 }

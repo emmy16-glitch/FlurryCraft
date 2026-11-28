@@ -3,9 +3,9 @@
 import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
  markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress,
- clusterMapLabels,planMapLabels
-} from './explorer-map-core.js?v=9';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=9';
+ clusterMapLabels,planMapLabels,navDirection
+} from './explorer-map-core.js?v=10';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=10';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
@@ -71,12 +71,11 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       nav.hidden=true;return;
     }
     const bearing=directionTo(game.player.x,game.player.z,active.x,active.z,game.player.yaw);
-    const turn=Math.abs(bearing.angle)>2.5?'Behind':
-      bearing.angle<-.22?'Right':bearing.angle>.22?'Left':'Ahead';
-    navArrow.style.transform='rotate('+bearing.angle+'rad)';
+    const dir=navDirection(bearing.angle);
+    navArrow.style.transform='rotate('+dir.pillRotation+'rad)';
     navTitle.textContent=active.name;
-    navDistance.textContent=bearing.distance+' blocks · '+turn;
-    nav.setAttribute('aria-label','Guiding to '+active.name+', '+bearing.distance+' blocks, '+turn);
+    navDistance.textContent=bearing.distance+' blocks · '+dir.turn;
+    nav.setAttribute('aria-label','Guiding to '+active.name+', '+bearing.distance+' blocks, '+dir.turn);
     nav.hidden=false;
   }
   const style=$('style');
@@ -272,12 +271,11 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     miniCtx.font='bold 10px system-ui';miniCtx.fillStyle='#effcff';miniCtx.fillText('N',6,12);
     if(active){
       const b=directionTo(game.player.x,game.player.z,active.x,active.z,game.player.yaw);
-      const turn=Math.abs(b.angle)>2.5?'Behind':b.angle<-.22?'Right':b.angle>.22?'Left':'Ahead';
-      const arrow=turn==='Right'?'→':turn==='Left'?'←':turn==='Behind'?'↓':'↑';
-      miniLabel.textContent=active.name+' · '+arrow+' '+b.distance+'b';
-      miniLabel.title='Guiding to '+active.name+' · '+turn;
+      const dir=navDirection(b.angle);
+      miniLabel.textContent=active.name+' · '+dir.arrow+' '+b.distance+'b';
+      miniLabel.title='Guiding to '+active.name+' · '+dir.turn;
       miniLabel.dataset.guiding='true';
-      mini.setAttribute('aria-label','Open map. Guiding to '+active.name+', '+b.distance+' blocks away, '+turn);
+      mini.setAttribute('aria-label','Open map. Guiding to '+active.name+', '+b.distance+' blocks away, '+dir.turn);
     }else{
       miniLabel.textContent='Map';
       miniLabel.dataset.guiding='false';

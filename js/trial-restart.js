@@ -7,13 +7,15 @@
 // overwriting the manual save with trial:null, full HP, spawn position).
 // The world save alone cannot distinguish "saved mid-trial" from "saved
 // after the trial ended", so the trial record lives in its own per-world
-// key, written by every save made while a trial is active and cleared
-// only by a MANUAL save made with no trial active, by finishing the
-// trial, or by being consumed on load. An autosave must never clear it:
-// it only ever writes it while a trial is active. On load the restart
-// is armed from the world save's trial field first, and from this key
-// when that field is empty — with the HP the player had when the trial
-// was last saved, so a reload restores the saved state instead of
+// key, written ONLY by a MANUAL save made while a trial is active and
+// cleared only by a manual save made with no trial active, by finishing
+// the trial, or by being consumed on load. Round 10: background saves
+// (30 s autosave, beforeunload) must never touch it at all — a
+// background save made after the trial ended overwrote the manual
+// save's HP in the round-8/9 live tests. On load the restart is armed
+// from this key first, and from the world save's trial field when the
+// key is empty — with the HP the player had when the trial was last
+// saved manually, so a reload restores the saved state instead of
 // silently healing to full.
 export const TRIAL_RESTART_KEY_PREFIX = 'flurrycraft_trial_v1_';
 

@@ -1,4 +1,4 @@
-// Round 9 — live judge blockers from the round-8 re-test (?v=9, 2026-11-28).
+// Round 9 — live judge blockers from the round-8 re-test (?v=10, 2026-11-28).
 // Round 7's trial-save fix and round 8's trial key both passed in Node but
 // failed live in ways Node didn't catch — autosave overwriting, toasts
 // expiring behind the loading screen, invulnerability not surviving the
@@ -299,7 +299,7 @@ test('trial restart: entrance safe zone holds HP for 30 s while the player stand
   } finally { h1.restore(); }
 });
 
-test('trial restart: entering the trial grants a visible 6 s grace that actually blocks damage', () => {
+test('trial restart: entering the trial grants a visible 6 s grace that actually blocks damage', async () => {
   const store = fakeStore();
   const h1 = createTrialHarness();
   try {
@@ -335,7 +335,10 @@ test('trial restart: entering the trial grants a visible 6 s grace that actually
         'grace toast shown, got: ' + JSON.stringify(h2.notifications));
       const shield = h2.document.getElementById('fcGraceShield');
       // 6 s of wave Frostlings swinging every ~1.6 s: HP must not move,
-      // and the shield pill must count down visibly.
+      // and the shield pill must count down visibly. The grace is a
+      // WALL-CLOCK countdown (round 10): stepping frames without real
+      // time passing cannot expire it, so this loop proves the shield
+      // holds under fire, and the expiry below waits real time.
       let hitAt = 0, sawCountdown = false;
       for (let t = 0; t < 6; t += 0.05) {
         stepFrame(h2, 0.05);
@@ -346,8 +349,16 @@ test('trial restart: entering the trial grants a visible 6 s grace that actually
       assert.equal(h2.game.player.health, 20, 'no HP lost during the 6 s trial grace, HP ' + h2.game.player.health);
       assert.ok(sawCountdown, 'shield pill counted down during the grace, last text: ' + shield.textContent);
       // After the grace expires, the same hits DO land: the protection
-      // is a window, not god mode.
-      for (let t = 0; t < 2; t += 0.05) {
+      // is a window, not god mode. Expiry needs REAL time to pass —
+      // frames alone cannot burn a wall-clock deadline.
+      await new Promise((r) => setTimeout(r, 6500));
+      // The post-grace window is 7 s of frames, not 2 s: the instant
+      // frame loop above ran with a frozen wall clock, so invuln was
+      // pinned at 6 while the grace read 6 — it needs ~6 s of frames
+      // to burn off. In the real game frames run in real time, so
+      // invuln tracks the decreasing grace down to ~0 and there is
+      // no leftover shield at expiry.
+      for (let t = 0; t < 7; t += 0.05) {
         stepFrame(h2, 0.05);
         hitAt += 0.05;
         if (hitAt >= 1.6) { hitAt = 0; h2.game.player.hurt(1.25); }
@@ -517,7 +528,7 @@ test('the round-8 Lofi spot was actually hidden behind the shack wall', () => {
   // The new spot replaces it in flurry.js, not a hardcoded coordinate.
   assert.match(flurry, /chooseLofiSpot\(\{world:w,spawn:p\.spawn,shack:\{x:baseX,z:baseZ\}\}\)/,
     'onWorldReady places Lofi via chooseLofiSpot');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=9'/, 'flurry imports the Lofi spot module');
+  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=10'/, 'flurry imports the Lofi spot module');
 });
 
 test('the demo Frostling still finds a spot with the new Lofi position', () => {
@@ -532,16 +543,16 @@ test('the demo Frostling still finds a spot with the new Lofi position', () => {
 });
 
 // --- Cache-bust + regressions ---
-test('round-9 imports are cache-busted at ?v=9', () => {
+test('round-9 imports are cache-busted at ?v=10', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=9/, 'the entry module is ?v=9');
-  assert.doesNotMatch(html, /\?v=8/, 'no ?v=8 left in the page');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=9'/, 'the new Lofi spot import is ?v=9');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=9'/, 'the trial-restart import is ?v=9');
-  assert.doesNotMatch(main, /\?v=8/, 'main.js has no stale ?v=8 import');
-  assert.doesNotMatch(flurry, /\?v=8/, 'flurry.js has no stale ?v=8 import');
-  assert.doesNotMatch(adventureSrc, /\?v=8/, 'adventure.js has no stale ?v=8 import');
-  assert.doesNotMatch(mobsSrc, /\?v=8/, 'mobs.js has no stale ?v=8 import');
+  assert.match(html, /js\/main\.js\?v=10/, 'the entry module is ?v=10');
+  assert.doesNotMatch(html, /\?v=9/, 'no ?v=9 left in the page');
+  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=10'/, 'the new Lofi spot import is ?v=10');
+  assert.match(main, /from '\.\/trial-restart\.js\?v=10'/, 'the trial-restart import is ?v=10');
+  assert.doesNotMatch(main, /\?v=9/, 'main.js has no stale ?v=9 import');
+  assert.doesNotMatch(flurry, /\?v=9/, 'flurry.js has no stale ?v=9 import');
+  assert.doesNotMatch(adventureSrc, /\?v=9/, 'adventure.js has no stale ?v=9 import');
+  assert.doesNotMatch(mobsSrc, /\?v=9/, 'mobs.js has no stale ?v=9 import');
 });
 
 test('round 6/7/8 regressions still hold: tour auto-save, map default zoom, grounded Return to Spawn, hotbar slot 1, behind-you warning, mobs frozen while UI open', () => {

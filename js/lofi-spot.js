@@ -11,8 +11,15 @@
 // room all the way), sits outside Lofi's own 6.2-block talk radius
 // from spawn (so the prompt does not fire before the player walks to
 // him), and stays close to the shack ("by the starter shack").
-import * as B from './blocks.js?v=9';
-import { LOFI_TALK_RADIUS } from './expedition-guide.js?v=9';
+import * as B from './blocks.js?v=10';
+import { LOFI_TALK_RADIUS } from './expedition-guide.js?v=10';
+
+// The player yaw that faces a target from a position. Player yaw 0
+// faces north (-Z); positive yaw faces west (-X). The inverse of the
+// directionTo bearing in explorer-map-core.js.
+export function aimYawAt(from, target) {
+  return Math.atan2(-(target.x - from.x), -(target.z - from.z));
+}
 
 export function chooseLofiSpot({ world, spawn, shack }) {
   const sx = spawn.x, sz = spawn.z, sy = spawn.y;

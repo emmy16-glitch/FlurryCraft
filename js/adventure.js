@@ -2,26 +2,27 @@
 // winter-specific enemy rewards and real protective Winter Ward blocks.
 // Future chapters can reuse the 1–100 rules without cluttering gameplay.
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
-  FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob }
-from './adventure-core.js?v=9';
+  FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
+  graceRemainingSeconds }
+from './adventure-core.js?v=10';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=9';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=9';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=9';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=10';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=10';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=10';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=9';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=10';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=9';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=10';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=9';
+  from './stormspire-dungeon.js?v=10';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=9';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=10';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=9';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=10';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -48,7 +49,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   // of inferring it from silence. graceT is the authoritative timer:
   // adventure.update refreshes player.invuln from it every frame, so
   // the two can never drift apart the way the load-time value did.
-  let restartGrace=false, restartDoor=null, graceT=0, markerT=0, whiffT=0;
+  let restartGrace=false, restartDoor=null, graceT=0, graceDeadline=0, markerT=0, whiffT=0;
   function trialSnapshot(){ return trial?{chapter:trial.chapter,wave:trial.wave}:null; }
   function armTrialRestart(snapshot){
     pendingTrialRestart = snapshot && typeof snapshot==='object' &&
@@ -62,7 +63,13 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   function grantRestartGrace(){
     if(!restartGrace)return;
     restartGrace=false;restartDoor=null;
-    graceT=6;if(game.player)game.player.invuln=Math.max(game.player.invuln||0,6);
+    // Wall-clock deadline, not a frame-counted timer: frame dt is
+    // clamped to 0.05 s, so a dt countdown runs slower than real time
+    // on a heavy page (round 9 live: the pill still read 3 s after
+    // 6 s of real time). The pill text is derived from the deadline
+    // every frame, so it can never drift from the wall clock.
+    graceDeadline=performance.now()+6000;graceT=6;
+    if(game.player){game.player.invuln=Math.max(game.player.invuln||0,6);game.player.regenT=0;}
     notify(game,'🛡 Trial restarted — protected for 6 seconds');
   }
   function graceInfo(){return {entranceSafe:restartGrace,seconds:Math.max(0,graceT)};}
@@ -115,7 +122,10 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     '#fcDungeonEntry{position:fixed;z-index:27;top:179px;left:12px;display:none;min-height:43px;max-width:min(200px,46vw);padding:9px 13px;background:#88dce9;border:1px solid #bdf8ff;border-radius:12px;color:#092f42;font:800 12px system-ui;box-shadow:0 5px 20px #001b2b86;cursor:pointer;touch-action:manipulation}',
     '#fcDungeonEntry:focus-visible{outline:2px solid #e8ffff;outline-offset:2px}',
     '#fcDungeonStatus{position:fixed;z-index:25;top:12px;left:50%;transform:translateX(-50%);display:none;max-width:45vw;min-width:140px;padding:7px 12px;background:#0b3348df;border:1px solid #5087a0;border-radius:12px;color:#e8fbff;text-align:center;font:750 11px system-ui;pointer-events:none;backdrop-filter:blur(7px)}',
-    '#fcGraceShield{position:fixed;z-index:26;top:96px;left:50%;transform:translateX(-50%);display:none;max-width:70vw;padding:7px 12px;background:#0b3348df;border:1px solid #7fd1e9;border-radius:12px;color:#dffaff;text-align:center;font:800 11px system-ui;pointer-events:none;backdrop-filter:blur(7px)}',
+    // Gold pill ABOVE THE HOTBAR (bottom-anchored), not the dark-blue
+    // top-centre pill it shipped as in round 9. The hotbar sits at
+    // bottom:10px with ~48 px tall slots, so bottom:64px clears it.
+    '#fcGraceShield{position:fixed;z-index:26;bottom:64px;left:50%;transform:translateX(-50%);display:none;max-width:70vw;padding:7px 12px;background:#4a3205e6;border:1px solid #ffd76a;border-radius:999px;color:#ffe9a8;text-align:center;font:800 11px system-ui;pointer-events:none;backdrop-filter:blur(7px)}',
     '#fcHitMarker{position:fixed;z-index:30;left:50%;top:42%;transform:translate(-50%,-50%);display:none;font:900 26px/1 system-ui;color:#ffe9a8;text-shadow:0 2px 8px #000,0 0 2px #000;pointer-events:none}',
     '#fcLevelNotice{position:fixed;z-index:32;left:50%;top:72px;transform:translateX(-50%);min-width:164px;max-width:min(255px,60vw);padding:12px 19px;border:1px solid #a4ebf3;border-radius:15px;background:linear-gradient(160deg,#256581f5,#0a324be9);color:#f4feff;box-shadow:0 12px 32px #001b2b9c;text-align:center;pointer-events:none;animation:fcLevelEnter .3s ease-out}',
     '#fcLevelNotice strong{display:block;font:900 12px system-ui;letter-spacing:.16em;color:#a7f4ff}',
@@ -196,7 +206,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       aurora:{...progress.aurora,site:progress.aurora.site?{...progress.aurora.site}:null},
       abyss:{...progress.abyss,site:progress.abyss.site?{...progress.abyss.site}:null}};
   }
-  function load(raw){stopSiege(null,false);stopTrial(null);wardCooldowns.clear();wardFireAcc=0;restartGrace=false;restartDoor=null;graceT=0;markerT=0;whiffT=0;graceShield.style.display='none';hitMarker.style.display='none';progress=safeAdventure(raw);world=game.world;trial=null;denPending=false;pendingFrostEntry=false;stormPending=false;auroraPending=false;abyssPending=false;
+  function load(raw){stopSiege(null,false);stopTrial(null);wardCooldowns.clear();wardFireAcc=0;restartGrace=false;restartDoor=null;graceT=0;graceDeadline=0;markerT=0;whiffT=0;graceShield.style.display='none';hitMarker.style.display='none';progress=safeAdventure(raw);world=game.world;trial=null;denPending=false;pendingFrostEntry=false;stormPending=false;auroraPending=false;abyssPending=false;
     buildPlan=[];buildIndex=0;stormBuildPlan=[];stormBuildIndex=0;
     auroraBuildPlan=[];auroraBuildIndex=0;abyssBuildPlan=[];abyssBuildIndex=0;nextRun++;levelNoticeTime=0;hitTimer=0;levelNotice.hidden=true;
     enemyHUD.hidden=true;entryButton.style.display='none';dungeonStatus.style.display='none';
@@ -716,7 +726,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   }
   function finishTrial(){
     const chapter=trial?.chapter||'frost';
-    trial=null;graceT=0;graceShield.style.display='none';
+    trial=null;graceT=0;graceDeadline=0;graceShield.style.display='none';
     if(chapter==='abyss'){
       const first=progress.abyss.clears===0;
       progress.abyss.clears++;
@@ -775,7 +785,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   function stopTrial(reason){
     if(!trial)return;
     for(const mob of trial.remaining){if(!mob.dead)mob.remove();}
-    trial=null;restartGrace=false;restartDoor=null;graceT=0;graceShield.style.display='none';refreshPill();
+    trial=null;restartGrace=false;restartDoor=null;graceT=0;graceDeadline=0;graceShield.style.display='none';refreshPill();
     if(reason)notify(game,reason);
   }
   function startTrial(chapter='frost'){
@@ -1192,8 +1202,13 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     // freeze at the pre-menu value (22/24) while the hearts kept updating
     // every frame (20/24), so the two disagreed. The panel is hidden
     // while a menu is open, so refreshing here is invisible until it
-    // reappears — with the current value.
-    if(game.state==='play'&&!game.player.dead){
+    // reappears — with the current value. It also refreshes after
+    // death: the round-9 live death screen showed "1/24" while all
+    // hearts were black, because the refresh was gated on !dead and
+    // froze at the last pre-death value while the hearts kept going
+    // to 0. (State stays 'play' while dead and the frame loop keeps
+    // calling update(), so this block still runs while dead.)
+    if(game.state==='play'){
       recoveryCooldown=Math.max(0,recoveryCooldown-dt);
       vitalsTick-=dt;
       if(vitalsTick<=0){refreshVitals();vitalsTick=.18;}
@@ -1203,9 +1218,10 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     // door with no trial running, invulnerability is refreshed every
     // in-play frame — it cannot expire while the player is still
     // deciding to enter. Walking away clears it. Trial grace: once
-    // the trial restarts, graceT counts down from 6 s and
-    // player.invuln is refreshed from it every frame, so the two
-    // timers can never drift apart.
+    // the trial restarts, graceT is derived every frame from a
+    // wall-clock deadline (graceDeadline) and player.invuln is
+    // refreshed from it, so the two timers can never drift apart
+    // and the countdown matches real elapsed time.
     if(game.state==='play'&&!game.paused&&!game.player.dead){
       if(restartGrace&&!trial){
         const p=game.player;
@@ -1213,14 +1229,24 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
           Math.hypot(p.x-restartDoor.x,p.z-restartDoor.z)<=6.5;
         if(near){
           p.invuln=Math.max(p.invuln||0,1);
+          // Passive regen must not rewrite the HP the reload restored:
+          // the round-9 live test saved at 23, re-entered at 18, then
+          // watched it regenerate to 22/24 at the entrance — so the
+          // restored value was lost in both directions. Regen resumes
+          // once the player leaves the safe zone / the grace expires.
+          p.regenT=0;
           graceShield.textContent='🛡 Safe at the entrance — enter when ready';
           graceShield.style.display='block';
         }else{restartGrace=false;restartDoor=null;graceShield.style.display='none';}
-      }else if(graceT>0){
-        graceT=Math.max(0,graceT-dt);
+      }else if(graceDeadline>0||graceT>0){
+        // Wall-clock countdown: graceT is derived from the deadline
+        // every frame, never decremented by clamped frame dt.
+        if(!graceDeadline)graceDeadline=performance.now()+Math.max(0,graceT)*1000;
+        graceT=graceRemainingSeconds(graceDeadline,performance.now());
         game.player.invuln=Math.max(game.player.invuln||0,graceT);
+        game.player.regenT=0;
         if(graceT>0){graceShield.textContent='🛡 Protected · '+Math.ceil(graceT)+'s';graceShield.style.display='block';}
-        else graceShield.style.display='none';
+        else{graceDeadline=0;graceShield.style.display='none';}
       }else if(!restartGrace){graceShield.style.display='none';}
       if(markerT>0)markerT-=dt;
       if(whiffT>0)whiffT-=dt;

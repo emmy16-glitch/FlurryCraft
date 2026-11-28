@@ -104,6 +104,16 @@ export function chooseWinterMob(playerLevel,roll=0.5){
   if(p>=3&&r>.48)return 'snow_prowler';
   return 'frostling';
 }
+// Trial grace countdown in WALL-CLOCK seconds, not frame time. The frame
+// loop clamps dt to 0.05 s, so on a heavy WebGL page running below 20 fps
+// a dt-driven countdown runs at half real speed or slower — the round-9
+// live test saw the "Protected · 5s" pill still reading 3 s after 6 s of
+// real time. The grace deadline is a performance.now() timestamp and the
+// remaining time is derived from it every frame.
+export function graceRemainingSeconds(deadlineMs, nowMs){
+  if(!Number.isFinite(deadlineMs)||!Number.isFinite(nowMs))return 0;
+  return Math.max(0,(deadlineMs-nowMs)/1000);
+}
 export function trialWaves(level=1){
   const n=Math.max(1,Math.min(CHAPTER_CAP,Math.floor(level)||1));
   return [

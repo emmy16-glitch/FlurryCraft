@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=9';
-import { Arrow } from './entities.js?v=9';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=9';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=9';
-import { borealPulse } from './aurora-citadel.js?v=9';
-import { abyssPulse } from './frostbound-abyss.js?v=9';
-import { monsterMaxHealth } from './combat-progression.js?v=9';
+import * as B from './blocks.js?v=10';
+import { Arrow } from './entities.js?v=10';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=10';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=10';
+import { borealPulse } from './aurora-citadel.js?v=10';
+import { abyssPulse } from './frostbound-abyss.js?v=10';
+import { monsterMaxHealth } from './combat-progression.js?v=10';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -559,7 +559,33 @@ export class Mob {
           // Siege-ward attacks keep their old behaviour: the ward itself
           // is the target, not the player.
           const los = !raidTarget && inReach ? this.hasMeleeLOS(p) : true;
-          if (inReach && los && this.cool <= 0) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.cool = 1.1; if(raidTarget){
+          // Trial attackers take turns. The round-9 live test died
+          // 24 -> 1 in ~1 min in the trial from two LV2 Frostlings
+          // hitting from behind in lockstep — the player could not
+          // turn fast enough to answer both at once. Three rules,
+          // all three needed: (a) shared spacing — no trial mob
+          // starts a windup within 4 s of a MATE's hit, so the pair
+          // lands at most one hit per ~4.5 s combined; (b) turn
+          // taking — a mob that hit more recently than a mate in
+          // reach waits for the mate's turn (without this, the mob
+          // that hits first re-hits every 1.6 s forever while its
+          // mate, which never hit, never blocks it — the first
+          // version of this gate measured exactly that: a stationary
+          // player still died in ~25 s); (c) no two mates wind up
+          // at once. A lone trial mob has no mates, so it still
+          // attacks on its own 1.6 s cycle, and Frostling HP/damage
+          // are unchanged — the trial is staggered, not trivial.
+          // The clock is the shared game.time (per-mob age as a
+          // fallback): lastHitAt values must be comparable across
+          // mobs, and ages skew when mobs spawn seconds apart.
+          const trialNow = (typeof g.time === 'number' ? g.time : this.age);
+          const trialMates = this.trialId ? g.mobs.filter(m => m !== this && !m.dead &&
+            m.trialId === this.trialId && Math.hypot(m.x - p.x, m.z - p.z) < 12) : [];
+          const trialBusy = this.trialId && trialMates.some(m =>
+            ((m.windup || 0) > 0 || (m.cool || 0) > 0) ||
+            (trialNow - (m.lastHitAt ?? -1e9)) < 4 ||
+            (m.lastHitAt ?? -1e9) < (this.lastHitAt ?? -1e9));
+          if (inReach && los && this.cool <= 0 && !trialBusy) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.cool = 1.1; this.lastHitAt = (typeof g.time === 'number' ? g.time : this.age); if(raidTarget){
               g.adventure?.siegeWardHit?.(this,sp.dmg*this.attackScale*g.difficulty);
             }else{
               p.hurt(sp.dmg * this.attackScale * g.difficulty, this.x, this.z, 'melee');

@@ -363,7 +363,12 @@ test('finishing a trial clears its restart record, so a later reload does not re
 test('main.js wires the trial key into saveGame and startGame', () => {
   assert.match(main, /function saveGame\(manual=false\)/, 'saveGame distinguishes manual from automatic saves');
   assert.match(main, /writeTrialRestart\(localStorage, currentId/, 'saveGame writes the trial key while a trial is active');
-  assert.match(main, /else if \(manual\) clearTrialRestart\(localStorage, currentId\)/, 'only a manual save with no trial clears the key');
+  // Round 10: background saves must never touch the key at all, so
+  // the write AND the clear both live inside if (manual).
+  assert.match(main, /if \(manual\) \{\s*\n\s*if \(trialSnap\) writeTrialRestart\(localStorage, currentId/,
+    'only a manual save writes the trial key');
+  assert.match(main, /else clearTrialRestart\(localStorage, currentId\);/,
+    'a manual save with no trial clears the key');
   assert.match(main, /readTrialRestart\(localStorage, id\)/, 'startGame falls back to the trial key');
   assert.match(main, /trialFromKey && Number\.isFinite\(trialFromKey\.hp\)/, 'HP is restored from the key when the key is used');
   assert.match(main, /game\.clearTrialRestartKey = /, 'the finishTrial clear hook is installed on the game');
@@ -483,7 +488,7 @@ test('Lofi now stands beside the shack, outside his own talk radius from spawn',
   // (clear LOS from spawn, walkable path, outside the talk radius).
   assert.ok(flurry.includes('chooseLofiSpot({world:w,spawn:p.spawn,shack:{x:baseX,z:baseZ}})'),
     'Lofi idle spot is chosen by chooseLofiSpot');
-  assert.ok(flurry.includes("from './lofi-spot.js?v=9'"), 'flurry imports the Lofi spot module');
+  assert.ok(flurry.includes("from './lofi-spot.js?v=10'"), 'flurry imports the Lofi spot module');
   // Frostlings are no longer near-white: distinct from Lofi's fur.
   assert.ok(mobsSrc.includes('skin([158,198,236]'), 'Frostling fur is cold ice-blue, not near-white');
   assert.ok(!mobsSrc.includes('skin([183,227,239]'), 'the old near-white Frostling fur is gone');
@@ -628,13 +633,13 @@ test('reach is still enforced: a Frostling at 6+ blocks takes no damage, but the
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('round-8 imports are cache-busted at ?v=9', () => {
+test('round-8 imports are cache-busted at ?v=10', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=9/, 'the entry module is ?v=9');
+  assert.match(html, /js\/main\.js\?v=10/, 'the entry module is ?v=10');
   assert.doesNotMatch(html, /\?v=7/, 'no ?v=7 left in the page');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=9'/, 'the new trial-restart import is ?v=9');
-  assert.match(main, /from '\.\/hotbar-select\.js\?v=9'/, 'the hotbar-cycle import is ?v=9');
-  assert.match(mobsSrc, /from '\.\/combat-targeting\.js\?v=9'/, 'the widened warning-gate import is ?v=9');
+  assert.match(main, /from '\.\/trial-restart\.js\?v=10'/, 'the new trial-restart import is ?v=10');
+  assert.match(main, /from '\.\/hotbar-select\.js\?v=10'/, 'the hotbar-cycle import is ?v=10');
+  assert.match(mobsSrc, /from '\.\/combat-targeting\.js\?v=10'/, 'the widened warning-gate import is ?v=10');
   assert.doesNotMatch(main, /\?v=7/, 'main.js has no stale ?v=7 import');
   assert.doesNotMatch(flurry, /\?v=7/, 'flurry.js has no stale ?v=7 import');
 });
