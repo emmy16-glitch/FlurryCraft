@@ -130,7 +130,7 @@ test('tour survives the exact live sequence: advance, close panel, reload, resum
 test('tour wiring: every tour change writes the dedicated key, world load reads the best of key and save', () => {
   assert.match(flurry, /onTourChange:\(state\)=>\{game\.saveGame\?\.\(\);if\(game\.worldId\)writeTourProgress\(localStorage,game\.worldId,state\);\}/,
     'onTourChange writes both the world save and the per-world tour key');
-  assert.match(flurry, /from '\.\/tour-progress\.js\?v=6'/, 'flurry imports the tour-progress module');
+  assert.match(flurry, /from '\.\/tour-progress\.js\?v=7'/, 'flurry imports the tour-progress module');
   assert.match(main, /bestTourState\(save\?\.tour, readTourProgress\(localStorage, currentId\)\)/,
     'prime() takes the best of the world save and the tour key');
   assert.match(main, /tourResumeStep\(loadedTour\)/, 'prime() auto-resumes from the merged tour state');
@@ -185,8 +185,8 @@ test('map labels are never truncated mid-word', () => {
     'fillText no longer squeezes text with a maxWidth (the "...awn" cause)');
   assert.match(explorerMap, /clusterMapLabels\(\[\.\.\.dungeonMs,\.\.\.landmarkMs,\.\.\.exploreMs\]/,
     'drawOverlay clusters the labelled sources before drawing');
-  assert.match(explorerMap, /shortenMapLabel\(shown, maxLabelWidth - 12/,
-    'drawMarker shortens labels at word boundaries');
+  assert.match(read('js/explorer-map-core.js'), /shortenMapLabel\(shown, maxLabelWidth - 12/,
+    'the label planner shortens labels at word boundaries');
 });
 
 // --- Issue 3: camera must not drift with no input ---
@@ -260,12 +260,12 @@ test('a desktop player can catch and finish a Frostling: no flee, faster than th
   assert.match(playerSrc, /const REACH = 5\.0;/, 'sword reach is 5.0 m');
 });
 
-// --- Cache-bust: the new build is ?v=6 ---
-test('game modules are cache-busted with ?v=6 from the title page down', () => {
-  assert.match(html, /js\/main\.js\?v=6/);
-  assert.match(main, /from '\.\/flurry\.js\?v=6'/);
-  assert.match(main, /from '\.\/tour-progress\.js\?v=6'/);
-  assert.match(flurry, /from '\.\/tour-progress\.js\?v=6'/);
+// --- Cache-bust: the new build is ?v=7 ---
+test('game modules are cache-busted with ?v=7 from the title page down', () => {
+  assert.match(html, /js\/main\.js\?v=7/);
+  assert.match(main, /from '\.\/flurry\.js\?v=7'/);
+  assert.match(main, /from '\.\/tour-progress\.js\?v=7'/);
+  assert.match(flurry, /from '\.\/tour-progress\.js\?v=7'/);
   assert.doesNotMatch(main, /\?v=5/);
   assert.doesNotMatch(flurry, /\?v=5/);
   assert.doesNotMatch(adventure, /\?v=5/);

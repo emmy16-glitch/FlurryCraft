@@ -3,25 +3,25 @@
 // Future chapters can reuse the 1–100 rules without cluttering gameplay.
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob }
-from './adventure-core.js?v=6';
+from './adventure-core.js?v=7';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=6';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=6';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=6';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=7';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=7';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=7';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=6';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=7';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=6';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=7';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=6';
+  from './stormspire-dungeon.js?v=7';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=6';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=7';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=6';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=7';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -32,6 +32,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   // entrance with a clear "restarts from Wave 1" toast, instead of being
   // restored outside the dungeon while the HUD still claims mid-trial.
   let pendingTrialRestart=null;
+  let pendingRestartToast=null;
   function trialSnapshot(){ return trial?{chapter:trial.chapter,wave:trial.wave}:null; }
   function armTrialRestart(snapshot){
     pendingTrialRestart = snapshot && typeof snapshot==='object' &&
@@ -191,7 +192,8 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
         game.tp?.(at.x,at.y,at.z);
         const name=snap.chapter==='frost'?'Frost Ruins':snap.chapter==='storm'?'Stormspire Keep':
           snap.chapter==='aurora'?'Aurora Citadel':'Frostbound Abyss';
-        notify(game,name+' trial was in progress — it restarts from Wave 1');
+        // Deferred: update() shows it on the first in-play frame.
+        pendingRestartToast=name+' trial was in progress — it restarts from Wave 1';
       }
     }
     refreshPill();refreshVitals();
@@ -1075,6 +1077,14 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     make('summary','Future chapters · Levels 31–100',details);
     make('p','Frost Ruins, Stormspire Keep and Aurora Citadel form the first three adventure chapters. Further regions for Levels 31–100 and more castle tiers remain planned.',details);
   }
+  // A mob that just hit the player is shown in the enemy HUD even when
+  // the player is not aiming at it: without this, a Frostling attacking
+  // from behind the camera drained HP with nothing on screen naming it.
+  let attacker=null,attackerT=0;
+  function showAttacker(mob){
+    if(!mob||mob.dead)return;
+    attacker=mob;attackerT=2.5;
+  }
   function hitFeedback(mob,damage){
     if(!mob||!game.player||game.player.mobTarget!==mob)return;
     enemyHUD.classList.add('is-hit');
@@ -1084,7 +1094,8 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   }
   let hitTimer=0;
   function syncAimUI(visible){
-    const info=visible?aimedCreature(game.player.mobTarget):null;
+    const aimed = game.player.mobTarget || (attackerT > 0 && attacker && !attacker.dead ? attacker : null);
+    const info=visible?aimedCreature(aimed):null;
     enemyHUD.hidden=!info||levelNoticeTime>0;
     if(info){
       const stamp=info.name+'|'+info.level+'|'+Math.ceil(info.health)+'|'+Math.ceil(info.maxHp)+'|'+info.boss;
@@ -1138,6 +1149,12 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       entryButton.style.display='none';dungeonStatus.style.display='none';siegeHUD.style.display='none';
       return;
     }
+    // The trial-restart toast is shown here, on the first frame the world
+    // is actually in play — not in resetWorld during loading, where the
+    // 3.2 s toast expired behind the loading screen before the player
+    // ever saw the game (which is why the round-6 live test saw no toast).
+    if(pendingRestartToast){const msg=pendingRestartToast;pendingRestartToast=null;notify(game,msg);}
+    attackerT=Math.max(0,attackerT-dt);
     if(denPending)buildTick();
     if(!denPending&&pendingFrostEntry&&progress.denBuilt&&
       progress.dungeonVersion>=DUNGEON_VERSION){
@@ -1201,7 +1218,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   }
 
   refreshPill();
-  return {serialize,load,resetWorld,open,update,mobLevel,roamingKind,stopTrial,trialSnapshot,armTrialRestart,
+  return {serialize,load,resetWorld,open,update,mobLevel,roamingKind,stopTrial,trialSnapshot,armTrialRestart,showAttacker,
     siegeWardTarget,siegeWardHit,isSiegeActive:()=>!!siege,isDungeonActive:()=>!!trial,
     monsterDefeated,hitFeedback,trackBlock,isShielded,awardExpeditionXP,markStarterSword(){progress.swordClaimed=true;},
     get level(){return progress.level;},

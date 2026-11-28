@@ -1,7 +1,6 @@
 // A small, unobtrusive touch-only melee aim assist.
 // Works in world coordinates; walls still block hits.
-export function assistedMeleeTarget(origin,dir,mobs,blockDistance=Infinity,maxReach=5.2){
-  if(!origin||!dir||!Array.isArray(mobs))return null;
+export function assistedMeleeTarget(origin,dir,mobs,blockDistance=Infinity,maxReach=5.2){  if(!origin||!dir||!Array.isArray(mobs))return null;
   const [ox,oy,oz]=origin,[dx,dy,dz]=dir;
   if(![ox,oy,oz,dx,dy,dz].every(Number.isFinite))return null;
   let best=null,bestScore=Infinity;
@@ -20,6 +19,45 @@ export function assistedMeleeTarget(origin,dir,mobs,blockDistance=Infinity,maxRe
       const score=lateral/allowed+forward*.16;
       if(score<bestScore){bestScore=score;best=m;}
     }
+  }
+  return best;
+}
+
+// Ray vs an axis-aligned box (slab test), no dependencies: the click-pick
+// below must not import player.js, which imports this module.
+function rayBox(origin, dir, x0, y0, z0, x1, y1, z1) {
+  let tmin = 0, tmax = 1e9;
+  for (const [o, d, lo, hi] of [[origin[0], dir[0], x0, x1], [origin[1], dir[1], y0, y1], [origin[2], dir[2], z0, z1]]) {
+    if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) return null; }
+    else { let t1 = (lo - o) / d, t2 = (hi - o) / d; if (t1 > t2) { const t = t1; t1 = t2; t2 = t; } tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2); if (tmin > tmax) return null; }
+  }
+  return tmin;
+}
+
+// Pick a mob by an arbitrary ray — the ray through the point the player
+// actually clicked, not only the crosshair ray. A mouse player clicks on
+// the creature they see: on uneven snow a Frostling standing in a dip is
+// below the level crosshair ray (eye 1.62 m, creature top 1.30 m), so the
+// crosshair assist misses it even when the sprite is dead-centre on the
+// click point, and a wandering Frostling leaves the crosshair between the
+// screenshot and the click. The pick ray is wall-aware (blockDistance
+// still blocks) and limited to sword reach. Returns the nearest mob hit,
+// or null.
+export function pickMobByRay(origin, dir, mobs, blockDistance = Infinity, maxReach = 5.0) {
+  if (!origin || !dir || !Array.isArray(mobs)) return null;
+  const [ox, oy, oz] = origin, [dx, dy, dz] = dir;
+  if (![ox, oy, oz, dx, dy, dz].every(Number.isFinite)) return null;
+  const margin = 0.18;
+  let best = null, bestT = Infinity;
+  for (const m of mobs) {
+    if (!m || m.dead || m.deadT > 0 || !(m.hp > 0)) continue;
+    if (![m.x, m.y, m.z].every(Number.isFinite)) continue;
+    const hw = Math.max(0.28, Number(m.hw) || 0.35), h = Math.max(0.5, Number(m.h) || 1.5);
+    const t = rayBox(origin, dir, m.x - hw - margin, m.y - margin, m.z - hw - margin,
+      m.x + hw + margin, m.y + h + margin, m.z + hw + margin);
+    if (t === null || t < 0 || t > maxReach + margin) continue;
+    if (Number.isFinite(blockDistance) && blockDistance < t) continue;
+    if (t < bestT) { bestT = t; best = m; }
   }
   return best;
 }

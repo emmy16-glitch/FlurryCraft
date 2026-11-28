@@ -185,7 +185,11 @@ test('without the grace, the same 10-block fall still hurts', () => {
 });
 
 test('Return to Spawn and Fly Off both grant the fall-damage grace', () => {
-  assert.match(flurry, /p\.flying=true;p\.fallGrace=3/);
+  // Round 7: rescue lands the player ON the ground at spawn with flying
+  // off (the old +10 hover cost 4-5 HP once the grace ran out), but the
+  // 3 s grace is still granted so the landing itself is never a trap.
+  assert.match(flurry, /p\.flying=false;p\.fallGrace=3/);
+  assert.match(flurry, /game\.tp\(sp\.x,sp\.y,sp\.z\);/);
   assert.match(flurry, /else p\.fallGrace=3;/);
   // Double-tap Space toggles flight; the off branch grants the grace so
   // the player does not take landing damage after Fly Off. Round 5 moved
@@ -196,8 +200,8 @@ test('Return to Spawn and Fly Off both grant the fall-damage grace', () => {
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('game modules are cache-busted with ?v=6', () => {
-  assert.match(html, /js\/main\.js\?v=6/);
-  assert.match(main, /from '\.\/spawn-guard\.js\?v=6'/);
-  assert.match(main, /from '\.\/flurry\.js\?v=6'/);
+test('game modules are cache-busted with ?v=7', () => {
+  assert.match(html, /js\/main\.js\?v=7/);
+  assert.match(main, /from '\.\/spawn-guard\.js\?v=7'/);
+  assert.match(main, /from '\.\/flurry\.js\?v=7'/);
 });

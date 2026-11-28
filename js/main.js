@@ -1,24 +1,25 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=6';
-import { World, CH, SEA } from './world.js?v=6';
-import { BIOME_NAMES } from './worldgen.js?v=6';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=6';
-import { Sound } from './audio.js?v=6';
-import { Player } from './player.js?v=6';
-import { UI } from './ui.js?v=6';
-import { Mob } from './mobs.js?v=6';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=6';
-import { Weather } from './weather.js?v=6';
-import { initTouch } from './touch.js?v=6';
-import { initFlurry } from './flurry.js?v=6';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=6';
-import { migratePlayerHealth } from './combat-progression.js?v=6';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=6';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=6';
-import { createTitleLens } from './title-lens.js?v=6';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=6';
-import { tourResumeStep } from './judge-tour-core.js?v=6';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=6';
+import * as B from './blocks.js?v=7';
+import { World, CH, SEA } from './world.js?v=7';
+import { BIOME_NAMES } from './worldgen.js?v=7';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=7';
+import { Sound } from './audio.js?v=7';
+import { Player } from './player.js?v=7';
+import { UI } from './ui.js?v=7';
+import { Mob } from './mobs.js?v=7';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=7';
+import { Weather } from './weather.js?v=7';
+import { initTouch } from './touch.js?v=7';
+import { initFlurry } from './flurry.js?v=7';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=7';
+import { migratePlayerHealth } from './combat-progression.js?v=7';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=7';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=7';
+import { createTitleLens } from './title-lens.js?v=7';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=7';
+import { pickMobByRay } from './combat-targeting.js?v=7';
+import { tourResumeStep } from './judge-tour-core.js?v=7';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -238,7 +239,27 @@ document.addEventListener('mousedown', (e) => {
     // before pointer lock is acquired: queue the swing so the first click
     // is not swallowed by the lock request, and a quick click+release is
     // not lost between frames. The frame loop fires the queued swing.
-    if (e.button === 0) { mouseL = true; attackQueued = true; }
+    if (e.button === 0) {
+      mouseL = true; attackQueued = true;
+      // Click-pick: the player clicked on a creature's sprite, so the
+      // swing must go to THAT creature — not only to whatever the
+      // crosshair happens to be over. The crosshair ray alone misses a
+      // Frostling standing in a dip (eye 1.62 m, creature top 1.30 m)
+      // and any Frostling that wandered off the crosshair since the
+      // player last looked. Cast through the click point; the pick is
+      // wall-aware and limited to sword reach (5.0 m + margin).
+      try {
+        const rect = canvas.getBoundingClientRect();
+        const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+        const ny = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+        const rc = new THREE.Raycaster();
+        rc.setFromCamera({ x: nx, y: ny }, camera);
+        const o = rc.ray.origin, d = rc.ray.direction;
+        const blockHit = game.world?.raycast(o.x, o.y, o.z, d.x, d.y, d.z, 5.5);
+        const picked = pickMobByRay([o.x, o.y, o.z], [d.x, d.y, d.z], game.mobs, blockHit?.t ?? Infinity, 5.0);
+        if (picked) { player.clickTarget = picked; player.clickTargetT = 0.6; }
+      } catch (err) { /* pick failure must never break the swing itself */ }
+    }
   }
   if (e.button === 2) { mouseR = true; rightPressed = true; }
   if (e.button === 1) { e.preventDefault(); pickBlock(); }
@@ -643,6 +664,14 @@ function startGame(cont, id) {
     // than resetting injuries, and never recalculate this on later saves.
     player.health=migratePlayerHealth(save.player.health,save.player.healthCap,player.maxHealth);
     player.healthCap=player.maxHealth;
+    // A save+reload must preserve HP exactly: the save itself round-trips
+    // health (see migratePlayerHealth), but a stale velocity or fall
+    // distance from the previous session, or a mob already swinging when
+    // the world loads, could bill the player during the loading window.
+    // Land the player still, on solid ground state, with brief spawn
+    // protection while the world settles.
+    player.vx=player.vy=player.vz=0; player.kbx=player.kbz=0;
+    player.fallDist=0; player.invuln=2; player.fallGrace=3;
     player.inv = save.player.inv; game.env.tod = 0.25; game.adv = new Set(save.adv || []);
   } else {
     const sp = world.gen.findSpawn(); player.x = sp.x; player.y = sp.y; player.z = sp.z; player.spawn = { x: sp.x, y: sp.y, z: sp.z };
@@ -833,6 +862,13 @@ function frame(now) {
   const quickMenuEl=document.getElementById('fcQuickMenu');
   const quickMenuOpen=!!quickMenuEl&&!quickMenuEl.hidden;
   const active = !game.paused&&!flurryDialogOpen;
+  // Combat is frozen while ANY interface is open — the pause screen, a
+  // full-screen dialog, the ☰ quick menu, or an inventory/map panel.
+  // The old gate (paused or modal only) let monsters keep attacking while
+  // the player read a panel or fumbled the quick menu with no way to fight
+  // back: HP drained 24→22 "with the menu open" and 24→3 in a dungeon
+  // trial while the tester was not even looking at the fight.
+  const combatActive = active && !ui.isOpen && !quickMenuOpen;
   // Menus and death must drain gestures, not merely hide the touch controls.
   // Otherwise a touch released over a dialog can resume mining after close.
   if (game.touch && (!active || ui.isOpen || player.dead)) game.resetTouchControls?.();
@@ -894,15 +930,18 @@ function frame(now) {
   }
   w.update(player.x, player.z, active ? (touchMode ? 3.5 : 5) : 2);
   w.flushUrgent(touchMode ? 2 : 3, touchMode ? 2 : 3);
-  if (active) {
-    // entities
+  if (combatActive) {
+    // entities — frozen while any menu or panel is open, so a monster can
+    // never hit a player who cannot fight back (see combatActive above).
     for (const m of game.mobs) { if (Math.hypot(m.x - player.x, m.z - player.z) > 110) m.remove(); else m.update(dt); }
     game.mobs = game.mobs.filter((m) => !m.dead);
     for (let i = 0; i < game.mobs.length; i++) { const a = game.mobs[i]; if (a.deadT > 0) continue; for (let j = i + 1; j < game.mobs.length; j++) { const b2 = game.mobs[j]; if (b2.deadT > 0 || Math.abs(a.y - b2.y) > 1.2) continue; const dx = b2.x - a.x, dz = b2.z - a.z, r = a.hw + b2.hw, d2 = dx * dx + dz * dz; if (d2 < r * r && d2 > 1e-6) { const d = Math.sqrt(d2), push = (r - d) * 0.5; const nx = dx / d * push, nz = dz / d * push; if (!w.collides(a.x - nx, a.y, a.z - nz, a.hw, a.h)) { a.x -= nx; a.z -= nz; } if (!w.collides(b2.x + nx, b2.y, b2.z + nz, b2.hw, b2.h)) { b2.x += nx; b2.z += nz; } } } }
-    for (const e of game.items) e.update(dt); game.items = game.items.filter((e) => !e.dead);
     for (const e of game.projectiles) e.update(dt); game.projectiles = game.projectiles.filter((e) => !e.dead);
-    for (const e of game.falling) e.update(dt); game.falling = game.falling.filter((e) => !e.dead);
     spawnT -= dt; if (spawnT <= 0) { spawnT = 2.6; trySpawnHostile(); if (game.env.day > 0.8) for (const m of game.mobs) if (!m.sp.passive && m.sp.creeper && Math.random() < 0.05 && Math.hypot(m.x - player.x, m.z - player.z) > 30) m.remove(); }
+  }
+  if (active) {
+    for (const e of game.items) e.update(dt); game.items = game.items.filter((e) => !e.dead);
+    for (const e of game.falling) e.update(dt); game.falling = game.falling.filter((e) => !e.dead);
     if (player.y < 16 && !player.dead) game.achieve('depth');
     cropT -= dt; if (cropT <= 0) { cropT = 1; for (const c of w.crops.values()) { if (!w.loaded(c[0], c[2])) continue; const b = w.getBlock(c[0], c[1], c[2]); if (b >= B.WHEAT_1 && b < B.WHEAT_4) { let wet = false; for (let dz = -4; dz <= 4 && !wet; dz++) for (let dx = -4; dx <= 4 && !wet; dx++) if (w.getBlock(c[0] + dx, c[1] - 1, c[2] + dz) === B.WATER) wet = true; if (Math.random() < (wet ? 0.09 : 0.03)) w.setBlock(c[0], c[1], c[2], b + 1); } } }
     ui.tickFurnaces(dt);

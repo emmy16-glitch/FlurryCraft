@@ -122,6 +122,37 @@ export function shortenMapLabel(label, maxWidth, measureText) {
   // the marker dot stays, and the full name lives in the side panel list.
   return measureText(words[0]) <= maxWidth ? words[0] : '';
 }
+// Plan every map label for one draw, then draw them all AFTER every
+// marker dot: the old code drew each label right after its own dot, so a
+// later marker's dark dot (r 8.6) could be painted over an earlier
+// label's text — "Spawn" printed as "...awn", "Frost Ruins" as
+// "ost Ruins" — even though placeMapLabel had kept the label BOXES
+// apart. Jobs are already-projected {x, y, label} points; measure(text,
+// fontPx) returns the pixel width at that font size. Returns placements
+// {label, px, py, fontPx} with no two boxes overlapping and no label
+// starting off-canvas; a label that cannot fit anywhere is dropped (dot
+// only), never cut mid-word.
+export function planMapLabels(jobs, side, measure) {
+  const placed = [];
+  const out = [];
+  for (const job of jobs || []) {
+    const label = typeof job?.label === 'string' ? job.label : '';
+    if (!label || !Number.isFinite(job?.x) || !Number.isFinite(job?.y)) continue;
+    let fontPx = 11;
+    let shown = label;
+    const maxLabelWidth = side - 10;
+    if (measure(shown, fontPx) + 12 > maxLabelWidth) {
+      fontPx = 10;
+      shown = shortenMapLabel(shown, maxLabelWidth - 12, (t) => measure(t, fontPx));
+      if (!shown) continue;
+    }
+    const width = Math.min(side - 10, Math.ceil(measure(shown, fontPx)) + 12);
+    const at = placeMapLabel(placed, job.x + 11, job.y - 18, width, side);
+    if (!at) continue;
+    out.push({ label: shown, px: at.px, py: at.py, fontPx, width });
+  }
+  return out;
+}
 export function worldToMap(x,z,centerX,centerZ,step=4,side=320){
   if(![x,z,centerX,centerZ,step,side].every(Number.isFinite)||step<=0||side<=0)
     throw new Error('Invalid map position');

@@ -3,13 +3,13 @@
 import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
  markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress,
- placeMapLabel,clusterMapLabels,shortenMapLabel
-} from './explorer-map-core.js?v=6';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=6';
+ clusterMapLabels,planMapLabels
+} from './explorer-map-core.js?v=7';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=7';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
-  let zoom=1,renderToken=0,mapOpened=false,renderClock=0;
+  let zoom=2,renderToken=0,mapOpened=false,renderClock=0;
   let mapRefreshTick=0,refreshOpenMap=null;
   const dungeonPins=()=>discoveredDungeons(game.adventure?.serialize?.());
   const journalPins=()=>game.journal?.mapPlaces?.()||[];
@@ -339,47 +339,36 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       ctx.beginPath();ctx.arc(p.x,p.y,5.5,0,Math.PI*2);ctx.fill();
       ctx.fillStyle='#0c3348';ctx.beginPath();ctx.arc(p.x,p.y,2,0,Math.PI*2);ctx.fill();
     }
-    if(label){
-      // The same place is listed by several pin sources (nearby
-      // landmarks AND exploration pins AND journal pins), so one site
-      // used to be drawn — and labelled — twice in the same pile
-      // ("Abandoned Cabin Cache" twice, "Wayfarer Refuge" twice).
-      // A site gets one label per draw; later duplicates keep the dot.
-      if(labels){
-        if(!labels.seen)labels.seen=new Set();
-        const key=label+'@'+Math.round(x)+','+Math.round(z);
-        if(labels.seen.has(key))label=null;else labels.seen.add(key);
-      }
+    // Labels are NOT drawn here: every marker dot is drawn first, and
+    // labels are planned and painted in one pass afterwards (see the end
+    // of drawOverlay). Drawing a label right after its own dot let a
+    // later marker's dot cover an earlier label's text ("Spawn" as
+    // "...awn", "Frost Ruins" as "ost Ruins") even when the label boxes
+    // themselves did not overlap. Collect the job instead.
+    if(label && labels){
+      if(!labels.seen)labels.seen=new Set();
+      if(!labels.jobs)labels.jobs=[];
+      const key=label+'@'+Math.round(x)+','+Math.round(z);
+      if(!labels.seen.has(key)){labels.seen.add(key);labels.jobs.push({x:p.x,y:p.y,label});}
     }
-    if(label){
-      // Never compress or cut a label mid-word: shrink the font once,
-      // drop a "×N" count, then shorten at a word boundary. A label that
-      // still cannot fit is dropped (the dot stays; the full name is in
-      // the side-panel list) instead of printing as "...awn".
-      const maxLabelWidth = side - 10;
-      let shown = label;
-      ctx.font='700 11px system-ui';
-      if (ctx.measureText(shown).width + 12 > maxLabelWidth) {
-        ctx.font='700 10px system-ui';
-        shown = shortenMapLabel(shown, maxLabelWidth - 12, (t) => ctx.measureText(t).width);
-        if (!shown) label = null;
-        else label = shown;
-      }
-      if(label){
-      const width=Math.min(side-10,Math.ceil(ctx.measureText(label).width)+12);
-      // Labels near the centre used to print on top of each other into
-      // one unreadable pile; stack them into the next free row instead,
-      // and skip the label entirely when no free row exists.
-      const at=labels?placeMapLabel(labels,p.x+11,p.y-18,width,side):
-        {px:Math.max(4,Math.min(side-width-4,p.x+11)),
-         py:Math.max(15,Math.min(side-5,p.y-18))};
-      if(at){
-        ctx.fillStyle='#0a2e43ed';ctx.fillRect(at.px,at.py-13,width,18);
-        // No maxWidth here: it squeezes the text instead of shortening
-        // it, which is how short names printed as "...awn".
-        ctx.fillStyle='#f3fbff';ctx.fillText(label,at.px+6,at.py);
-      }
-      }
+    ctx.restore();
+  }
+  // Paint every planned label on top of all marker dots, so no dot can
+  // ever cover label text. Shortening and overlap rules live in the pure
+  // planMapLabels() helper (tested in Node); this only renders placements.
+  function drawMapLabels(ctx, jobs, side) {
+    if (!jobs || !jobs.length) return;
+    const placements = planMapLabels(jobs, side, (t, px) => {
+      ctx.font = '700 ' + px + 'px system-ui';
+      return ctx.measureText(t).width;
+    });
+    ctx.save();
+    for (const pl of placements) {
+      ctx.font = '700 ' + pl.fontPx + 'px system-ui';
+      ctx.fillStyle = '#0a2e43ed'; ctx.fillRect(pl.px, pl.py - 13, pl.width, 18);
+      // No maxWidth here: it squeezes the text instead of shortening
+      // it, which is how short names printed as "...awn".
+      ctx.fillStyle = '#f3fbff'; ctx.fillText(pl.label, pl.px + 6, pl.py);
     }
     ctx.restore();
   }
@@ -553,6 +542,9 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       }
       drawMarker(ctx,me.x,me.z,center,n,size,'You','player',labelBoxes);
       if(selected&&!active)drawMarker(ctx,selected.x,selected.z,center,n,size,'New','selected',labelBoxes);
+      // Second pass: all labels on top of all dots, so no dot can cover
+      // a label, and the default (7×) zoom spreads the centre cluster.
+      drawMapLabels(ctx,labelBoxes.jobs,size);
       ctx.save();ctx.font='800 13px system-ui';ctx.fillStyle='#163d52';ctx.fillText('N',13,21);
       ctx.fillStyle='#f7feff';ctx.fillText('N',12,20);ctx.restore();
     }

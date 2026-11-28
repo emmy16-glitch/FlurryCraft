@@ -2,24 +2,25 @@
 // This module intentionally contains NO wallet calls or real-money listings.
 // NFT mint/list/buy requires audited Move contracts and an ownership-aware backend.
 import * as THREE from 'three';
-import * as B from './blocks.js?v=6';
-import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=6';
-import { normalizeBlueprint } from './creator-studio.js?v=6';
-import { initCreatorStudioUI } from './creator-studio-ui.js?v=6';
-import { initSuiMarketUI } from './sui-market-ui.js?v=6';
-import { EditHistory } from './edit-history.js?v=6';
-import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=6';
-import { initExplorerMap } from './explorer-map.js?v=6';
-import { initExplorerJournal } from './explorer-journal.js?v=6';
-import { initWinterLandmarks } from './winter-landmarks.js?v=6';
-import { initWorldExploration } from './world-exploration.js?v=6';
-import { initAdventure } from './adventure.js?v=6';
-import { initJudgeTour } from './judge-tour.js?v=6';
-import { writeTourProgress } from './tour-progress.js?v=6';
-import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=6';
-import { initRewardsHub } from './rewards-ui.js?v=6';
-import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=6';
-import { makeSwordMesh,setItemLight } from './render.js?v=6';
+import * as B from './blocks.js?v=7';
+import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=7';
+import { normalizeBlueprint } from './creator-studio.js?v=7';
+import { initCreatorStudioUI } from './creator-studio-ui.js?v=7';
+import { initSuiMarketUI } from './sui-market-ui.js?v=7';
+import { EditHistory } from './edit-history.js?v=7';
+import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=7';
+import { initExplorerMap } from './explorer-map.js?v=7';
+import { initExplorerJournal } from './explorer-journal.js?v=7';
+import { initWinterLandmarks } from './winter-landmarks.js?v=7';
+import { initWorldExploration } from './world-exploration.js?v=7';
+import { initAdventure } from './adventure.js?v=7';
+import { initJudgeTour } from './judge-tour.js?v=7';
+import { writeTourProgress } from './tour-progress.js?v=7';
+import { normalizeHotbarSelection } from './hotbar-select.js?v=7';
+import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=7';
+import { initRewardsHub } from './rewards-ui.js?v=7';
+import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=7';
+import { makeSwordMesh,setItemLight } from './render.js?v=7';
 
 const PREFERENCES = 'flurrycraft_yeti_v1';
 const BLUEPRINTS = 'flurrycraft_blueprints_v1';
@@ -341,9 +342,17 @@ export function initFlurry(game) {
     // / "WAVE 1/3" lingered on the HUD after leaving the dungeon.
     game.adventure?.stopTrial?.('Returned to spawn · dungeon trial ended');
     p.creative = game.settings.mode === 'c';
-    game.tp(sp.x,Math.min(88,Math.max(8,sp.y+10)),sp.z);
-    p.vx=p.vy=p.vz=0;p.onGround=false;p.flying=true;p.fallGrace=3;third=false;
-    notify(game,'Back at spawn. Flying on.');
+    // Land ON the ground at spawn, flying off: the old code teleported
+    // 10 blocks above spawn with flying on, so the player came back
+    // airborne (fly had been off before the dungeon) and lost 4–5 HP to
+    // the landing once the 3 s grace ran out. Spawn feet sit one block
+    // above the ground; nudge up out of any block only if the terrain
+    // changed under the spawn point since it was set.
+    game.tp(sp.x,sp.y,sp.z);
+    p.vx=p.vy=p.vz=0;p.kbx=p.kbz=0;p.fallDist=0;p.onGround=false;p.flying=false;p.fallGrace=3;third=false;
+    let rescueGuard=0;
+    while(game.world?.collides?.(p.x,p.y,p.z,p.hw,p.h)&&rescueGuard++<100)p.y+=1;
+    notify(game,'Back at spawn.');
   }
   function dropHeld(){
     const p=game.player,s=p.held();
@@ -1183,6 +1192,13 @@ export function initFlurry(game) {
         game.ui.dirtyInv=true;
       }
     }
+    // The highlight must sit on a slot the player holds: a stale save can
+    // restore sel onto an empty slot (the old empty-slot tap bug saved
+    // sel=7), which left the demo opening with empty slot 7 highlighted
+    // while the Wooden Sword sat in slot 1. First occupied hotbar slot
+    // wins; a valid saved selection is left alone.
+    const fixedSel=normalizeHotbarSelection(p.inv,p.sel);
+    if(fixedSel!==p.sel){p.sel=fixedSel;game.ui.dirtyInv=true;}
     game.env.tod=0.25; // Apply to restored Survival and Creative saves alike.
     // Existing survival worlds used to start with an empty hotbar. Show
     // the building picker the first time a returning player opens one.

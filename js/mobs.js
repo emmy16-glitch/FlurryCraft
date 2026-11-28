@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=6';
-import { Arrow } from './entities.js?v=6';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=6';
-import { borealPulse } from './aurora-citadel.js?v=6';
-import { abyssPulse } from './frostbound-abyss.js?v=6';
-import { monsterMaxHealth } from './combat-progression.js?v=6';
+import * as B from './blocks.js?v=7';
+import { Arrow } from './entities.js?v=7';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=7';
+import { borealPulse } from './aurora-citadel.js?v=7';
+import { abyssPulse } from './frostbound-abyss.js?v=7';
+import { monsterMaxHealth } from './combat-progression.js?v=7';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -538,7 +538,23 @@ export class Mob {
           const los = !raidTarget && inReach ? this.hasMeleeLOS(p) : true;
           if (inReach && los && this.cool <= 0) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.cool = 1.1; if(raidTarget){
               g.adventure?.siegeWardHit?.(this,sp.dmg*this.attackScale*g.difficulty);
-            }else p.hurt(sp.dmg * this.attackScale * g.difficulty, this.x, this.z, 'melee');
+            }else{
+              p.hurt(sp.dmg * this.attackScale * g.difficulty, this.x, this.z, 'melee');
+              // Damage must have a visible cause: a Frostling attacking
+              // from outside the camera's view drained HP with nothing on
+              // screen to explain it. Show the attacker in the enemy HUD
+              // and, at most once every few seconds, warn which way it is.
+              g.adventure?.showAttacker?.(this);
+              const cp = Math.cos(p.pitch);
+              const vx = -Math.sin(p.yaw) * cp, vy = Math.sin(p.pitch), vz = -Math.cos(p.yaw) * cp;
+              const mdx = this.x - p.x, mdy = (this.y + this.h * 0.6) - (p.y + 1.62), mdz = this.z - p.z;
+              const md = Math.hypot(mdx, mdy, mdz) || 1;
+              if ((vx * mdx + vy * mdy + vz * mdz) / md < 0.2 && (this.warnT || 0) <= 0) {
+                this.warnT = 4;
+                const name = this.kind.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                g.ui?.toast?.('⚠ ' + name + ' hit you from behind — turn around!');
+              }
+            }
             this.armSwing = 0.3; } }
           else if (!inReach || !los) this.windup = 0;
         }
@@ -573,6 +589,7 @@ export class Mob {
     this.group.position.set(this.x, this.y+(this.kind==='aurora_wisp'?.18+Math.sin(this.age*2.2)*.12:0), this.z); this.group.rotation.y = this.yaw;
     // lighting / hurt tint
     this.hurtT = Math.max(0, this.hurtT - dt);
+    this.warnT = Math.max(0, (this.warnT || 0) - dt);
     let l = this.lightColor(), r = l, gg = l, b = l;
     if (this.hurtT > 0) { gg *= 0.35; b *= 0.35; r = Math.min(1.4, r * 1.3); }
     if (this.fuse >= 0) { const f = Math.floor(this.fuse * 8) % 2 === 0 ? 1.8 : 1; r *= f; gg *= f; b *= f; }

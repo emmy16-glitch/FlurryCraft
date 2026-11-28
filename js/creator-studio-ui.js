@@ -1,8 +1,8 @@
 // Browser-only Creator Studio. No wallet or marketplace payments.
 import { normalizeBlueprint, canonicalBlueprintContent, blueprintFingerprint,
- blueprintSummary, downloadName, makeStarterBlueprints, drawBlueprintCard } from './creator-studio.js?v=6';
+ blueprintSummary, downloadName, makeStarterBlueprints, drawBlueprintCard } from './creator-studio.js?v=7';
 import {uploadWalrusBlueprint,fetchWalrusBlueprint,walrusTestnetURL,walrusBlueprintReceipt}
- from './walrus-blueprints.js?v=6';
+ from './walrus-blueprints.js?v=7';
 const KEY='flurrycraft_blueprints_v1',LIMIT=30;
 const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
 const read=()=>{try{const v=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(v)?v:[];}catch{return [];}};

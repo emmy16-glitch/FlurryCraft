@@ -321,8 +321,8 @@ test('placeMapLabel searches both directions and returns null instead of overlap
   assert.ok(placedCount > 0, 'several rows stack first');
   assert.match(mapSrc, /labels\.seen/,
     'drawMarker dedupes the same place listed by several pin sources');
-  assert.match(mapSrc, /if\(at\)\{/,
-    'a null label position draws the dot with no label text');
+  assert.match(readFileSync('js/explorer-map-core.js', 'utf8'), /if \(!at\) continue;/,
+    'a null label position draws the dot with no label text (planner drops it)');
 });
 
 // --- Issue 7: flight has a reliable single-key toggle ---
@@ -357,13 +357,13 @@ test('a flying player on the ground keeps flying during the takeoff grace, then 
   assert.equal(p.flying, false, 'landing after the grace still ends flight');
 });
 
-// --- Cache-bust: the new build is ?v=6 ---
-test('game modules are cache-busted with ?v=6 from the title page down', () => {
-  assert.match(html, /js\/main\.js\?v=6/);
-  assert.match(main, /from '\.\/flurry\.js\?v=6'/);
-  assert.match(main, /from '\.\/spawn-guard\.js\?v=6'/);
-  assert.match(main, /from '\.\/judge-tour-core\.js\?v=6'/);
-  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=6'/);
+// --- Cache-bust: the new build is ?v=7 ---
+test('game modules are cache-busted with ?v=7 from the title page down', () => {
+  assert.match(html, /js\/main\.js\?v=7/);
+  assert.match(main, /from '\.\/flurry\.js\?v=7'/);
+  assert.match(main, /from '\.\/spawn-guard\.js\?v=7'/);
+  assert.match(main, /from '\.\/judge-tour-core\.js\?v=7'/);
+  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=7'/);
   assert.doesNotMatch(main, /\?v=4/);
   assert.doesNotMatch(flurry, /\?v=4/);
 });

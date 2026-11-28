@@ -319,8 +319,8 @@ test('drawOverlay hides the Loading badge once the terrain is drawn', () => {
     'overlay draw clears the loading badge');
   assert.ok(overlay.indexOf('wait.hidden=true;') < overlay.indexOf('ctx.putImageData'),
     'the badge is cleared before the markers draw');
-  assert.match(mapSrc, /placeMapLabel\(labels,/,
-    'markers draw through the label stacker');
+  assert.match(mapSrc, /drawMapLabels\(ctx,labelBoxes\.jobs,size\)/,
+    'markers draw through the label planner, in a second pass after the dots');
 });
 
 // --- Issue 7: Fly actually flies in Survival ---
@@ -354,8 +354,8 @@ test('a flying player holding Space climbs instead of hovering', () => {
 });
 
 // --- Cache-bust ---
-test('game modules are cache-busted with ?v=6', () => {
-  assert.match(html, /js\/main\.js\?v=6/);
-  assert.match(main, /from '\.\/flurry\.js\?v=6'/);
-  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=6'/);
+test('game modules are cache-busted with ?v=7', () => {
+  assert.match(html, /js\/main\.js\?v=7/);
+  assert.match(main, /from '\.\/flurry\.js\?v=7'/);
+  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=7'/);
 });

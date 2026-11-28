@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=6';
-import { Arrow } from './entities.js?v=6';
-import { assistedMeleeTarget } from './combat-targeting.js?v=6';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=6';
+import * as B from './blocks.js?v=7';
+import { Arrow } from './entities.js?v=7';
+import { assistedMeleeTarget } from './combat-targeting.js?v=7';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=7';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=6';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=7';
 
 const REACH = 5.0;
 export class Player {
@@ -21,6 +21,11 @@ export class Player {
     this.fallGrace = 0;
     this.resetGuard();
     this.target = null; this.mobTarget = null; this.jumpCd = 0; this.lastSpace = 0; this.inWater = false; this.headWater = false; this.flyGrace = 0;
+    // Click-pick target: the mob under the point the player actually
+    // clicked (see pickMobByRay). It outlives one frame so the queued
+    // swing fires on it, then expires; aim() falls back to the crosshair
+    // ray once it does.
+    this.clickTarget = null; this.clickTargetT = 0;
     this.spawn = { x: 0, y: 80, z: 0 }; this.kbx = 0; this.kbz = 0; this.step = true;
   }
   resetGuard() {
@@ -257,10 +262,23 @@ export class Player {
       assistedMeleeTarget([ex,ey,ez],[dx,dy,dz],g.mobs,hit?.t??Infinity,5.0):null;
     this.mobTarget=best?.m||assist||null;
     this.target = this.mobTarget ? null : hit;
+    // A click-picked mob wins over the crosshair ray while it is fresh:
+    // the player clicked on that creature's sprite, and the crosshair
+    // may have moved (or the creature wandered) between the click and
+    // this frame. The pick was already wall-checked at click time, and
+    // it expires in well under a second.
+    if (this.clickTarget && !this.clickTarget.dead && this.clickTargetT > 0) {
+      const cd = Math.hypot(this.clickTarget.x - this.x, this.clickTarget.z - this.z);
+      if (cd <= REACH + 0.5) { this.mobTarget = this.clickTarget; this.target = null; }
+    }
   }
   updateInteraction(dt, input) {
     const g = this.game, w = g.world;
     if (this.dead) return;
+    // The click-pick target is a one-shot: it lives just long enough for
+    // the queued swing to fire on it, then the crosshair ray takes over.
+    if (this.clickTargetT > 0) this.clickTargetT -= dt;
+    else this.clickTarget = null;
     this.aim();
     // Raising the sword is a defensive stance: no simultaneous mining,
     // attacks, eating, bow drawing or block placement.
