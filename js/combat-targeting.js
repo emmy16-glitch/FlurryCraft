@@ -23,6 +23,19 @@ export function assistedMeleeTarget(origin,dir,mobs,blockDistance=Infinity,maxRe
   return best;
 }
 
+// A melee hit from an attacker the player cannot see must be named.
+// Round 7's gate only warned when the attacker was more than ~78° off
+// the forward axis (dot < 0.2): a Frostling at the screen edge, or
+// behind a pillar but still inside the forward cone, hit with no warning
+// at all — the attacker health bar appeared, but no toast ever fired.
+// The player sees roughly a 100° horizontal field, so anything more than
+// ~60° off-axis (dot < 0.5) is off-screen, and anything occluded by
+// terrain is invisible even dead-centre. Warn on either.
+export function shouldWarnUnseenAttack(dot, hasLOS) {
+  const d = Number.isFinite(dot) ? dot : 1;
+  return d < 0.5 || hasLOS === false;
+}
+
 // Ray vs an axis-aligned box (slab test), no dependencies: the click-pick
 // below must not import player.js, which imports this module.
 function rayBox(origin, dir, x0, y0, z0, x1, y1, z1) {

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=7';
-import { Arrow } from './entities.js?v=7';
-import { assistedMeleeTarget } from './combat-targeting.js?v=7';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=7';
+import * as B from './blocks.js?v=8';
+import { Arrow } from './entities.js?v=8';
+import { assistedMeleeTarget } from './combat-targeting.js?v=8';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=8';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=7';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=8';
 
 const REACH = 5.0;
 export class Player {
@@ -85,6 +85,12 @@ export class Player {
         this.game.rewards?.recordParry?.();
       }
     }
+    // Health stays on the half-heart grid: armor, ward and guard scaling
+    // used to leave fractional HP (e.g. 21.5), and the two HUD renderings
+    // rounded it differently — the vitals text showed "22 / 24" while the
+    // hearts showed 10 full / 2 empty (20/24). A hit that still deals
+    // damage always deals at least half a heart.
+    dmg = Math.max(dmg > 0 ? 0.5 : 0, Math.round(dmg * 2) / 2);
     this.health -= dmg; this.invuln = 0.5; this.hurtFlash = guard.blocked ? .22 : .5;
     if (Number.isFinite(sx)&&Number.isFinite(sz)) {
       const dx=this.x-sx,dz=this.z-sz,d=Math.hypot(dx,dz)||1;

@@ -1,5 +1,5 @@
 // Pure Survival UI and recovery rules. No renderer or storage dependencies.
-import {playerMaxHealth,PLAYER_BASE_HEALTH} from './combat-progression.js?v=7';
+import {playerMaxHealth,PLAYER_BASE_HEALTH} from './combat-progression.js?v=8';
 export const MAX_HEALTH = PLAYER_BASE_HEALTH; // Starting cap, not a permanent ceiling.
 export const FROST_RECOVERY_COST = 2;
 export const FROST_RECOVERY_HEAL = 6;
@@ -24,6 +24,15 @@ export function survivalVitals(player) {
     percent: Math.round(100 * health / maxHealth),
     critical: health<=Math.max(6,Math.floor(maxHealth*.25))
   };
+}
+
+// The one canonical whole-heart number every HUD rendering must show.
+// The vitals text and the heart icons used to round the same fractional
+// health independently, so they could disagree (22 vs 20 in the dungeon).
+// Both now read this value; damage is quantized to half hearts in
+// Player.hurt, so the ceil is exact on the half-heart grid.
+export function displayHealth(player) {
+  return Math.ceil(survivalVitals(player).health);
 }
 
 export function checkFrostRecovery(player, shards, cooldown = 0) {

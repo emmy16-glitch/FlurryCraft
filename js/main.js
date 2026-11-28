@@ -1,25 +1,27 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=7';
-import { World, CH, SEA } from './world.js?v=7';
-import { BIOME_NAMES } from './worldgen.js?v=7';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=7';
-import { Sound } from './audio.js?v=7';
-import { Player } from './player.js?v=7';
-import { UI } from './ui.js?v=7';
-import { Mob } from './mobs.js?v=7';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=7';
-import { Weather } from './weather.js?v=7';
-import { initTouch } from './touch.js?v=7';
-import { initFlurry } from './flurry.js?v=7';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=7';
-import { migratePlayerHealth } from './combat-progression.js?v=7';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=7';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=7';
-import { createTitleLens } from './title-lens.js?v=7';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=7';
-import { pickMobByRay } from './combat-targeting.js?v=7';
-import { tourResumeStep } from './judge-tour-core.js?v=7';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=7';
+import * as B from './blocks.js?v=8';
+import { World, CH, SEA } from './world.js?v=8';
+import { BIOME_NAMES } from './worldgen.js?v=8';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=8';
+import { Sound } from './audio.js?v=8';
+import { Player } from './player.js?v=8';
+import { UI } from './ui.js?v=8';
+import { Mob } from './mobs.js?v=8';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=8';
+import { Weather } from './weather.js?v=8';
+import { initTouch } from './touch.js?v=8';
+import { initFlurry } from './flurry.js?v=8';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=8';
+import { migratePlayerHealth } from './combat-progression.js?v=8';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=8';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=8';
+import { createTitleLens } from './title-lens.js?v=8';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=8';
+import { pickMobByRay } from './combat-targeting.js?v=8';
+import { cycleHotbarSelection } from './hotbar-select.js?v=8';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=8';
+import { tourResumeStep } from './judge-tour-core.js?v=8';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -167,6 +169,7 @@ const keys = {}; let mouseL = false, mouseR = false, rightPressed = false, lastS
 // survives the first click being spent acquiring pointer lock: it fires on
 // the first frame where the game can accept input, instead of vanishing.
 let attackQueued = false;
+let lastOutOfReachHint = 0; // Throttle for the "Too far — get closer" hint.
 let lockFail = false, dragging = false, dragPrimed = false, everLocked = false, mouseX = 0, mouseY = 0, mouseIn = false, mouseOverCanvas = false, lastDragX = 0, lastDragY = 0;
 document.documentElement.addEventListener('mouseleave', () => { mouseIn = false; mouseOverCanvas = false; dragging = false; });
 const locked = () => document.pointerLockElement === canvas;
@@ -227,9 +230,30 @@ document.addEventListener('mousedown', (e) => {
   // are interactive UI. A bare tourActive here blocked every canvas click
   // (including sword attacks) for the whole tour.
   const interactiveUI=(e.target&&e.target.closest&&e.target.closest('#pause,#screen,#death,#touch,#flurryModal,#fcJudgeTour,#fcQuickMenu,#flurryActions,#fcAdventurePill,#fcDungeonEntry,#fcMiniMap,#fcNavBeacon,#fcInspectLandmark,#fcTalkLofi,#hotbar,#fcBlueprintPreview,#fcSurvivalVitals,#fcSiegeHUD,#fcExpeditionTracker'));
+  // Click-pick first: a click whose ray lands on a creature is an
+  // attack, even if Lofi is nearby. Lofi's talk cone used to swallow
+  // combat clicks whenever he stood between the player and the
+  // Frostling — he stands on the path to the first fight — so the
+  // sword never swung at the creature the player actually clicked.
+  // The pick is computed once here and reused by the swing below.
+  let pickedMob = null, nearMob = null;
+  if (!touchMode && e.target === canvas && game.state === 'play' && !game.paused && !ui.isOpen && !player.dead && !interactiveUI && e.button === 0) {
+    try {
+      const rect = canvas.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      const ny = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+      const rc = new THREE.Raycaster();
+      rc.setFromCamera({ x: nx, y: ny }, camera);
+      const o = rc.ray.origin, d = rc.ray.direction;
+      const blockHit = game.world?.raycast(o.x, o.y, o.z, d.x, d.y, d.z, 5.5);
+      pickedMob = pickMobByRay([o.x, o.y, o.z], [d.x, d.y, d.z], game.mobs, blockHit?.t ?? Infinity, 5.0);
+      if (!pickedMob) nearMob = pickMobByRay([o.x, o.y, o.z], [d.x, d.y, d.z], game.mobs, blockHit?.t ?? Infinity, 8.0);
+    } catch (err) { /* pick failure must never break the swing itself */ }
+  }
   // Clicking Lofi on the canvas talks to him — check before any pointer
   // lock request, so the lock never fires first and swallows the click.
-  if (e.target === canvas && game.state === 'play' && !game.paused && !ui.isOpen && !player.dead && !touchMode && !interactiveUI && game.flurry?.tryClickLofi?.()) return;
+  // But never when the click picked a creature: that click is a swing.
+  if (!pickedMob && e.target === canvas && game.state === 'play' && !game.paused && !ui.isOpen && !player.dead && !touchMode && !interactiveUI && game.flurry?.tryClickLofi?.()) return;
   if (game.state === 'play' && !game.paused && !ui.isOpen && !player.dead && !locked() && !touchMode && !interactiveUI) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (err) {} }
   if (game.state !== 'play') return;
   if (game.paused || ui.isOpen || interactiveUI) return;
@@ -241,24 +265,23 @@ document.addEventListener('mousedown', (e) => {
     // not lost between frames. The frame loop fires the queued swing.
     if (e.button === 0) {
       mouseL = true; attackQueued = true;
-      // Click-pick: the player clicked on a creature's sprite, so the
-      // swing must go to THAT creature — not only to whatever the
-      // crosshair happens to be over. The crosshair ray alone misses a
-      // Frostling standing in a dip (eye 1.62 m, creature top 1.30 m)
-      // and any Frostling that wandered off the crosshair since the
-      // player last looked. Cast through the click point; the pick is
-      // wall-aware and limited to sword reach (5.0 m + margin).
-      try {
-        const rect = canvas.getBoundingClientRect();
-        const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-        const ny = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-        const rc = new THREE.Raycaster();
-        rc.setFromCamera({ x: nx, y: ny }, camera);
-        const o = rc.ray.origin, d = rc.ray.direction;
-        const blockHit = game.world?.raycast(o.x, o.y, o.z, d.x, d.y, d.z, 5.5);
-        const picked = pickMobByRay([o.x, o.y, o.z], [d.x, d.y, d.z], game.mobs, blockHit?.t ?? Infinity, 5.0);
-        if (picked) { player.clickTarget = picked; player.clickTargetT = 0.6; }
-      } catch (err) { /* pick failure must never break the swing itself */ }
+      // Click-pick (computed above, before the Lofi check): the player
+      // clicked on a creature's sprite, so the swing must go to THAT
+      // creature — not only to whatever the crosshair happens to be over.
+      // The crosshair ray alone misses a Frostling standing in a dip
+      // (eye 1.62 m, creature top 1.30 m) and any Frostling that
+      // wandered off the crosshair since the player last looked.
+      if (pickedMob) { player.clickTarget = pickedMob; player.clickTargetT = 0.6; }
+      else if (nearMob) {
+        // A swing at a creature just out of sword reach used to look
+        // identical to a hit — the sword swung, nothing happened, no
+        // feedback. Say so, at most once every 3 s.
+        const now = performance.now();
+        if (now - (lastOutOfReachHint || 0) > 3000) {
+          lastOutOfReachHint = now;
+          ui.toast('Too far — get closer to fight!');
+        }
+      }
     }
   }
   if (e.button === 2) { mouseR = true; rightPressed = true; }
@@ -266,7 +289,14 @@ document.addEventListener('mousedown', (e) => {
 });
 document.addEventListener('mouseup', (e) => { if (e.button === 0) mouseL = false; if (e.button === 2) mouseR = false; if (!e.buttons) { dragging = false; dragPrimed = false; mouseOverCanvas = false; } });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
-document.addEventListener('wheel', (e) => { if (!controlOn() || ui.isOpen) return; player.sel = (player.sel + (e.deltaY > 0 ? 1 : 8)) % 9; }, { passive: true });
+document.addEventListener('wheel', (e) => {
+  // The wheel cycles the hotbar only through slots the player holds,
+  // and never while a full-screen panel (world map, adventure, library)
+  // is open: scrolling to zoom the map used to spin the hotbar onto
+  // empty slot 7 with an empty hand.
+  if (!controlOn() || ui.isOpen || document.getElementById('flurryModal')?.style.display === 'flex') return;
+  player.sel = cycleHotbarSelection(player.inv, player.sel, e.deltaY > 0 ? 1 : -1);
+}, { passive: true });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseL = mouseR = false; attackQueued = false; dragging = false; dragPrimed = false; });
 document.addEventListener('keydown', (e) => {
   if (e.target && e.target.tagName === 'INPUT') return;
@@ -311,7 +341,7 @@ function pickBlock() {
   for (let i = 0; i < 9; i++) if (player.inv[i] && player.inv[i].id === id) { player.sel = i; return; }
   if (player.creative && B.ITEMS[id]) { let slot = player.inv.findIndex((s, i) => i < 9 && !s); if (slot < 0) slot = player.sel; player.inv[slot] = { id, n: 64 }; player.sel = slot; ui.dirtyInv = true; }
 }
-canvas.addEventListener('click', () => { if (game.state !== 'play' || game.paused || ui.isOpen || player.dead || touchMode) return; if (game.flurry?.tryClickLofi?.()) return; if (!game.tourActive && !locked()) { lockFail = false; game.requestPointer(); } });
+canvas.addEventListener('click', () => { if (game.state !== 'play' || game.paused || ui.isOpen || player.dead || touchMode) return; if (player.clickTarget && player.clickTargetT > 0) return; if (game.flurry?.tryClickLofi?.()) return; if (!game.tourActive && !locked()) { lockFail = false; game.requestPointer(); } });
 
 // ---------------------------------------------------------------- selection + crack + hand
 const selBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)), new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.85 }));
@@ -391,17 +421,17 @@ $('pVol').value = settings.vol; $('pVol').oninput = (e) => { settings.vol = +e.t
 $('pSens').value = settings.sens; $('pSens').oninput = (e) => { settings.sens = +e.target.value; saveSettings(); };
 sound.volume = settings.vol / 100;
 $('bResume').onclick = () => { showPause(false); game.requestPointer(); };
-$('bSave').onclick = () => { if(saveGame())ui.toast('World saved'); };
+$('bSave').onclick = () => { if(saveGame(true))ui.toast('World saved'); };
 // A direct pause-menu export saves first so the backup includes the most
 // recent castle and dungeon changes, not only the last autosave.
 const inGameBackup=document.createElement('button');
 inGameBackup.type='button';inGameBackup.id='bWorldBackup';
 inGameBackup.className='btn';inGameBackup.textContent='Save & Download World Backup';
 inGameBackup.addEventListener('click',()=>{
-  if(saveGame())downloadWorldBackup(currentId);
+  if(saveGame(true))downloadWorldBackup(currentId);
 });
 $('bSave').insertAdjacentElement('afterend',inGameBackup);
-$('bQuit').onclick = () => { if(game.flurry?.buildInProgress()){ui.toast('Finish placing your building before exiting');return;}if(saveGame()) location.reload();else ui.toast('Still in game. Save before exiting.'); };
+$('bQuit').onclick = () => { if(game.flurry?.buildInProgress()){ui.toast('Finish placing your building before exiting');return;}if(saveGame(true)) location.reload();else ui.toast('Still in game. Save before exiting.'); };
 $('bRespawn').onclick = () => {
   $('death').style.display = 'none'; player.respawn(); ui.dirtyInv = true;
   // If the guided tour was running when the player died, resume it at its
@@ -553,10 +583,17 @@ $('bJudgeDemo').onclick=()=>{
 };
 
 // ---------------------------------------------------------------- save / load
-function saveGame() {
+// manual=true for a deliberate player save (menu, pause menu, quit,
+// export). An autosave or beforeunload save must never erase the
+// trial-restart record: the round-7 live failure was a manual mid-trial
+// save being overwritten by a later autosave/beforeunload save written
+// after the trial had ended (death → respawn), which silently turned
+// the reload into spawn + full HP with no restart toast.
+function saveGame(manual=false) {
   if (!game.world || !currentId) return false;
   try {
     const edits = {}; for (const [k, m] of game.world.edits) { const a = []; for (const [i, v] of m) a.push(i, v); edits[k] = a; }
+    const trialSnap = game.adventure?.trialSnapshot?.() || null;
     const data = {
       seed: game.world.seed, mode: settings.mode, diff: settings.diff, tod: game.env.tod, edits, containers: ui.serialize(),
       player: { x: player.x, y: player.y, z: player.z, yaw: player.yaw, pitch: player.pitch, health: player.health, healthCap: player.maxHealth, hunger: player.hunger, sat: player.sat, inv: player.inv, sel: player.sel, spawn: player.spawn, flying: player.flying, armor: player.armor },
@@ -564,7 +601,7 @@ function saveGame() {
       // A trial in progress is snapshotted OUTSIDE the adventure progress
       // object (safeAdventure drops unknown fields): on load the player
       // restarts at the dungeon entrance instead of mid-hall.
-      trial: game.adventure?.trialSnapshot?.() || null,
+      trial: trialSnap,
       // Guided-tour progress lives in the world save: a returning player
       // resumes the tour where they left off instead of restarting at step 1.
       tour: game.flurry?.getTourState?.() || null,
@@ -573,6 +610,14 @@ function saveGame() {
       exploration:game.exploration?.serialize(), played: basePlayed + game.time,
     };
     saveWorldSafely(localStorage,currentId,data);
+    // The trial-restart record lives in its own per-world key (see
+    // js/trial-restart.js): it is written by every save made while a
+    // trial is active, and cleared only by a MANUAL save made with no
+    // trial active, by finishing the trial, or by being consumed on
+    // load. That is what survives the autosave-overwrite that broke
+    // the round-7 live test.
+    if (trialSnap) writeTrialRestart(localStorage, currentId, {...trialSnap, hp: player.health, x: player.x, y: player.y, z: player.z});
+    else if (manual) clearTrialRestart(localStorage, currentId);
     // The demo flag marks the Guided Adventure world in the index, so the
     // demo button can find it again even if several same-seed worlds exist
     // (every fresh demo shares the CLAY-LOFI-ADVENTURE seed, spawn point
@@ -620,8 +665,20 @@ function startGame(cont, id) {
   game.time = 0;
   if(game.adventure)game.adventure.load(save?.adventure);
   // A trial saved mid-run restarts at the dungeon entrance on this load
-  // (see adventure.resetWorld): mobs are not in the world save.
-  game.adventure?.armTrialRestart?.(save?.trial);
+  // (see adventure.resetWorld): mobs are not in the world save. The
+  // restart is armed from the world save's trial field first; when that
+  // field is empty — e.g. the save was overwritten after the trial ended
+  // — the dedicated per-world trial key (js/trial-restart.js) is the
+  // fallback, with the HP the player had when the trial was last saved.
+  // The key is consumed here so a finished or deliberately left trial
+  // is not resurrected by a later reload.
+  const trialFromSave = save?.trial || null;
+  const trialFromKey = trialFromSave ? null : readTrialRestart(localStorage, id);
+  const restartSnap = trialFromSave || trialFromKey;
+  game.adventure?.armTrialRestart?.(restartSnap);
+  if (restartSnap) clearTrialRestart(localStorage, id);
+  // Finishing a trial clears its restart record (see adventure.js).
+  game.clearTrialRestartKey = () => { try { clearTrialRestart(localStorage, currentId); } catch {} };
   if(game.rewards)game.rewards.load(save?.rewards);
   player.resetGuard(); // Stance and temporary stamina never persist across worlds.
   game.difficulty = [0, 1, 1.5][settings.diff];
@@ -664,6 +721,12 @@ function startGame(cont, id) {
     // than resetting injuries, and never recalculate this on later saves.
     player.health=migratePlayerHealth(save.player.health,save.player.healthCap,player.maxHealth);
     player.healthCap=player.maxHealth;
+    // When the restart came from the trial key (the world save's trial
+    // field was empty), the save itself is a later overwrite — usually
+    // post-death, full HP at spawn. The key holds the HP from the last
+    // save made mid-trial, and that is the HP the reload must restore.
+    if (trialFromKey && Number.isFinite(trialFromKey.hp))
+      player.health = Math.max(1, Math.min(player.maxHealth, trialFromKey.hp));
     // A save+reload must preserve HP exactly: the save itself round-trips
     // health (see migratePlayerHealth), but a stale velocity or fall
     // distance from the previous session, or a mob already swinging when

@@ -150,7 +150,7 @@ test('health round-trips through the save exactly (22 stays 22)', () => {
 test('loading a world lands the player still, with spawn protection', () => {
   const at = main.indexOf('Object.assign(player, save.player);');
   assert.ok(at > 0, 'save restore found');
-  const after = main.slice(at, at + 900);
+  const after = main.slice(at, at + 1400);
   assert.match(after, /player\.vx=player\.vy=player\.vz=0; player\.kbx=player\.kbz=0;/,
     'stale velocity is cleared on load');
   assert.match(after, /player\.fallDist=0; player\.invuln=2; player\.fallGrace=3;/,
@@ -265,7 +265,7 @@ test('the mousedown handler wires the click-pick into the player', () => {
   assert.match(main, /pickMobByRay/, 'main.js uses the click-pick');
   assert.match(main, /rc\.setFromCamera\(\{ x: nx, y: ny \}, camera\)/,
     'the pick ray goes through the click point');
-  assert.match(main, /player\.clickTarget = picked; player\.clickTargetT = 0\.6;/,
+  assert.match(main, /player\.clickTarget = pickedMob; player\.clickTargetT = 0\.6;/,
     'a picked mob becomes the attack target for the queued swing');
   assert.match(playerSrc, /this\.clickTarget && !this\.clickTarget\.dead && this\.clickTargetT > 0/,
     'aim() honours a fresh click-picked target');
@@ -294,8 +294,8 @@ test('world-ready normalises the hotbar selection (stale saves included)', () =>
 test('the trial-restart toast is deferred to the first in-play frame', () => {
   assert.match(adventure, /pendingRestartToast=name\+' trial was in progress — it restarts from Wave 1';/,
     'resetWorld stores the toast instead of firing it during loading');
-  assert.match(adventure, /if\(pendingRestartToast\)\{const msg=pendingRestartToast;pendingRestartToast=null;notify\(game,msg\);\}/,
-    'update() shows it once the world is in play');
+  assert.match(adventure, /if\(pendingRestartToast&&!game\.tourActive\)\{const msg=pendingRestartToast;pendingRestartToast=null;notify\(game,msg\);\}/,
+    'update() shows it once the world is in play, once the auto-resumed tour panel is out of the way');
   assert.doesNotMatch(adventure, /notify\(game,name\+' trial was in progress/,
     'no toast fires from resetWorld itself (it expired behind loading)');
 });
@@ -313,15 +313,15 @@ test('round 6 fixes are still wired: tour auto-save, calm drag, trial labels, sl
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('every game import is cache-busted at ?v=7', () => {
+test('every game import is cache-busted at ?v=8', () => {
   const html = read('index.html');
-  assert.match(html, /js\/main\.js\?v=7/, 'the entry module is ?v=7');
-  assert.doesNotMatch(html, /\?v=6/, 'no ?v=6 left in the page');
+  assert.match(html, /js\/main\.js\?v=8/, 'the entry module is ?v=8');
+  assert.doesNotMatch(html, /\?v=7/, 'no ?v=7 left in the page');
   for (const f of ['js/main.js', 'js/flurry.js', 'js/player.js', 'js/mobs.js',
     'js/adventure.js', 'js/explorer-map.js', 'js/explorer-map-core.js',
     'js/combat-targeting.js', 'js/hotbar-select.js']) {
-    assert.doesNotMatch(read(f), /\?v=6/, f + ' has no stale ?v=6 import');
+    assert.doesNotMatch(read(f), /\?v=7/, f + ' has no stale ?v=7 import');
   }
-  assert.match(read('js/main.js'), /combat-targeting\.js\?v=7/, 'the new pick import is ?v=7');
-  assert.match(read('js/flurry.js'), /hotbar-select\.js\?v=7/, 'the new hotbar import is ?v=7');
+  assert.match(read('js/main.js'), /combat-targeting\.js\?v=8/, 'the new pick import is ?v=8');
+  assert.match(read('js/flurry.js'), /hotbar-select\.js\?v=8/, 'the new hotbar import is ?v=8');
 });

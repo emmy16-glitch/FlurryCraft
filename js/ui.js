@@ -1,4 +1,6 @@
-import * as B from './blocks.js?v=7';
+import * as B from './blocks.js?v=8';
+import { displayHealth } from './winter-survival-core.js?v=8';
+import { normalizeHotbarSelection } from './hotbar-select.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 function patURL(rows, pal, outline = true) {
@@ -74,6 +76,13 @@ export class UI {
   }
   updateHud(dt) {
     const p = this.game.player;
+    // Central hotbar guard: the selection must never sit on an empty slot
+    // while an occupied one exists. Round 7 only normalised on world
+    // load, so after Return to Spawn, dungeon re-entry or map zooming
+    // (the mouse wheel used to cycle sel through empty slots) the
+    // highlight drifted back to empty slot 7 with an empty hand.
+    const fixedSel = normalizeHotbarSelection(p.inv, p.sel);
+    if (fixedSel !== p.sel) { p.sel = fixedSel; this.dirtyInv = true; }
     if (this.dirtyInv || this.lastSel !== p.sel) {
       for (let i = 0; i < 9; i++) { this.hbEls[i].innerHTML = this.slotHTML(p.inv[i]); this.hbEls[i].classList.toggle('sel', i === p.sel); }
       if (this.lastSel !== p.sel || this.lastHeldId !== (p.inv[p.sel] && p.inv[p.sel].id)) {
@@ -82,12 +91,14 @@ export class UI {
       this.lastSel = p.sel; this.lastHeldId = p.inv[p.sel] && p.inv[p.sel].id; this.dirtyInv = false;
     }
     if (this.namePop > 0) { this.namePop -= dt; if (this.namePop <= 0) $('itemname').style.opacity = 0; }
-    const sig = `${Math.ceil(p.health)}|${p.maxHealth}|${p.hunger}|${Math.ceil(p.air)}|${p.creative}|${p.headWater}`;
+    const sig = `${displayHealth(p)}|${p.maxHealth}|${p.hunger}|${Math.ceil(p.air)}|${p.creative}|${p.headWater}`;
     if (sig !== this.sig) {
       this.sig = sig;
       $('bars').style.display = p.creative ? 'none' : 'flex';
       let h = '', f = '';
-      const hp = Math.ceil(p.health);
+      // The hearts and the vitals text both read displayHealth: one
+      // canonical whole-heart number, so they can never disagree again.
+      const hp = displayHealth(p);
       const maxHp=Number.isFinite(p.maxHealth)?Math.max(20,Math.min(50,p.maxHealth)):20;
       const heartCount=Math.ceil(maxHp/2);
       for (let i = 0; i < heartCount; i++) {

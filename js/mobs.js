@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=7';
-import { Arrow } from './entities.js?v=7';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=7';
-import { borealPulse } from './aurora-citadel.js?v=7';
-import { abyssPulse } from './frostbound-abyss.js?v=7';
-import { monsterMaxHealth } from './combat-progression.js?v=7';
+import * as B from './blocks.js?v=8';
+import { Arrow } from './entities.js?v=8';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=8';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=8';
+import { borealPulse } from './aurora-citadel.js?v=8';
+import { abyssPulse } from './frostbound-abyss.js?v=8';
+import { monsterMaxHealth } from './combat-progression.js?v=8';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -147,8 +148,13 @@ function quad(kind) {
 function winterCreature(kind) {
   const parts={},group=new THREE.Group();
   if(kind==='frostling'){
-    const snow=skin([183,227,239],{seed:151,jit:10});
-    const mask=skin([145,209,226],{seed:152,jit:8,front:(c,o)=>{
+    // Cold ice-blue, never near-white: a judge at a glance used to
+    // mistake a Frostling for Lofi (both light-blue yeti-like sprites,
+    // and Lofi stands between spawn and the first fight). Lofi's fur
+    // is near-white with a cyan scarf and hat; Frostlings are distinctly
+    // blue, horned, and darker-legged.
+    const snow=skin([158,198,236],{seed:151,jit:10});
+    const mask=skin([110,178,224],{seed:152,jit:8,front:(c,o)=>{
       px(c,o,1,2,2,2,'#073f6c');px(c,o,5,2,2,2,'#073f6c');
       px(c,o,3,5,2,1,'#55b9e5');
     }});
@@ -156,7 +162,7 @@ function winterCreature(kind) {
     makePart(group,parts,'head',[11,10,10],[0,16,0],[0,1,0],mask);
     for(const side of [-1,1]){
       makePart(group,parts,side<0?'armL':'armR',[4,8,5],[side*8,13,0],[0,-4,0],snow);
-      makePart(group,parts,side<0?'legL':'legR',[5,6,6],[side*3,5,0],[0,-3,0],skin([115,191,212],{seed:154}));
+      makePart(group,parts,side<0?'legL':'legR',[5,6,6],[side*3,5,0],[0,-3,0],skin([88,158,196],{seed:154}));
       makePart(group,parts,'horn'+side,[3,6,4],[side*4,25,-1],[0,3,0],skin([205,249,255],{seed:157,jit:3}));
     }
     group.scale.setScalar(.93);
@@ -467,15 +473,24 @@ export class Mob {
       // A leashed creature (the demo Frostling) never hunts a player who
       // has not come to it: while the player is outside the leash radius
       // it walks back to its post instead of chasing them to spawn.
+      // But once the player HAS walked out to the creature — within 12
+      // blocks of it and at least 8 blocks from spawn — it must engage:
+      // the round-7 live test walked up to a Frostling that stayed 5–18
+      // blocks away wandering, so melee was unreachable. Spawn safety
+      // is kept by the 8-block-from-spawn condition: a player standing
+      // at spawn never triggers it, however the creature wanders.
       const leash = this.leash;
+      const playerDistToSpawn = p.spawn && Number.isFinite(p.spawn.x) && Number.isFinite(p.spawn.z)
+        ? Math.hypot(p.x - p.spawn.x, p.z - p.spawn.z) : Infinity;
       const leashOut = !!(leash && Math.hypot(p.x - leash.x, p.z - leash.z) > leash.r);
+      const engaged = !leashOut || (dist < 12 && playerDistToSpawn > 8);
       // A leashed creature must also stay near its own post: the wander
       // branch below used to ignore the leash entirely, so a leashed
       // Frostling could random-walk all the way back to spawn over a few
       // minutes and camp there. While it is outside its post radius it
       // walks home instead of wandering or chasing.
       const mobOut = !!(leash && Math.hypot(this.x - leash.x, this.z - leash.z) > leash.r);
-      if (canSee && dusk && dist < detect && Math.abs(dyp) < 12 && !leashOut && !mobOut) {
+      if (canSee && dusk && dist < detect && Math.abs(dyp) < 12 && engaged && !mobOut) {
         // Stormspire boss: a clearly warned, dodgeable pulse — never through walls.
         if((sp.stormPulse||sp.auroraPulse||sp.abyssPulse)&&this.trialId){
           const pulse=sp.abyssPulse?abyssPulse(this.hp,this.maxHp):
@@ -549,7 +564,13 @@ export class Mob {
               const vx = -Math.sin(p.yaw) * cp, vy = Math.sin(p.pitch), vz = -Math.cos(p.yaw) * cp;
               const mdx = this.x - p.x, mdy = (this.y + this.h * 0.6) - (p.y + 1.62), mdz = this.z - p.z;
               const md = Math.hypot(mdx, mdy, mdz) || 1;
-              if ((vx * mdx + vy * mdy + vz * mdz) / md < 0.2 && (this.warnT || 0) <= 0) {
+              const dot = (vx * mdx + vy * mdy + vz * mdz) / md;
+              // Warn whenever the attacker is one the player cannot see:
+              // off-screen (more than ~60° off-axis) or occluded by
+              // terrain — not only when it is nearly behind (the old
+              // dot < 0.2 gate never fired for a Frostling at the screen
+              // edge or behind a pillar, so HP drained with no warning).
+              if (shouldWarnUnseenAttack(dot, los) && (this.warnT || 0) <= 0) {
                 this.warnT = 4;
                 const name = this.kind.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
                 g.ui?.toast?.('⚠ ' + name + ' hit you from behind — turn around!');

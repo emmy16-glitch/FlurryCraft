@@ -3,25 +3,25 @@
 // Future chapters can reuse the 1–100 rules without cluttering gameplay.
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob }
-from './adventure-core.js?v=7';
+from './adventure-core.js?v=8';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=7';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=7';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=7';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=8';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=8';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=8';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=7';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=8';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=7';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=8';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=7';
+  from './stormspire-dungeon.js?v=8';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=7';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=8';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=7';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=8';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -733,6 +733,10 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       notify(game,'Frost Ruins cleared! Froststone and a Winter Ward earned');
       levelUp(old);
     }
+    // A cleared trial must never be resurrected by the trial-restart key:
+    // the key is the record of the last save made mid-trial, and this
+    // trial is over.
+    game.clearTrialRestartKey?.();
   }
   function stopTrial(reason){
     if(!trial)return;
@@ -1130,7 +1134,12 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     const unobstructed=play&&!game.ui.isOpen;
     pill.style.display=unobstructed&&!game.player.creative?'flex':'none';
     vitals.style.display=unobstructed&&!game.player.creative?'block':'none';
-    if(play){
+    // The vitals text refreshes even while a menu is open: it used to
+    // freeze at the pre-menu value (22/24) while the hearts kept updating
+    // every frame (20/24), so the two disagreed. The panel is hidden
+    // while a menu is open, so refreshing here is invisible until it
+    // reappears — with the current value.
+    if(game.state==='play'&&!game.player.dead){
       recoveryCooldown=Math.max(0,recoveryCooldown-dt);
       vitalsTick-=dt;
       if(vitalsTick<=0){refreshVitals();vitalsTick=.18;}
@@ -1153,7 +1162,10 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     // is actually in play — not in resetWorld during loading, where the
     // 3.2 s toast expired behind the loading screen before the player
     // ever saw the game (which is why the round-6 live test saw no toast).
-    if(pendingRestartToast){const msg=pendingRestartToast;pendingRestartToast=null;notify(game,msg);}
+    // It also waits out the guided tour, which auto-resumes on load and
+    // covers the toast for its whole 3.2 s lifetime: the toast must be
+    // visible, not fired while the tour panel is up.
+    if(pendingRestartToast&&!game.tourActive){const msg=pendingRestartToast;pendingRestartToast=null;notify(game,msg);}
     attackerT=Math.max(0,attackerT-dt);
     if(denPending)buildTick();
     if(!denPending&&pendingFrostEntry&&progress.denBuilt&&

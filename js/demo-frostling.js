@@ -3,7 +3,7 @@
 // clear line of sight to the player — never behind the Lofi shack, a tree
 // or a hill — and it is leashed to its post, so it only engages a player
 // who walks up to it and never chases anyone back to spawn.
-import * as B from './blocks.js?v=7';
+import * as B from './blocks.js?v=8';
 
 export const DEMO_FROSTLING_DISTANCE = 20;
 export const DEMO_FROSTLING_LEASH_RADIUS = 18;
@@ -48,6 +48,24 @@ export function chooseDemoFrostling({world, player, spawn, shack, lofi, facing})
     const dist = Math.hypot(dx, dy, dz);
     if (dist < 1e-6) continue;
     if (world.raycast(ex, ey, ez, dx / dist, dy / dist, dz / dist, dist)) continue;
+    // A walkable path, not just eye-level sight: the eye ray clears a
+    // low wall, but a Frostling only jumps ~1.3 blocks and the player's
+    // wall-aware sword ray is blocked by the same wall — the round-7
+    // live test found the Frostling stuck behind a low wall and trees,
+    // 5–18 blocks away, with every click doing 0 damage. Check the
+    // chest-to-chest line too, and reject ground that steps up more
+    // than one block along the way.
+    const cdx = tx - ex, cdy = (player.y + 1.1) - (y + 0.7), cdz = tz - ez;
+    const cdist = Math.hypot(cdx, cdy, cdz);
+    if (cdist > 1e-6 && world.raycast(ex, y + 0.7, ez, cdx / cdist, cdy / cdist, cdz / cdist, cdist)) continue;
+    let blocked = false;
+    for (let s = 2; s < dist - 1 && !blocked; s += 2) {
+      const px = Math.floor(ex + dx / dist * s), pz = Math.floor(ez + dz / dist * s);
+      const gy = world.gen.column(px, pz).h;
+      if (Math.abs(gy - (y - 1)) > 1) blocked = true;
+      if (world.getBlock(px, gy + 1, pz) !== B.AIR) blocked = true;
+    }
+    if (blocked) continue;
     return {x, y, z, angle: cand.yaw !== undefined ? cand.yaw : cand.angle};
   }
   return null;

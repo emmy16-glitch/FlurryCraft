@@ -2,25 +2,25 @@
 // This module intentionally contains NO wallet calls or real-money listings.
 // NFT mint/list/buy requires audited Move contracts and an ownership-aware backend.
 import * as THREE from 'three';
-import * as B from './blocks.js?v=7';
-import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=7';
-import { normalizeBlueprint } from './creator-studio.js?v=7';
-import { initCreatorStudioUI } from './creator-studio-ui.js?v=7';
-import { initSuiMarketUI } from './sui-market-ui.js?v=7';
-import { EditHistory } from './edit-history.js?v=7';
-import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=7';
-import { initExplorerMap } from './explorer-map.js?v=7';
-import { initExplorerJournal } from './explorer-journal.js?v=7';
-import { initWinterLandmarks } from './winter-landmarks.js?v=7';
-import { initWorldExploration } from './world-exploration.js?v=7';
-import { initAdventure } from './adventure.js?v=7';
-import { initJudgeTour } from './judge-tour.js?v=7';
-import { writeTourProgress } from './tour-progress.js?v=7';
-import { normalizeHotbarSelection } from './hotbar-select.js?v=7';
-import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=7';
-import { initRewardsHub } from './rewards-ui.js?v=7';
-import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=7';
-import { makeSwordMesh,setItemLight } from './render.js?v=7';
+import * as B from './blocks.js?v=8';
+import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=8';
+import { normalizeBlueprint } from './creator-studio.js?v=8';
+import { initCreatorStudioUI } from './creator-studio-ui.js?v=8';
+import { initSuiMarketUI } from './sui-market-ui.js?v=8';
+import { EditHistory } from './edit-history.js?v=8';
+import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=8';
+import { initExplorerMap } from './explorer-map.js?v=8';
+import { initExplorerJournal } from './explorer-journal.js?v=8';
+import { initWinterLandmarks } from './winter-landmarks.js?v=8';
+import { initWorldExploration } from './world-exploration.js?v=8';
+import { initAdventure } from './adventure.js?v=8';
+import { initJudgeTour } from './judge-tour.js?v=8';
+import { writeTourProgress } from './tour-progress.js?v=8';
+import { normalizeHotbarSelection } from './hotbar-select.js?v=8';
+import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=8';
+import { initRewardsHub } from './rewards-ui.js?v=8';
+import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=8';
+import { makeSwordMesh,setItemLight } from './render.js?v=8';
 
 const PREFERENCES = 'flurrycraft_yeti_v1';
 const BLUEPRINTS = 'flurrycraft_blueprints_v1';
@@ -374,7 +374,7 @@ export function initFlurry(game) {
   menuItem('Undo',()=>undoSmartBuild());
   menuItem('Redo',()=>redoLastEdit());
   menuSection('WORLD');
-  menuItem('💾 Save World',()=>{if(game.saveGame?.())notify(game,'World saved');else notify(game,'Nothing to save yet — enter a world first.');});
+  menuItem('💾 Save World',()=>{if(game.saveGame?.(true))notify(game,'World saved');else notify(game,'Nothing to save yet — enter a world first.');});
   menuItem('World Map · M',()=>explorer.open());
   menuItem('📖 Explorer Journal',()=>game.journal.open());
   menuItem('Switch Camera',()=>{third=!third;notify(game,third?'Third person':'First person');});
@@ -1222,7 +1222,13 @@ export function initFlurry(game) {
       }
     }
     // Lofi is a local quest guide — not a connected NFT character.
-    const lx=baseX-4,lz=baseZ-3;
+    // He stands BESIDE the shack (east side), not between spawn and the
+    // shack: the old spot put him 4 blocks from spawn, directly on the
+    // path to the demo Frostling, so he filled the opening view and his
+    // 6.2-block talk radius swallowed combat clicks meant for the
+    // Frostling. The tour, the guide button and the F key all read
+    // npcPosition, so moving the spot moves everything with it.
+    const lx=baseX+4,lz=baseZ;
     npcPosition={x:lx+.5,y:w.gen.column(lx,lz).h+1,z:lz+.5};
     lofi.group.position.set(npcPosition.x,npcPosition.y,npcPosition.z);lofi.group.visible=true;
     if(isNew&&game.isJudgeDemo){

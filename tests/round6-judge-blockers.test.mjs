@@ -130,7 +130,7 @@ test('tour survives the exact live sequence: advance, close panel, reload, resum
 test('tour wiring: every tour change writes the dedicated key, world load reads the best of key and save', () => {
   assert.match(flurry, /onTourChange:\(state\)=>\{game\.saveGame\?\.\(\);if\(game\.worldId\)writeTourProgress\(localStorage,game\.worldId,state\);\}/,
     'onTourChange writes both the world save and the per-world tour key');
-  assert.match(flurry, /from '\.\/tour-progress\.js\?v=7'/, 'flurry imports the tour-progress module');
+  assert.match(flurry, /from '\.\/tour-progress\.js\?v=8'/, 'flurry imports the tour-progress module');
   assert.match(main, /bestTourState\(save\?\.tour, readTourProgress\(localStorage, currentId\)\)/,
     'prime() takes the best of the world save and the tour key');
   assert.match(main, /tourResumeStep\(loadedTour\)/, 'prime() auto-resumes from the merged tour state');
@@ -213,10 +213,10 @@ test('trial snapshot is stored outside adventure progress and the player restart
     'resetWorld teleports a saved-mid-trial player to the entrance');
   assert.match(adventure, /trial was in progress — it restarts from Wave 1/,
     'the player is told the wave restarts, not silently reset');
-  assert.match(main, /trial: game\.adventure\?\.trialSnapshot\?\.\(\) \|\| null/,
+  assert.match(main, /const trialSnap = game\.adventure\?\.trialSnapshot\?\.\(\) \|\| null;/,
     'saveGame stores the trial snapshot beside (not inside) the adventure progress');
-  assert.match(main, /game\.adventure\?\.armTrialRestart\?\.\(save\?\.trial\)/,
-    'world load arms the trial restart from the save');
+  assert.match(main, /game\.adventure\?\.armTrialRestart\?\.\(restartSnap\)/,
+    'world load arms the trial restart from the save, falling back to the trial key');
   assert.match(adventure, /stopTrial,trialSnapshot,armTrialRestart/,
     'adventure exports the trial controls the game needs');
 });
@@ -260,12 +260,12 @@ test('a desktop player can catch and finish a Frostling: no flee, faster than th
   assert.match(playerSrc, /const REACH = 5\.0;/, 'sword reach is 5.0 m');
 });
 
-// --- Cache-bust: the new build is ?v=7 ---
-test('game modules are cache-busted with ?v=7 from the title page down', () => {
-  assert.match(html, /js\/main\.js\?v=7/);
-  assert.match(main, /from '\.\/flurry\.js\?v=7'/);
-  assert.match(main, /from '\.\/tour-progress\.js\?v=7'/);
-  assert.match(flurry, /from '\.\/tour-progress\.js\?v=7'/);
+// --- Cache-bust: the new build is ?v=8 ---
+test('game modules are cache-busted with ?v=8 from the title page down', () => {
+  assert.match(html, /js\/main\.js\?v=8/);
+  assert.match(main, /from '\.\/flurry\.js\?v=8'/);
+  assert.match(main, /from '\.\/tour-progress\.js\?v=8'/);
+  assert.match(flurry, /from '\.\/tour-progress\.js\?v=8'/);
   assert.doesNotMatch(main, /\?v=5/);
   assert.doesNotMatch(flurry, /\?v=5/);
   assert.doesNotMatch(adventure, /\?v=5/);
