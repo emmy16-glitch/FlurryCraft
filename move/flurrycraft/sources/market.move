@@ -19,6 +19,7 @@ const ENotSeller: u64 = 4;
 const ENotForSale: u64 = 5;
 const EWrongPayment: u64 = 6;
 const EInvalidPrice: u64 = 7;
+const ESelfPurchase: u64 = 8;
 const MAX_CONTENT_BYTES: u64 = 24000;
 const MAX_NAME_BYTES: u64 = 48;
 
@@ -121,6 +122,7 @@ public fun cancel(listing: &mut Listing, ctx: &mut TxContext) {
 /// Client MUST refresh listing price and active state before requesting signature.
 public fun buy(listing: &mut Listing, payment: Coin<SUI>, ctx: &mut TxContext) {
     assert!(listing.nft.is_some(), ENotForSale);
+    assert!(ctx.sender() != listing.seller, ESelfPurchase);
     assert!(coin::value(&payment) == listing.price, EWrongPayment);
     let buyer = ctx.sender();
     let nft = listing.nft.extract();

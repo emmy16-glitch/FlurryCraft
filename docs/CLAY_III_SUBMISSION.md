@@ -4,6 +4,8 @@ This draft must be checked against the actual deployed game before you submit.
 Never claim an NFT sale, Walrus upload, crypto payout, or winning result that
 has not been independently demonstrated.
 
+**Status — 28 November 2026 (verified run, after user go-ahead):** `npm install` ok (59 packages); `npm test` 232 pass / 0 fail; `npm run check:sui` ok — SUI PACKAGE: UNPUBLISHED, read-only wallet inspector only; `npm run test:chain` 2 pass / 0 fail; `npm run build:chain` ok — `dist/sui-bridge.js` 390.5 KB. Sui CLI testnet-v1.85.1 installed from the official MystenLabs prebuilt release (suiup installer failed with HTTP 403). `sui move build` exit 0 (warnings only: duplicate/unused aliases, self-transfer lints); `sui move test` 8 pass / 0 fail, including the new `seller_cannot_buy_own_listing` test for the self-purchase fix (`ESelfPurchase`, abort 8). Walrus Testnet live upload FAILED again on 28 Nov (second attempt): publisher returned HTTP 500, "could not find WAL coins with sufficient balance" (publisher-side, not a repo code bug); no blob ID / SHA-256 recorded, no live upload claimed. Live site loads as page text only; interactive play, mobile viewport and Android QA not verified. Demo video: not recorded yet — see `docs/DEMO_VIDEO_SCRIPT.md`. Project logo: `assets/flurrycraft-logo-1024.png` (1024×1024, exported from `assets/flurrycraft-brand.svg`, verified visually). Package ID: leave blank. No live NFT trading, crypto payouts, or winning result claimed.
+
 ## Competition and verified checklist
 
 Organizers: Lofi the Yeti / CLAY, **Code Like a Yeti**.
@@ -47,8 +49,8 @@ without a wallet; blockchain features are optional and clearly labelled.
 - Developer guide: docs/SUI_TESTNET.md
 - Walrus guide: docs/CLAY_SUI_STACK_READINESS.md
 - Rewards transparency: docs/REWARDS_HUB.md
-- Demo video: **RECORD AND UPLOAD ACTUAL GAMEPLAY; INSERT LINK**
-- Project logo: **SUPPLY A FINAL 1:1 JPG/PNG; existing Yeti art is assets/yeti-guide.svg**
+- Demo video: **RECORD AND UPLOAD ACTUAL GAMEPLAY; INSERT LINK** — script in `docs/DEMO_VIDEO_SCRIPT.md`, not recorded yet
+- Project logo: `assets/flurrycraft-logo-1024.png` (1024×1024, exported from `assets/flurrycraft-brand.svg`, verified visually)
 - Package ID: **LEAVE BLANK** until published on Sui Testnet and independently verified.
 
 ## Four-minute live demo script

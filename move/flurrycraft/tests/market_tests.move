@@ -106,6 +106,23 @@ fun wrong_payment_is_rejected() {
     s.end();
 }
 
+#[test, expected_failure(abort_code = 8)]
+fun seller_cannot_buy_own_listing() {
+    let mut s = ts::begin(ALICE);
+    market::mint(b"Cabin", vector[1], s.ctx());
+    s.next_tx(ALICE);
+    {
+        let nft = s.take_from_sender<BuildNFT>();
+        market::list(nft, 100, s.ctx());
+    };
+    s.next_tx(ALICE);
+    let mut listing = s.take_shared<Listing>();
+    let payment = coin::mint_for_testing<SUI>(100, s.ctx());
+    market::buy(&mut listing, payment, s.ctx());
+    ts::return_shared(listing);
+    s.end();
+}
+
 #[test, expected_failure(abort_code = 7)]
 fun zero_price_listing_is_rejected() {
     let mut s = ts::begin(ALICE);

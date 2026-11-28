@@ -2,6 +2,8 @@
 
 **18 November 2026.** This is a development checklist, not a claim of a submitted entry or live NFT trading.
 
+**Status — 28 November 2026 (verified run, after user go-ahead):** `npm install` ok (59 packages); `npm test` 232 pass / 0 fail; `npm run check:sui` ok — SUI PACKAGE: UNPUBLISHED; `npm run test:chain` 2 pass / 0 fail; `npm run build:chain` ok — `dist/sui-bridge.js` 390.5 KB. Sui CLI testnet-v1.85.1 installed from the official MystenLabs prebuilt release (suiup installer failed with HTTP 403, so the prebuilt binary is used instead). `sui move build` exit 0 (warnings only: duplicate/unused aliases, self-transfer lints); `sui move test` 8 pass / 0 fail, including the new `seller_cannot_buy_own_listing` test for the self-purchase fix (`ESelfPurchase`, abort 8). Walrus Testnet live upload FAILED again on 28 Nov (second attempt): publisher returned HTTP 500, "could not find WAL coins with sufficient balance" (publisher-side, not a repo code bug); no blob ID / SHA-256 recorded. Live site loads as page text only; interactive play, mobile viewport and Android QA not verified. Demo video: not recorded yet — script in `docs/DEMO_VIDEO_SCRIPT.md`. Project logo: `assets/flurrycraft-logo-1024.png` (1024×1024, exported from `assets/flurrycraft-brand.svg`, verified visually). Package ID: leave blank. No live NFT trading, crypto payouts, or winning result claimed.
+
 ## Official organizer and track
 
 Organizer: **Lofi the Yeti / Lofi Foundation** — the CLAY (*Code Like A Yeti*) Hackathon at https://hackathon.lofitheyeti.com/.
@@ -25,11 +27,11 @@ The organizer announced round III beginning **16 November 2026** and running thr
 | Lofi/Yeti-themed snow game and 4 dungeon chapters | Implemented | Real-phone QA pending |
 | Mobile mining, castle building, combat, saves, 3D weapons | Implemented | Real-phone QA pending |
 | World-save validation, rolling backups and portable full-world export/import | Implemented and tested | Real-phone cross-device restore pending |
-| Sui Move NFT blueprint + escrow marketplace | Source + scenario tests | **No deployed package ID; NOT live** |
+| Sui Move NFT blueprint + escrow marketplace | Source + scenario tests; self-purchase fix applied and verified 28 Nov — `sui move build` exit 0, `sui move test` 8 pass / 0 fail (Sui CLI testnet-v1.85.1) | **No deployed package ID; NOT live** |
 | Sui optional wallet inspector | Code: read-only Testnet connection | Android wallet/browser QA pending |
-| Walrus Testnet public blueprint storage | HTTP Testnet publisher + aggregator, canonical geometry and SHA-256 receipt | Public service/CORS + live roundtrip QA pending |
+| Walrus Testnet public blueprint storage | HTTP Testnet publisher + aggregator, canonical geometry and SHA-256 receipt | **Live upload FAILED 28 Nov (two attempts): publisher HTTP 500, "could not find WAL coins with sufficient balance"** — no blob ID recorded |
 | DeepBook exchange | Not part of FlurryCraft | Not applicable; no token speculation |
-| Demo video, final logo, submission | Not completed by these commits | User/organizer submission required |
+| Demo video, final logo, submission | Demo script in `docs/DEMO_VIDEO_SCRIPT.md`; logo exported `assets/flurrycraft-logo-1024.png` (1024×1024) | Demo video not recorded yet; user/organizer submission required |
 
 ### Walrus Testnet workflow
 
