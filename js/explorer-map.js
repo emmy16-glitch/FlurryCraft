@@ -3,8 +3,8 @@
 import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
  markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress
-} from './explorer-map-core.js?v=2';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=2';
+} from './explorer-map-core.js?v=3';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=3';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
@@ -144,7 +144,7 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     '#fcNavBeacon .fc-nav-text strong{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:750 11px system-ui}',
     '#fcNavBeacon .fc-nav-text small{color:#afd3df;font:600 10px system-ui}',
     '#fcNavBeacon .fc-nav-stop{border:0;background:#245069;color:#d4f4fa;min-width:30px;height:30px;border-radius:8px;font:800 13px system-ui}',
-    '#fcMiniMap{position:fixed;top:10px;right:10px;z-index:27;width:110px;display:none;flex-direction:column;gap:0;overflow:hidden;padding:4px;background:rgba(8,32,46,.91);border:1px solid #6b9db1;border-radius:14px;box-shadow:0 5px 24px #001d2c8c;backdrop-filter:blur(6px);cursor:pointer;touch-action:manipulation;pointer-events:auto;transition:border-color .18s ease}',
+    '#fcMiniMap{position:fixed;top:10px;right:10px;z-index:33;width:110px;display:none;flex-direction:column;gap:0;overflow:hidden;padding:4px;background:rgba(8,32,46,.91);border:1px solid #6b9db1;border-radius:14px;box-shadow:0 5px 24px #001d2c8c;backdrop-filter:blur(6px);cursor:pointer;touch-action:manipulation;pointer-events:auto;transition:border-color .18s ease}',
     '#fcMiniMap:active{border-color:#a6edfc}',
     '#fcMiniMap:focus-visible{outline:2px solid #a5efff;outline-offset:2px}',
     '#fcMiniMap canvas{width:100%;height:auto;aspect-ratio:1;display:block;border-radius:10px;background:#254e61;image-rendering:pixelated;pointer-events:none}',
@@ -509,33 +509,53 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       if(!canvas.isConnected)return;
       token=++renderToken;
       const current=token,n=step(),size=canvas.width,cells=MAP_CELLS;
+      const startedAt=typeof performance!=='undefined'?performance.now():0;
       let i=0;const lastHeights=new Int16Array(cells);
       basePixels=null;
       wait.hidden=false;zoomLabel.textContent=n+'×';
       const me=pos();coordinates.textContent='X '+me.x+'  ·  Z '+me.z;
       scale.textContent=(n*cells)+'-block view';
       ctx.fillStyle='#173f54';ctx.fillRect(0,0,size,size);
-      function frame(){
-        if(token!==renderToken||!canvas.isConnected||game.world!==loadedWorld)return;
-        const until=Math.min(cells*cells,i+480);
-        for(;i<until;i++){
-          const row=Math.floor(i/cells),col=i%cells;
-          const wx=Math.round(center.x+(col-cells/2+.5)*n);
-          const wz=Math.round(center.z+(row-cells/2+.5)*n);
-          const sample=game.world.gen.column(wx,wz);
-          const h=sample.h,biome=sample.biome;
-          const slope=row?lastHeights[col]-h:0;lastHeights[col]=h;
-          const variation=Math.max(-1,Math.min(1,slope/5));
-          const shade=winterMapColor(h,biome,variation);
-          const x0=Math.floor(col*size/cells),y0=Math.floor(row*size/cells);
-          const x1=Math.ceil((col+1)*size/cells),y1=Math.ceil((row+1)*size/cells);
-          ctx.fillStyle=shade;ctx.fillRect(x0,y0,x1-x0,y1-y0);
-        }
-        if(i<cells*cells){requestAnimationFrame(frame);return;}
+      // One cell of the 96×96 terrain grid. Factored out so the watchdog
+      // below can finish the map synchronously with the same drawing code.
+      function drawCell(idx){
+        const row=Math.floor(idx/cells),col=idx%cells;
+        const wx=Math.round(center.x+(col-cells/2+.5)*n);
+        const wz=Math.round(center.z+(row-cells/2+.5)*n);
+        const sample=game.world.gen.column(wx,wz);
+        const h=sample.h,biome=sample.biome;
+        const slope=row?lastHeights[col]-h:0;lastHeights[col]=h;
+        const variation=Math.max(-1,Math.min(1,slope/5));
+        const shade=winterMapColor(h,biome,variation);
+        const x0=Math.floor(col*size/cells),y0=Math.floor(row*size/cells);
+        const x1=Math.ceil((col+1)*size/cells),y1=Math.ceil((row+1)*size/cells);
+        ctx.fillStyle=shade;ctx.fillRect(x0,y0,x1-x0,y1-y0);
+      }
+      function finish(){
         basePixels=ctx.getImageData(0,0,size,size);
         wait.hidden=true;drawOverlay();
       }
-      requestAnimationFrame(frame);
+      function frame(){
+        if(token!==renderToken||!canvas.isConnected||game.world!==loadedWorld)return;
+        // 2048 cells per frame: the whole map lands in ~5 frames instead of
+        // ~20, and the first chunk draws synchronously below, so the map is
+        // never left showing only a top strip under "Loading map".
+        const until=Math.min(cells*cells,i+2048);
+        for(;i<until;i++)drawCell(i);
+        if(i<cells*cells){
+          // Watchdog: if animation frames stall (throttled tab, slow device),
+          // finish the remaining cells synchronously rather than leaving a
+          // half-drawn map and a permanent "Loading map" badge.
+          if(typeof performance!=='undefined'&&performance.now()-startedAt>1500){
+            for(;i<cells*cells;i++)drawCell(i);
+            finish();return;
+          }
+          requestAnimationFrame(frame);return;
+        }
+        finish();
+      }
+      // Draw the first chunk right now, before yielding to animation frames.
+      frame();
     }
     function refreshList(){
       const oldScroll=list.scrollTop||0;

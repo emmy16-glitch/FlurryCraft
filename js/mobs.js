@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=2';
-import { Arrow } from './entities.js?v=2';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=2';
-import { borealPulse } from './aurora-citadel.js?v=2';
-import { abyssPulse } from './frostbound-abyss.js?v=2';
-import { monsterMaxHealth } from './combat-progression.js?v=2';
+import * as B from './blocks.js?v=3';
+import { Arrow } from './entities.js?v=3';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=3';
+import { borealPulse } from './aurora-citadel.js?v=3';
+import { abyssPulse } from './frostbound-abyss.js?v=3';
+import { monsterMaxHealth } from './combat-progression.js?v=3';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };

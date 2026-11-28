@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=2';
-import { Arrow } from './entities.js?v=2';
-import { assistedMeleeTarget } from './combat-targeting.js?v=2';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=2';
+import * as B from './blocks.js?v=3';
+import { Arrow } from './entities.js?v=3';
+import { assistedMeleeTarget } from './combat-targeting.js?v=3';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=3';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=2';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=3';
 
 const REACH = 5.0;
 export class Player {
@@ -16,6 +16,9 @@ export class Player {
     this.inv = new Array(36).fill(null); this.sel = 0; this.xp = 0; this.armor = [null, null, null, null]; this.drawT = 0;
     this.fallDist = 0; this.regenT = 0; this.starveT = 0; this.stepT = 0; this.bob = 0; this.hurtFlash = 0;
     this.mineT = 0; this.mineKey = ''; this.attackCd = 0; this.placeCd = 0; this.eatT = 0; this.swing = 0;
+    // Short fall-damage grace granted when flight ends mid-air or after a
+    // Return to Spawn teleport, so landing from Fly Off is never a trap.
+    this.fallGrace = 0;
     this.resetGuard();
     this.target = null; this.mobTarget = null; this.jumpCd = 0; this.lastSpace = 0; this.inWater = false; this.headWater = false;
     this.spawn = { x: 0, y: 80, z: 0 }; this.kbx = 0; this.kbz = 0; this.step = true;
@@ -97,7 +100,7 @@ export class Player {
   }
   respawn() {
     this.resetGuard();
-    this.dead = false; this.health = this.maxHealth; this.hunger = 20; this.sat = 5; this.air = 10; this.vx = this.vy = this.vz = 0; this.kbx = this.kbz = 0; this.fireT = 0; this.fallDist = 0;
+    this.dead = false; this.health = this.maxHealth; this.hunger = 20; this.sat = 5; this.air = 10; this.vx = this.vy = this.vz = 0; this.kbx = this.kbz = 0; this.fireT = 0; this.fallDist = 0; this.fallGrace = 3;
     this.x = this.spawn.x; this.y = this.spawn.y; this.z = this.spawn.z;
   }
   // ------------------------------------------------------------ physics
@@ -105,6 +108,7 @@ export class Player {
     const g = this.game, w = g.world;
     if (this.dead) return;
     this.invuln = Math.max(0, this.invuln - dt); this.hurtFlash = Math.max(0, this.hurtFlash - dt);
+    this.fallGrace = Math.max(0, (this.fallGrace || 0) - dt);
     this.attackCd = Math.max(0, this.attackCd - dt); this.placeCd = Math.max(0, this.placeCd - dt); this.jumpCd = Math.max(0, this.jumpCd - dt);
     this.swing = Math.max(0, this.swing - dt * 4.5);
     this.guardCooldown=Math.max(0,this.guardCooldown-dt);
@@ -170,7 +174,10 @@ export class Player {
     // fall damage
     if (!this.onGround && this.vy < 0 && !this.inWater && !this.flying) this.fallDist += py0 - this.y;
     if (this.onGround || this.inWater || this.flying) {
-      if (this.fallDist > 3.2 && !this.creative && !this.inWater) { const dmg = Math.ceil(this.fallDist - 3); this.hurt(dmg); g.sound.play('hit'); }
+      // Landing while the post-flight / post-teleport grace is active is
+      // free: the fall that built up while flying must not bill the player.
+      if (this.fallGrace > 0) { this.fallDist = 0; }
+      else if (this.fallDist > 3.2 && !this.creative && !this.inWater) { const dmg = Math.ceil(this.fallDist - 3); this.hurt(dmg); g.sound.play('hit'); }
       if (this.onGround && this.fallDist > 2.5) g.particles.burst(this.x, this.y + 0.1, this.z, [150, 140, 120], 6, 2.5);
       this.fallDist = 0;
     }
@@ -229,9 +236,9 @@ export class Player {
     // 0.60 m wide × 1.30 m tall, the eye is at 1.62 m, so a level ray passes
     // over its head and can never hit it — the exact ray alone made close
     // sword swings whiff silently. The assist is wall-aware (block raycast
-    // still blocks) and slightly tighter on desktop (4.5 m) than touch.
+    // still blocks) and reaches the full 5.0 m sword reach on desktop too.
     const assist=!best?
-      assistedMeleeTarget([ex,ey,ez],[dx,dy,dz],g.mobs,hit?.t??Infinity,4.5):null;
+      assistedMeleeTarget([ex,ey,ez],[dx,dy,dz],g.mobs,hit?.t??Infinity,5.0):null;
     this.mobTarget=best?.m||assist||null;
     this.target = this.mobTarget ? null : hit;
   }
@@ -246,9 +253,16 @@ export class Player {
       this.drawT=0;this.eatT=0;this.rightHandled=false;
       return;
     }
-    // left
-    if (input.left || (input.attackPressed && this.mobTarget)) {
+    // left — edge-triggered as well as held. A quick click is a discrete
+    // attackPressed edge, not a level: mouseL is level-triggered and a fast
+    // click+release between two frames was never observed by the frame loop,
+    // so quick clicks did nothing at all. A press always swings immediately
+    // (even on cooldown, so the player sees the swing); damage still obeys
+    // the cooldown. A press with no target in range is a distinct whiff:
+    // swing + click, no damage, and it never touches the attack cooldown.
+    if (input.left || input.attackPressed) {
       if (this.mobTarget) {
+        if (input.attackPressed) this.swing = 1;
         if (this.attackCd <= 0) this.attack(this.mobTarget);
         this.mineKey = '';
       } else if (this.target) {
@@ -259,7 +273,15 @@ export class Player {
         if (this.digSnd <= 0 && this.mineNeed > 0) { this.digSnd = 0.22; g.sound.play('dig', { sound: B.BLOCKS[t.block].sound, pos: { x: t.x + 0.5, y: t.y + 0.5, z: t.z + 0.5 } }); const av = B.tileAvg(B.BLOCKS[t.block].tiles.side); g.particles.burst(t.x + 0.5 + t.nx * 0.5, t.y + 0.5 + t.ny * 0.5, t.z + 0.5 + t.nz * 0.5, av, 2, 2); }
         if (this.creative) { if (this.mineT >= 0.22 || this.mineNeed === 0 && this.mineT > 0.0) { if (!this.creativeCool || this.creativeCool <= 0) { this.breakBlock(t.x, t.y, t.z); this.creativeCool = 0.25; this.mineKey = ''; } } }
         else if (this.mineT >= this.mineNeed) { this.breakBlock(t.x, t.y, t.z); this.mineKey = ''; this.mineT = 0; }
-      } else { this.mineKey = ''; this.mineT = 0; if (this.swing <= 0 && this.attackCd <= 0) { this.swing = 1; this.attackCd = 0.3; g.sound.play('click', { vol: 0.25 }); } }
+      } else {
+        this.mineKey = ''; this.mineT = 0;
+        if (input.attackPressed) {
+          // Whiff: visible swing + click, no damage, no cooldown cost, so
+          // a missed click never delays the next real hit.
+          if (this.swing <= 0) this.swing = 1;
+          g.sound.play('click', { vol: 0.25 });
+        } else if (this.swing <= 0 && this.attackCd <= 0) { this.swing = 1; this.attackCd = 0.3; g.sound.play('click', { vol: 0.25 }); }
+      }
     } else { this.mineKey = ''; this.mineT = 0; }
     if (this.creativeCool > 0) this.creativeCool -= dt;
     this.mineProgress = this.mineKey && this.mineNeed > 0 ? Math.min(1, this.mineT / this.mineNeed) : 0;

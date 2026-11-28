@@ -1,21 +1,22 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=2';
-import { World, CH, SEA } from './world.js?v=2';
-import { BIOME_NAMES } from './worldgen.js?v=2';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=2';
-import { Sound } from './audio.js?v=2';
-import { Player } from './player.js?v=2';
-import { UI } from './ui.js?v=2';
-import { Mob } from './mobs.js?v=2';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=2';
-import { Weather } from './weather.js?v=2';
-import { initTouch } from './touch.js?v=2';
-import { initFlurry } from './flurry.js?v=2';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=2';
-import { migratePlayerHealth } from './combat-progression.js?v=2';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=2';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=2';
-import { createTitleLens } from './title-lens.js?v=2';
+import * as B from './blocks.js?v=3';
+import { World, CH, SEA } from './world.js?v=3';
+import { BIOME_NAMES } from './worldgen.js?v=3';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=3';
+import { Sound } from './audio.js?v=3';
+import { Player } from './player.js?v=3';
+import { UI } from './ui.js?v=3';
+import { Mob } from './mobs.js?v=3';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=3';
+import { Weather } from './weather.js?v=3';
+import { initTouch } from './touch.js?v=3';
+import { initFlurry } from './flurry.js?v=3';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=3';
+import { migratePlayerHealth } from './combat-progression.js?v=3';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=3';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=3';
+import { createTitleLens } from './title-lens.js?v=3';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -157,14 +158,26 @@ game.onEquip = () => game.achieve('suit');
 
 // ---------------------------------------------------------------- input
 const keys = {}; let mouseL = false, mouseR = false, rightPressed = false, lastSpace = 0;
-let lockFail = false, dragging = false, everLocked = false, mouseX = 0, mouseY = 0, mouseIn = false, mouseOverCanvas = false, lastDragX = 0, lastDragY = 0;
+// Edge-triggered desktop attack: a mousedown queues one swing that the next
+// frame consumes, even if the button is released before that frame runs.
+// (Level-triggered mouseL alone missed every quick click.) The queue also
+// survives the first click being spent acquiring pointer lock: it fires on
+// the first frame where the game can accept input, instead of vanishing.
+let attackQueued = false;
+let lockFail = false, dragging = false, dragPrimed = false, everLocked = false, mouseX = 0, mouseY = 0, mouseIn = false, mouseOverCanvas = false, lastDragX = 0, lastDragY = 0;
 document.documentElement.addEventListener('mouseleave', () => { mouseIn = false; mouseOverCanvas = false; dragging = false; });
 const locked = () => document.pointerLockElement === canvas;
 const controlOn = () => locked() || lockFail || touchMode;
 document.addEventListener('pointerlockerror', () => { lockFail = true; });
 document.addEventListener('pointerlockchange', () => {
   if (locked()) { everLocked = true; lockFail = false; }
-  else { mouseX = innerWidth / 2; mouseY = innerHeight / 2; mouseOverCanvas = false; dragging = false; }
+  else {
+    mouseX = innerWidth / 2; mouseY = innerHeight / 2; mouseOverCanvas = false;
+    // Losing the lock invalidates the drag anchor: the next mousemove after
+    // a modal closes can otherwise report a huge synthetic movementX (the
+    // cursor "teleporting" from its locked position), yawing ~180°.
+    dragging = false; dragPrimed = false; lastDragX = mouseX; lastDragY = mouseY;
+  }
   const modalOpen=document.getElementById('flurryModal')?.style.display==='flex';
   if (!locked() && everLocked && game.state === 'play' && !game.tourActive && !ui.isOpen && !modalOpen && !player.dead && performance.now() - (ui.lastToggle || 0) > 500) showPause(true);
 });
@@ -175,15 +188,24 @@ document.addEventListener('mousemove', (e) => {
   // the canvas, at the same calm rate as pointer-locked look. An idle
   // cursor parked off-centre must never steer the camera (the old
   // positional fallback pitched it to the sky in under a second).
+  // Calm look rate: ~0.0016 rad/px, so a 300 px drag turns ~28°, not 90–120°.
+  // Per-event deltas are clamped: a synthetic movementX spike after pointer
+  // lock or a modal close must never spin the camera in a single event.
+  const LOOK_SENS = 0.0016;
+  const clampLook = (d) => Math.max(-120, Math.min(120, d));
   if (dragging && !locked() && !game.paused && !ui.isOpen && !player.dead && mouseOverCanvas) {
-    const s = 0.0022 * settings.sens / 100;
-    const dx = e.movementX || (e.clientX - lastDragX), dy = e.movementY || (e.clientY - lastDragY);
-    player.yaw -= dx * s; player.pitch -= dy * s; player.pitch = Math.max(-1.5533, Math.min(1.5533, player.pitch));
+    if (!dragPrimed) { lastDragX = e.clientX; lastDragY = e.clientY; dragPrimed = true; }
+    else {
+      const s = LOOK_SENS * settings.sens / 100;
+      const rawDx = Number.isFinite(e.movementX) && e.movementX !== 0 ? e.movementX : (e.clientX - lastDragX);
+      const rawDy = Number.isFinite(e.movementY) && e.movementY !== 0 ? e.movementY : (e.clientY - lastDragY);
+      player.yaw -= clampLook(rawDx) * s; player.pitch -= clampLook(rawDy) * s; player.pitch = Math.max(-1.5533, Math.min(1.5533, player.pitch));
+    }
   }
   lastDragX = e.clientX; lastDragY = e.clientY;
   if (!locked() || game.paused || ui.isOpen || player.dead) return;
-  const s = 0.0022 * settings.sens / 100;
-  player.yaw -= e.movementX * s; player.pitch -= e.movementY * s; player.pitch = Math.max(-1.5533, Math.min(1.5533, player.pitch));
+  const s = LOOK_SENS * settings.sens / 100;
+  player.yaw -= clampLook(e.movementX) * s; player.pitch -= clampLook(e.movementY) * s; player.pitch = Math.max(-1.5533, Math.min(1.5533, player.pitch));
 });
 document.addEventListener('mousedown', (e) => {
   // The tour is a guide panel, not a modal: only clicks ON the panel itself
@@ -196,15 +218,21 @@ document.addEventListener('mousedown', (e) => {
   if (game.state === 'play' && !game.paused && !ui.isOpen && !player.dead && !locked() && !touchMode && !interactiveUI) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (err) {} }
   if (game.state !== 'play') return;
   if (game.paused || ui.isOpen || interactiveUI) return;
-  if (!touchMode && e.target === canvas) { dragging = true; lastDragX = e.clientX; lastDragY = e.clientY; }
-  if (!controlOn()) return;
-  if (e.button === 0) mouseL = true; if (e.button === 2) { mouseR = true; rightPressed = true; }
+  if (!touchMode && e.target === canvas) {
+    dragging = true; dragPrimed = true; lastDragX = e.clientX; lastDragY = e.clientY;
+    // A canvas click is an attack as well as a look/lock gesture, even
+    // before pointer lock is acquired: queue the swing so the first click
+    // is not swallowed by the lock request, and a quick click+release is
+    // not lost between frames. The frame loop fires the queued swing.
+    if (e.button === 0) { mouseL = true; attackQueued = true; }
+  }
+  if (e.button === 2) { mouseR = true; rightPressed = true; }
   if (e.button === 1) { e.preventDefault(); pickBlock(); }
 });
-document.addEventListener('mouseup', (e) => { if (e.button === 0) mouseL = false; if (e.button === 2) mouseR = false; if (!e.buttons) { dragging = false; mouseOverCanvas = false; } });
+document.addEventListener('mouseup', (e) => { if (e.button === 0) mouseL = false; if (e.button === 2) mouseR = false; if (!e.buttons) { dragging = false; dragPrimed = false; mouseOverCanvas = false; } });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('wheel', (e) => { if (!controlOn() || ui.isOpen) return; player.sel = (player.sel + (e.deltaY > 0 ? 1 : 8)) % 9; }, { passive: true });
-window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseL = mouseR = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseL = mouseR = false; attackQueued = false; });
 document.addEventListener('keydown', (e) => {
   if (e.target && e.target.tagName === 'INPUT') return;
   if (game.state !== 'play') return;
@@ -219,7 +247,7 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ') { const s = player.held(); if (s) { const n = e.ctrlKey ? s.n : 1; const p = player, cp = Math.cos(p.pitch); game.spawnItem(s.id, n, p.x, p.eyeY - 0.3, p.z, s.d, [-Math.sin(p.yaw) * cp * 5, Math.sin(p.pitch) * 5 + 1.5, -Math.cos(p.yaw) * cp * 5]); s.n -= n; if (s.n <= 0) p.inv[p.sel] = null; ui.dirtyInv = true; } }
   if (e.code === 'Space') {
     e.preventDefault(); const now = performance.now();
-    if (player.creative && now - lastSpace < 300) { player.flying = !player.flying; player.vy = 0; ui.toast(player.flying ? 'Flying on' : 'Flying off'); }
+    if (player.creative && now - lastSpace < 300) { player.flying = !player.flying; player.vy = 0; if (!player.flying) player.fallGrace = 3; ui.toast(player.flying ? 'Flying on' : 'Flying off'); }
     lastSpace = now;
   }
   if (e.code === 'Tab') e.preventDefault();
@@ -461,6 +489,9 @@ function saveGame() {
       seed: game.world.seed, mode: settings.mode, diff: settings.diff, tod: game.env.tod, edits, containers: ui.serialize(),
       player: { x: player.x, y: player.y, z: player.z, yaw: player.yaw, pitch: player.pitch, health: player.health, healthCap: player.maxHealth, hunger: player.hunger, sat: player.sat, inv: player.inv, sel: player.sel, spawn: player.spawn, flying: player.flying, armor: player.armor },
       adv: [...game.adv], adventure:game.adventure?.serialize(), rewards:game.rewards?.serialize(),
+      // Guided-tour progress lives in the world save: a returning player
+      // resumes the tour where they left off instead of restarting at step 1.
+      tour: game.flurry?.getTourState?.() || null,
       journal:game.journal?.serialize(),
       winterLandmarks:game.landmarks?.serialize(),
       exploration:game.exploration?.serialize(), played: basePlayed + game.time,
@@ -471,6 +502,7 @@ function saveGame() {
   } catch (e) { ui.toast('Save failed: storage may be full');return false; }
 }
 game.saveRewards=saveGame; // World-scoped local points use the normal validated world save.
+game.saveGame=saveGame; // In-game menus (More → Save World) save the same way.
 setInterval(() => { if (game.state === 'play' && !player.dead) saveGame(); }, 30000);
 window.addEventListener('beforeunload', () => { if (game.state === 'play') saveGame(); });
 document.addEventListener('visibilitychange', () => {
@@ -590,6 +622,9 @@ function startGame(cont, id) {
     world.maxGen = 1; world.maxMesh = 2;
     game.isJudgeDemo=judgeDemoRequested;
     if (game.flurry) game.flurry.onWorldReady(!save);
+    // Remember the saved tour step so reopening the tour (More → Guided
+    // Tour) resumes it; an active tour is resumed below once play starts.
+    if (save?.tour) game.flurry?.restoreTourState?.(save.tour);
     $('loading').style.display = 'none'; $('hud').style.display = 'block'; game.state = 'play'; if (touchMode) initTouch(game, player, ui, { pause: () => showPause(true), settings }); last = performance.now();
     ui.dirtyInv = true;
     // The judge's guided tour starts with a visible cursor, not a captured
@@ -601,6 +636,11 @@ function startGame(cont, id) {
       judgeDemoRequested=false;
       saveGame(); // Save as a new world, never overwrite the user's other saves.
       requestAnimationFrame(()=>{if(game.state==='play')game.flurry?.startJudgeTour();});
+    } else if (save?.tour?.active) {
+      // A returning player resumes an in-progress guided tour at its step,
+      // instead of restarting at step 1 after every reload.
+      const step=save.tour.index||0;
+      requestAnimationFrame(()=>{if(game.state==='play')game.flurry?.resumeTour?.(step);});
     }
   };
   requestAnimationFrame(prime);
@@ -612,6 +652,13 @@ function trySpawnHostile() {
   if (game.difficulty <= 0 || player.creative || game.adventure?.isSiegeActive?.() || game.adventure?.isDungeonActive?.()) return;
   const w = game.world; let n = 0; for (const m of game.mobs) if (!m.sp.passive && !m.dead) n++;
   if (n >= 8 * game.difficulty) return;
+  // Spawn-safe spawn: no natural hostile spawns inside 28 blocks of spawn,
+  // and none at all while the player is still near spawn during the first
+  // SPAWN_GRACE_SECONDS of a world — otherwise the roaming spawns converge
+  // on the spawn point and a judge standing there is swarmed to death in
+  // minutes. The single demo Frostling (20+ blocks out) is the first fight.
+  const worldAge = (Number.isFinite(basePlayed) ? basePlayed : 0) + game.time;
+  const playerDistToSpawn = Math.hypot(player.x - player.spawn.x, player.z - player.spawn.z);
   for (let tries = 0; tries < 6; tries++) {
     const a = Math.random() * 6.283, d = 18 + Math.random() * 22, x = Math.floor(player.x + Math.cos(a) * d), z = Math.floor(player.z + Math.sin(a) * d);
     if (!w.loaded(x, z)) continue;
@@ -621,7 +668,8 @@ function trySpawnHostile() {
     const lv = w.getLight(x, found, z), sk = Math.pow((lv >> 4) / 15, 1.55) * game.env.dayLight, bk = (lv & 15) / 15;
     // Snow creatures roam through daylight and blizzards; classic night
     // enemies retain the old darkness requirement in Survival.
-    if(game.adventure&&Math.hypot(x-player.spawn.x,z-player.spawn.z)<19)continue;
+    if(!hostileSpawnAllowed({spawnDistToSpawn:Math.hypot(x-player.spawn.x,z-player.spawn.z),
+      playerDistToSpawn,worldAgeSeconds:worldAge}))continue;
     if(game.adventure?.isShielded(x+.5,found,z+.5))continue;
     const roll=Math.random();
     const kind=game.adventure&&roll<.9?game.adventure.roamingKind():
@@ -699,20 +747,29 @@ function frame(now) {
   // Menus and death must drain gestures, not merely hide the touch controls.
   // Otherwise a touch released over a dialog can resume mining after close.
   if (game.touch && (!active || ui.isOpen || player.dead)) game.resetTouchControls?.();
+  // A queued click-attack is stale once a dialog, menu or death intervenes:
+  // it must never fire as a surprise swing after the dialog closes.
+  if (!active || ui.isOpen || player.dead) attackQueued = false;
   game.time += dt; $('toasts').style.display = ui.isOpen ? 'none' : 'block';
   if (active) {
     const open = ui.isOpen || player.dead || quickMenuOpen;
     input.fwd = open ? 0 : (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0); input.strafe = open ? 0 : (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
     input.jump = !open && !!keys.Space; input.sneak = !open && (!!keys.KeyC || !!keys.ControlLeft); input.sprint = !open && (!!keys.ShiftLeft || !!keys.ShiftRight);
     input.guard = !open && !!keys.KeyG;
-    input.left = !open && mouseL && controlOn(); input.attackPressed=false; input.right = !open && mouseR && controlOn(); input.rightPressed = rightPressed && !open; rightPressed = false;
+    input.left = !open && mouseL && (controlOn() || game.tourActive);
+    // Fire a queued desktop click exactly once, on the next playable frame.
+    // The tour releases the pointer so its buttons stay clickable, but it
+    // must not also disable combat: a click on the canvas during the tour
+    // is still a swing (see input.left above).
+    input.attackPressed = attackQueued && !open; attackQueued = false;
+    input.right = !open && mouseR && controlOn(); input.rightPressed = rightPressed && !open; rightPressed = false;
     // No positional fallback steering: steering from an idle cursor's
     // distance from screen centre pitched the camera to the sky in under
     // a second whenever a HUD button / tour panel / map closed under a
     // stationary cursor at the top of the screen. Unlocked look is
     // drag-only (see the mousemove handler) at the pointer-lock rate.
     if (!open && (keys.ArrowLeft || keys.ArrowRight || keys.ArrowUp || keys.ArrowDown)) { player.yaw += ((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0)) * 2 * dt; player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch + ((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0)) * 1.6 * dt)); }
-    if (!open && game.touch) { const T = game.touch; input.attackPressed=!!T.attackPressed;T.attackPressed=false; input.fwd = Math.max(-1, Math.min(1, input.fwd + T.fwd)); input.strafe = Math.max(-1, Math.min(1, input.strafe + T.strafe)); input.jump = input.jump || T.jump; input.sneak = input.sneak || T.sneak; input.sprint = input.sprint || T.sprint; input.left = input.left || T.left; input.right = input.right || T.right; input.rightPressed = input.rightPressed || T.rightPressed; input.guard = input.guard || T.guard; T.rightPressed = false; }
+    if (!open && game.touch) { const T = game.touch; input.attackPressed=!!T.attackPressed||input.attackPressed;T.attackPressed=false; input.fwd = Math.max(-1, Math.min(1, input.fwd + T.fwd)); input.strafe = Math.max(-1, Math.min(1, input.strafe + T.strafe)); input.jump = input.jump || T.jump; input.sneak = input.sneak || T.sneak; input.sprint = input.sprint || T.sprint; input.left = input.left || T.left; input.right = input.right || T.right; input.rightPressed = input.rightPressed || T.rightPressed; input.guard = input.guard || T.guard; T.rightPressed = false; }
     if (game.force) Object.assign(input, game.force);
     const beforeTravelX=player.x,beforeTravelZ=player.z;
     player.update(dt, input); player.updateInteraction(dt, input);
@@ -778,7 +835,7 @@ function frame(now) {
   camera.position.set(player.x, player.y + camY + bobY + (player.dead ? -1 : 0) + (Math.random() - 0.5) * sh * 0.25, player.z);
   const targetFov = settings.fov + (player.sprinting && Math.hypot(player.vx, player.vz) > 4 ? 8 : 0) + (player.flying && player.sprinting ? 12 : 0);
   fovNow += (targetFov - fovNow) * Math.min(1, dt * 8); if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
-  rollNow += (((player.hurtFlash > 0 ? Math.sin(player.hurtFlash * 30) * player.hurtFlash * 0.08 : 0) + (player.dead ? 0.6 : 0) + bobX * 0.4) - rollNow) * Math.min(1, dt * 12);
+  rollNow += (((!player.dead && player.hurtFlash > 0 ? Math.sin(player.hurtFlash * 30) * player.hurtFlash * 0.08 : 0) + bobX * 0.4) - rollNow) * Math.min(1, dt * 12);
   camera.rotation.order = 'YXZ'; camera.rotation.set(player.pitch, player.yaw, rollNow);
   sound.listener.x = player.x; sound.listener.y = player.y; sound.listener.z = player.z;
   mats.shared.uTime.value += dt;

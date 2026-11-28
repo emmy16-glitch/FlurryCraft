@@ -2,22 +2,22 @@
 // This module intentionally contains NO wallet calls or real-money listings.
 // NFT mint/list/buy requires audited Move contracts and an ownership-aware backend.
 import * as THREE from 'three';
-import * as B from './blocks.js?v=2';
-import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=2';
-import { normalizeBlueprint } from './creator-studio.js?v=2';
-import { initCreatorStudioUI } from './creator-studio-ui.js?v=2';
-import { initSuiMarketUI } from './sui-market-ui.js?v=2';
-import { EditHistory } from './edit-history.js?v=2';
-import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=2';
-import { initExplorerMap } from './explorer-map.js?v=2';
-import { initExplorerJournal } from './explorer-journal.js?v=2';
-import { initWinterLandmarks } from './winter-landmarks.js?v=2';
-import { initWorldExploration } from './world-exploration.js?v=2';
-import { initAdventure } from './adventure.js?v=2';
-import { initJudgeTour } from './judge-tour.js?v=2';
-import { initRewardsHub } from './rewards-ui.js?v=2';
-import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=2';
-import { makeSwordMesh,setItemLight } from './render.js?v=2';
+import * as B from './blocks.js?v=3';
+import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=3';
+import { normalizeBlueprint } from './creator-studio.js?v=3';
+import { initCreatorStudioUI } from './creator-studio-ui.js?v=3';
+import { initSuiMarketUI } from './sui-market-ui.js?v=3';
+import { EditHistory } from './edit-history.js?v=3';
+import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=3';
+import { initExplorerMap } from './explorer-map.js?v=3';
+import { initExplorerJournal } from './explorer-journal.js?v=3';
+import { initWinterLandmarks } from './winter-landmarks.js?v=3';
+import { initWorldExploration } from './world-exploration.js?v=3';
+import { initAdventure } from './adventure.js?v=3';
+import { initJudgeTour } from './judge-tour.js?v=3';
+import { initRewardsHub } from './rewards-ui.js?v=3';
+import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=3';
+import { makeSwordMesh,setItemLight } from './render.js?v=3';
 
 const PREFERENCES = 'flurrycraft_yeti_v1';
 const BLUEPRINTS = 'flurrycraft_blueprints_v1';
@@ -334,7 +334,7 @@ export function initFlurry(game) {
     // in-memory flip (e.g. from a stale cached build) happened earlier.
     p.creative = game.settings.mode === 'c';
     game.tp(sp.x,Math.min(88,Math.max(8,sp.y+10)),sp.z);
-    p.vx=p.vy=p.vz=0;p.onGround=false;p.flying=true;third=false;
+    p.vx=p.vy=p.vz=0;p.onGround=false;p.flying=true;p.fallGrace=3;third=false;
     notify(game,'Back at spawn. Flying on.');
   }
   function dropHeld(){
@@ -357,6 +357,7 @@ export function initFlurry(game) {
   menuItem('Undo',()=>undoSmartBuild());
   menuItem('Redo',()=>redoLastEdit());
   menuSection('WORLD');
+  menuItem('💾 Save World',()=>{if(game.saveGame?.())notify(game,'World saved');else notify(game,'Nothing to save yet — enter a world first.');});
   menuItem('World Map · M',()=>explorer.open());
   menuItem('📖 Explorer Journal',()=>game.journal.open());
   menuItem('Switch Camera',()=>{third=!third;notify(game,third?'Third person':'First person');});
@@ -367,6 +368,9 @@ export function initFlurry(game) {
     // dungeons). Landing ends flight on its own.
     const p=game.player;p.flying=!p.flying;
     if(p.flying)p.vy=0;
+    // Switching Fly off mid-air must not bill the landing: the descent
+    // that follows is a controlled landing, not a fall.
+    else p.fallGrace=3;
     notify(game,p.flying?'Flying on — land to stop flying':'Flying off');
   });
   const dayButton=menuItem('☀ Always Daytime',toggleDay);
@@ -635,7 +639,10 @@ export function initFlurry(game) {
     openAdventure:()=>game.adventure.open(),openBlocks:()=>showBuildMenu(),
     openRewards:()=>game.rewards.open(),openStudio:()=>creatorStudio.open(),
     openMarketplace:()=>suiMarket.open(),
-    isDialogOpen:()=>overlay.style.display==='flex'||!menu.hidden});
+    isDialogOpen:()=>overlay.style.display==='flex'||!menu.hidden,
+    // Persist tour progress in the world save on every step/close, so a
+    // reload, death or Return to Spawn resumes the tour where it left off.
+    onTourChange:()=>{game.saveGame?.();}});
   game.rewards=initRewardsHub({game,panel,openDialog:open,notify,
     onOpenMarketplace:()=>suiMarket.open(),
     onNavigate:place=>explorer.guideTo(place),
@@ -1377,7 +1384,7 @@ export function initFlurry(game) {
   hotbar.appendChild(all);
   game.flurry={update,onWorldReady,openLofiDialogue,tryClickLofi,guideToLofi,
     getLofiPosition:()=>npcPosition?{...npcPosition}:null,
-    countPlayerPlacement,recordChange,isApplyingEdit:()=>editHistory.applying,buildInProgress:()=>!!buildJob,isThird:()=>third,daylightLocked:()=>brightWorld,openBlockLibrary:showBuildMenu,openCreatorStudio:()=>creatorStudio.open(),openMarketplace:()=>suiMarket.open(),startJudgeTour:()=>judgeTour.start(),showSmartBuilder,undoEdit:undoSmartBuild,redoEdit:redoLastEdit};
+    countPlayerPlacement,recordChange,isApplyingEdit:()=>editHistory.applying,buildInProgress:()=>!!buildJob,isThird:()=>third,daylightLocked:()=>brightWorld,openBlockLibrary:showBuildMenu,openCreatorStudio:()=>creatorStudio.open(),openMarketplace:()=>suiMarket.open(),startJudgeTour:()=>judgeTour.start(0),resumeTour:(step)=>judgeTour.start(step),getTourState:()=>judgeTour.getState(),restoreTourState:(state)=>judgeTour.restore(state),showSmartBuilder,undoEdit:undoSmartBuild,redoEdit:redoLastEdit};
   document.addEventListener('keydown', e=>{
     if(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))return;
     if(e.code==='Escape' && overlay.style.display==='flex'){close();e.stopImmediatePropagation();return;}
