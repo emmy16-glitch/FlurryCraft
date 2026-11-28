@@ -2,23 +2,24 @@
 // This module intentionally contains NO wallet calls or real-money listings.
 // NFT mint/list/buy requires audited Move contracts and an ownership-aware backend.
 import * as THREE from 'three';
-import * as B from './blocks.js?v=5';
-import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=5';
-import { normalizeBlueprint } from './creator-studio.js?v=5';
-import { initCreatorStudioUI } from './creator-studio-ui.js?v=5';
-import { initSuiMarketUI } from './sui-market-ui.js?v=5';
-import { EditHistory } from './edit-history.js?v=5';
-import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=5';
-import { initExplorerMap } from './explorer-map.js?v=5';
-import { initExplorerJournal } from './explorer-journal.js?v=5';
-import { initWinterLandmarks } from './winter-landmarks.js?v=5';
-import { initWorldExploration } from './world-exploration.js?v=5';
-import { initAdventure } from './adventure.js?v=5';
-import { initJudgeTour } from './judge-tour.js?v=5';
-import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=5';
-import { initRewardsHub } from './rewards-ui.js?v=5';
-import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=5';
-import { makeSwordMesh,setItemLight } from './render.js?v=5';
+import * as B from './blocks.js?v=6';
+import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=6';
+import { normalizeBlueprint } from './creator-studio.js?v=6';
+import { initCreatorStudioUI } from './creator-studio-ui.js?v=6';
+import { initSuiMarketUI } from './sui-market-ui.js?v=6';
+import { EditHistory } from './edit-history.js?v=6';
+import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=6';
+import { initExplorerMap } from './explorer-map.js?v=6';
+import { initExplorerJournal } from './explorer-journal.js?v=6';
+import { initWinterLandmarks } from './winter-landmarks.js?v=6';
+import { initWorldExploration } from './world-exploration.js?v=6';
+import { initAdventure } from './adventure.js?v=6';
+import { initJudgeTour } from './judge-tour.js?v=6';
+import { writeTourProgress } from './tour-progress.js?v=6';
+import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=6';
+import { initRewardsHub } from './rewards-ui.js?v=6';
+import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=6';
+import { makeSwordMesh,setItemLight } from './render.js?v=6';
 
 const PREFERENCES = 'flurrycraft_yeti_v1';
 const BLUEPRINTS = 'flurrycraft_blueprints_v1';
@@ -333,6 +334,12 @@ export function initFlurry(game) {
     // Self-heal: re-derive creative from the world's persisted mode, so
     // Return to Spawn can never itself hide the Survival HUD, even if an
     // in-memory flip (e.g. from a stale cached build) happened earlier.
+    // Return to Spawn ends an active dungeon trial: spawn sits ~34 blocks
+    // from Frost Ruins, inside the trial's 38-block auto-end radius, so
+    // the distance check in adventure.update() never fired — the trial
+    // kept running with the player at spawn, and "Frostling Hall · 1/3"
+    // / "WAVE 1/3" lingered on the HUD after leaving the dungeon.
+    game.adventure?.stopTrial?.('Returned to spawn · dungeon trial ended');
     p.creative = game.settings.mode === 'c';
     game.tp(sp.x,Math.min(88,Math.max(8,sp.y+10)),sp.z);
     p.vx=p.vy=p.vz=0;p.onGround=false;p.flying=true;p.fallGrace=3;third=false;
@@ -648,7 +655,13 @@ export function initFlurry(game) {
     isDialogOpen:()=>overlay.style.display==='flex'||!menu.hidden,
     // Persist tour progress in the world save on every step/close, so a
     // reload, death or Return to Spawn resumes the tour where it left off.
-    onTourChange:()=>{game.saveGame?.();}});
+    // AND in a dedicated per-world key: the round-6 live test proved the
+    // world save alone is not a reliable carrier for the step (advance to
+    // step 3, close the panel, reload → step 1, while an explicit Save
+    // World at step 3 resumed fine). The key is written synchronously on
+    // every change and read back on world load, so closing the panel can
+    // never silently drop the step again.
+    onTourChange:(state)=>{game.saveGame?.();if(game.worldId)writeTourProgress(localStorage,game.worldId,state);}});
   game.rewards=initRewardsHub({game,panel,openDialog:open,notify,
     onOpenMarketplace:()=>suiMarket.open(),
     onNavigate:place=>explorer.guideTo(place),
@@ -1380,8 +1393,14 @@ export function initFlurry(game) {
     const begin=e=>{
       if(game.state!=='play'||game.paused||game.ui.isOpen)return;
       e.preventDefault();e.stopPropagation();
-      wasLong=false;game.player.sel=i;game.ui.dirtyInv=true;
+      wasLong=false;
+      // An empty slot has nothing to equip: open the library WITHOUT
+      // moving the selection onto it. The old code set sel=i first, so
+      // tapping empty slot 7 highlighted it and left the player holding
+      // nothing (sword still in slot 1) — and closing the library
+      // without picking a block never moved the highlight back.
       if(!game.player.inv[i]){showBuildMenu(i);return;}
+      game.player.sel=i;game.ui.dirtyInv=true;
       holdTimer=setTimeout(()=>{wasLong=true;showBuildMenu(i);},550);
     };
     const end=()=>{if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}};
@@ -1390,7 +1409,7 @@ export function initFlurry(game) {
     el.addEventListener('pointercancel',end);
     el.addEventListener('pointerleave',end);
     el.addEventListener('keydown',e=>{
-      if(e.key==='Enter'||e.key===' '){e.preventDefault();game.player.sel=i;game.ui.dirtyInv=true;if(!game.player.inv[i])showBuildMenu(i);}
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!game.player.inv[i]){showBuildMenu(i);return;}game.player.sel=i;game.ui.dirtyInv=true;}
     });
   });
   const all=document.createElement('button');

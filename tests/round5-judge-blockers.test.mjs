@@ -200,8 +200,8 @@ test('tourResumeStep resumes any saved progress, and never auto-opens an unstart
   assert.equal(tourResumeStep({index: 0, savedIndex: 0, active: false}), null, 'unstarted tour does not auto-open');
   assert.equal(tourResumeStep({index: 0, savedIndex: 0, active: true}), 0, 'fresh demo tour starts at 0');
   assert.equal(tourResumeStep(null), null, 'no saved tour, no resume');
-  assert.match(main, /tourResumeStep\(save\?\.tour\)/,
-    'prime() uses tourResumeStep instead of the active-only gate');
+  assert.match(main, /tourResumeStep\(loadedTour\)/,
+    'prime() uses tourResumeStep on the merged tour state (best of the world save and the dedicated tour key — round 6)');
   assert.doesNotMatch(main, /else if \(save\?\.tour\?\.active\)/,
     'the active-only auto-resume gate is gone');
 });
@@ -357,13 +357,13 @@ test('a flying player on the ground keeps flying during the takeoff grace, then 
   assert.equal(p.flying, false, 'landing after the grace still ends flight');
 });
 
-// --- Cache-bust: the new build is ?v=5 ---
-test('game modules are cache-busted with ?v=5 from the title page down', () => {
-  assert.match(html, /js\/main\.js\?v=5/);
-  assert.match(main, /from '\.\/flurry\.js\?v=5'/);
-  assert.match(main, /from '\.\/spawn-guard\.js\?v=5'/);
-  assert.match(main, /from '\.\/judge-tour-core\.js\?v=5'/);
-  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=5'/);
+// --- Cache-bust: the new build is ?v=6 ---
+test('game modules are cache-busted with ?v=6 from the title page down', () => {
+  assert.match(html, /js\/main\.js\?v=6/);
+  assert.match(main, /from '\.\/flurry\.js\?v=6'/);
+  assert.match(main, /from '\.\/spawn-guard\.js\?v=6'/);
+  assert.match(main, /from '\.\/judge-tour-core\.js\?v=6'/);
+  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=6'/);
   assert.doesNotMatch(main, /\?v=4/);
   assert.doesNotMatch(flurry, /\?v=4/);
 });

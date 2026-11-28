@@ -3,7 +3,7 @@
 // clear line of sight to the player — never behind the Lofi shack, a tree
 // or a hill — and it is leashed to its post, so it only engages a player
 // who walks up to it and never chases anyone back to spawn.
-import * as B from './blocks.js?v=5';
+import * as B from './blocks.js?v=6';
 
 export const DEMO_FROSTLING_DISTANCE = 20;
 export const DEMO_FROSTLING_LEASH_RADIUS = 18;

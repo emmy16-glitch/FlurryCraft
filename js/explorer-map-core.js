@@ -73,6 +73,55 @@ export function placeMapLabel(placed, x, y, width, side) {
   return null;
 }
 
+// Cluster same-name map labels: the centre pile is NOT duplicate pins.
+// Distinct sites share names (Natural Cave Mouth ×11, Abandoned Cabin
+// Cache ×8, Crypt Treasure Chest ×6, Buried Crypt ×3, Frostling Territory
+// ×3, Wayfarer Refuge ×2), so deduping by name+coords cannot help —
+// every one of them legitimately wants its own label in the same small
+// area, and placeMapLabel's 21 rows run out. Group same-name markers
+// whose projected points fall within radiusPx of the group's first marker
+// into one label with a count ("Natural Cave Mouth ×11"); every other
+// member keeps its dot but no label. Returns a Map from marker object to
+// its label ('' = dot only). Sites with the same name far apart stay
+// separate groups, so zooming in splits the cluster honestly.
+export function clusterMapLabels(items, project, radiusPx = 28) {
+  const labelFor = new Map();
+  const groups = [];
+  for (const item of items || []) {
+    const name = item && typeof item.name === 'string' ? item.name.trim() : '';
+    if (!name) { labelFor.set(item, ''); continue; }
+    const p = project(item);
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) { labelFor.set(item, name); continue; }
+    let g = null;
+    for (const cand of groups) {
+      if (cand.name === name && Math.hypot(p.x - cand.px, p.y - cand.py) <= radiusPx) { g = cand; break; }
+    }
+    if (!g) { g = { name, rep: item, count: 0, px: p.x, py: p.y }; groups.push(g); }
+    g.count++;
+    labelFor.set(item, '');
+  }
+  for (const g of groups) labelFor.set(g.rep, g.count > 1 ? g.name + ' ×' + g.count : g.name);
+  return labelFor;
+}
+// Shorten a map label without ever cutting mid-word: drop the count
+// suffix first, then whole words from the end with a trailing ellipsis.
+// measureText(text) must return the pixel width at the current font.
+export function shortenMapLabel(label, maxWidth, measureText) {
+  const text = String(label || '').trim();
+  if (!text) return '';
+  if (measureText(text) <= maxWidth) return text;
+  const noCount = text.replace(/\s*×\d+\s*$/, '');
+  if (noCount && noCount !== text && measureText(noCount) <= maxWidth) return noCount;
+  const words = (noCount || text).split(/\s+/);
+  while (words.length > 1) {
+    words.pop();
+    const cut = words.join(' ') + '…';
+    if (measureText(cut) <= maxWidth) return cut;
+  }
+  // A single word that still does not fit is dropped, not cut mid-word:
+  // the marker dot stays, and the full name lives in the side panel list.
+  return measureText(words[0]) <= maxWidth ? words[0] : '';
+}
 export function worldToMap(x,z,centerX,centerZ,step=4,side=320){
   if(![x,z,centerX,centerZ,step,side].every(Number.isFinite)||step<=0||side<=0)
     throw new Error('Invalid map position');

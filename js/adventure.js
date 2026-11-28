@@ -3,28 +3,41 @@
 // Future chapters can reuse the 1–100 rules without cluttering gameplay.
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob }
-from './adventure-core.js?v=5';
+from './adventure-core.js?v=6';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=5';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=5';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=5';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=6';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=6';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=6';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=5';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=6';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=5';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=6';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=5';
+  from './stormspire-dungeon.js?v=6';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=5';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=6';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=5';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=6';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
+  // A trial saved mid-run cannot resume where it stopped: mobs are not in
+  // the world save. The snapshot (chapter + wave) is stored OUTSIDE the
+  // adventure progress object — safeAdventure() drops unknown fields —
+  // and on the next world load the player is placed at the dungeon
+  // entrance with a clear "restarts from Wave 1" toast, instead of being
+  // restored outside the dungeon while the HUD still claims mid-trial.
+  let pendingTrialRestart=null;
+  function trialSnapshot(){ return trial?{chapter:trial.chapter,wave:trial.wave}:null; }
+  function armTrialRestart(snapshot){
+    pendingTrialRestart = snapshot && typeof snapshot==='object' &&
+      ['frost','storm','aurora','abyss'].includes(snapshot.chapter)
+      ? {chapter:snapshot.chapter,wave:Math.max(0,Math.floor(Number(snapshot.wave)||0))} : null;
+  }
   // The player asked to enter Frost Ruins while the rooms were still
   // building: take them to the entrance when the build finishes.
   let pendingFrostEntry=false;
@@ -161,6 +174,25 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     if(isNew&&!game.player.creative&&!progress.den){
       progress.den=trialLocation(game.player.spawn,world.gen);
       if(progress.den)buildRuins(false);
+    }
+    // A trial that was in progress when the world was saved restarts at
+    // the dungeon entrance: the wave's mobs are gone (mobs are not saved),
+    // so resuming mid-hall would strand the player in an empty room with
+    // a stale "Wave 1/3" HUD. XP and kills earned before the save are kept
+    // (they live in progress); only the in-progress wave restarts.
+    if(pendingTrialRestart){
+      const snap=pendingTrialRestart;pendingTrialRestart=null;
+      const site=snap.chapter==='frost'?progress.den:
+        snap.chapter==='storm'?progress.storm.site:
+        snap.chapter==='aurora'?progress.aurora.site:progress.abyss.site;
+      const door=snap.chapter==='frost'&&site?dungeonEntrance(site):null;
+      const at=door||(site?{x:site.x,y:site.y+1,z:site.z}:null);
+      if(at&&game.player&&!game.player.dead){
+        game.tp?.(at.x,at.y,at.z);
+        const name=snap.chapter==='frost'?'Frost Ruins':snap.chapter==='storm'?'Stormspire Keep':
+          snap.chapter==='aurora'?'Aurora Citadel':'Frostbound Abyss';
+        notify(game,name+' trial was in progress — it restarts from Wave 1');
+      }
     }
     refreshPill();refreshVitals();
   }
@@ -1169,7 +1201,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   }
 
   refreshPill();
-  return {serialize,load,resetWorld,open,update,mobLevel,roamingKind,
+  return {serialize,load,resetWorld,open,update,mobLevel,roamingKind,stopTrial,trialSnapshot,armTrialRestart,
     siegeWardTarget,siegeWardHit,isSiegeActive:()=>!!siege,isDungeonActive:()=>!!trial,
     monsterDefeated,hitFeedback,trackBlock,isShielded,awardExpeditionXP,markStarterSword(){progress.swordClaimed=true;},
     get level(){return progress.level;},

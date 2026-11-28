@@ -1,5 +1,5 @@
 // Pure Survival UI and recovery rules. No renderer or storage dependencies.
-import {playerMaxHealth,PLAYER_BASE_HEALTH} from './combat-progression.js?v=5';
+import {playerMaxHealth,PLAYER_BASE_HEALTH} from './combat-progression.js?v=6';
 export const MAX_HEALTH = PLAYER_BASE_HEALTH; // Starting cap, not a permanent ceiling.
 export const FROST_RECOVERY_COST = 2;
 export const FROST_RECOVERY_HEAL = 6;

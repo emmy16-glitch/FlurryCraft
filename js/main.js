@@ -1,23 +1,24 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=5';
-import { World, CH, SEA } from './world.js?v=5';
-import { BIOME_NAMES } from './worldgen.js?v=5';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=5';
-import { Sound } from './audio.js?v=5';
-import { Player } from './player.js?v=5';
-import { UI } from './ui.js?v=5';
-import { Mob } from './mobs.js?v=5';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=5';
-import { Weather } from './weather.js?v=5';
-import { initTouch } from './touch.js?v=5';
-import { initFlurry } from './flurry.js?v=5';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=5';
-import { migratePlayerHealth } from './combat-progression.js?v=5';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=5';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=5';
-import { createTitleLens } from './title-lens.js?v=5';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=5';
-import { tourResumeStep } from './judge-tour-core.js?v=5';
+import * as B from './blocks.js?v=6';
+import { World, CH, SEA } from './world.js?v=6';
+import { BIOME_NAMES } from './worldgen.js?v=6';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=6';
+import { Sound } from './audio.js?v=6';
+import { Player } from './player.js?v=6';
+import { UI } from './ui.js?v=6';
+import { Mob } from './mobs.js?v=6';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=6';
+import { Weather } from './weather.js?v=6';
+import { initTouch } from './touch.js?v=6';
+import { initFlurry } from './flurry.js?v=6';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=6';
+import { migratePlayerHealth } from './combat-progression.js?v=6';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=6';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=6';
+import { createTitleLens } from './title-lens.js?v=6';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=6';
+import { tourResumeStep } from './judge-tour-core.js?v=6';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=6';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -171,7 +172,7 @@ const locked = () => document.pointerLockElement === canvas;
 const controlOn = () => locked() || lockFail || touchMode;
 document.addEventListener('pointerlockerror', () => { lockFail = true; });
 document.addEventListener('pointerlockchange', () => {
-  if (locked()) { everLocked = true; lockFail = false; }
+  if (locked()) { everLocked = true; lockFail = false; dragging = false; dragPrimed = false; }
   else {
     mouseX = innerWidth / 2; mouseY = innerHeight / 2; mouseOverCanvas = false;
     // Losing the lock invalidates the drag anchor: the next mousemove after
@@ -194,6 +195,15 @@ document.addEventListener('mousemove', (e) => {
   // lock or a modal close must never spin the camera in a single event.
   const LOOK_SENS = 0.0016;
   const clampLook = (d) => Math.max(-120, Math.min(120, d));
+  // A drag is only a drag while the primary button is actually held
+  // (e.buttons bit 0). A missed mouseup — a release outside the window,
+  // a synthetic tap cycle, a lost pointer capture — used to leave
+  // `dragging` stuck true, and then EVERY later mousemove (the harness
+  // repositioning the cursor, a hover over a HUD button) rotated the
+  // camera a little: the slow idle yaw drift the round-6 live test saw
+  // during a 4-minute hands-off wait. If no button is held, the drag is
+  // over, whatever the flag says.
+  if (dragging && !(e.buttons & 1)) { dragging = false; dragPrimed = false; }
   if (dragging && !locked() && !game.paused && !ui.isOpen && !player.dead && mouseOverCanvas) {
     if (!dragPrimed) { lastDragX = e.clientX; lastDragY = e.clientY; dragPrimed = true; }
     else {
@@ -205,6 +215,9 @@ document.addEventListener('mousemove', (e) => {
   }
   lastDragX = e.clientX; lastDragY = e.clientY;
   if (!locked() || game.paused || ui.isOpen || player.dead) return;
+  // A zero-delta move event rotates nothing; skipping it keeps synthetic
+  // no-op mousemoves from accumulating into a slow drift.
+  if (e.movementX === 0 && e.movementY === 0) return;
   const s = LOOK_SENS * settings.sens / 100;
   player.yaw -= clampLook(e.movementX) * s; player.pitch -= clampLook(e.movementY) * s; player.pitch = Math.max(-1.5533, Math.min(1.5533, player.pitch));
 });
@@ -233,7 +246,7 @@ document.addEventListener('mousedown', (e) => {
 document.addEventListener('mouseup', (e) => { if (e.button === 0) mouseL = false; if (e.button === 2) mouseR = false; if (!e.buttons) { dragging = false; dragPrimed = false; mouseOverCanvas = false; } });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('wheel', (e) => { if (!controlOn() || ui.isOpen) return; player.sel = (player.sel + (e.deltaY > 0 ? 1 : 8)) % 9; }, { passive: true });
-window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseL = mouseR = false; attackQueued = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseL = mouseR = false; attackQueued = false; dragging = false; dragPrimed = false; });
 document.addEventListener('keydown', (e) => {
   if (e.target && e.target.tagName === 'INPUT') return;
   if (game.state !== 'play') return;
@@ -468,6 +481,7 @@ $('worldlist').addEventListener('click', (e) => {
   else if(confirm('Delete this world permanently? Export a backup first if you want to keep it.')){
     localStorage.removeItem('vc_world_'+id);
     localStorage.removeItem('vc_world_'+id+'_backup');
+    clearTourProgress(localStorage,id);
     saveIndex(loadIndex().filter(w=>w.id!==id));renderWorlds();
   }
 });
@@ -526,6 +540,10 @@ function saveGame() {
       seed: game.world.seed, mode: settings.mode, diff: settings.diff, tod: game.env.tod, edits, containers: ui.serialize(),
       player: { x: player.x, y: player.y, z: player.z, yaw: player.yaw, pitch: player.pitch, health: player.health, healthCap: player.maxHealth, hunger: player.hunger, sat: player.sat, inv: player.inv, sel: player.sel, spawn: player.spawn, flying: player.flying, armor: player.armor },
       adv: [...game.adv], adventure:game.adventure?.serialize(), rewards:game.rewards?.serialize(),
+      // A trial in progress is snapshotted OUTSIDE the adventure progress
+      // object (safeAdventure drops unknown fields): on load the player
+      // restarts at the dungeon entrance instead of mid-hall.
+      trial: game.adventure?.trialSnapshot?.() || null,
       // Guided-tour progress lives in the world save: a returning player
       // resumes the tour where they left off instead of restarting at step 1.
       tour: game.flurry?.getTourState?.() || null,
@@ -580,6 +598,9 @@ function startGame(cont, id) {
   // basePlayed still carries the total from the save.
   game.time = 0;
   if(game.adventure)game.adventure.load(save?.adventure);
+  // A trial saved mid-run restarts at the dungeon entrance on this load
+  // (see adventure.resetWorld): mobs are not in the world save.
+  game.adventure?.armTrialRestart?.(save?.trial);
   if(game.rewards)game.rewards.load(save?.rewards);
   player.resetGuard(); // Stance and temporary stamina never persist across worlds.
   game.difficulty = [0, 1, 1.5][settings.diff];
@@ -673,7 +694,13 @@ function startGame(cont, id) {
     if (game.flurry) game.flurry.onWorldReady(!save);
     // Remember the saved tour step so reopening the tour (More → Guided
     // Tour) resumes it; an active tour is resumed below once play starts.
-    if (save?.tour) game.flurry?.restoreTourState?.(save.tour);
+    // The step comes from the best of the world save and the dedicated
+    // per-world tour key (see js/tour-progress.js): the key is written on
+    // every tour change, so a panel closed at step 3 resumes at step 3
+    // even if the world save was written before the step, or the save
+    // being loaded is an older copy.
+    const loadedTour = bestTourState(save?.tour, readTourProgress(localStorage, currentId));
+    if (loadedTour) game.flurry?.restoreTourState?.(loadedTour);
     $('loading').style.display = 'none'; $('hud').style.display = 'block'; game.state = 'play'; if (touchMode) initTouch(game, player, ui, { pause: () => showPause(true), settings }); last = performance.now();
     ui.dirtyInv = true;
     // The judge's guided tour starts with a visible cursor, not a captured
@@ -689,8 +716,9 @@ function startGame(cont, id) {
       // A returning player resumes the guided tour at its saved step
       // instead of restarting at step 1 after every reload — even if the
       // tour panel was closed when the world was saved (tourResumeStep
-      // resumes any saved progress, not only an open tour).
-      const step=tourResumeStep(save?.tour);
+      // resumes any saved progress, not only an open tour). The step is
+      // the best of the world save and the dedicated tour key.
+      const step=tourResumeStep(loadedTour);
       if(step!==null)
         requestAnimationFrame(()=>{if(game.state==='play')game.flurry?.resumeTour?.(step);});
     }

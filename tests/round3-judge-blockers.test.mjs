@@ -144,7 +144,10 @@ test('minimap sits above the tour panel so it stays clickable', () => {
 // --- Issue 5: tour persistence + save button + fall damage ----------------
 test('tour progress is saved in the world save and resumed on load', () => {
   assert.match(main, /tour: game\.flurry\?\.getTourState\?\.?\(\)/);
-  assert.match(main, /restoreTourState\?\.?\(save\.tour\)/);
+  // Round 6: prime() restores the MERGED tour state — the best of the world
+  // save and the dedicated per-world tour key (the key rescues a close
+  // without Save World). See tests/round6-judge-blockers.test.mjs.
+  assert.match(main, /restoreTourState\?\.?\(loadedTour\)/);
   assert.match(main, /resumeTour\?\.?\(step\)/);
   assert.match(flurry, /getTourState:\(\)=>judgeTour\.getState\(\)/);
   assert.match(flurry, /restoreTourState:\(state\)=>judgeTour\.restore\(state\)/);
@@ -193,8 +196,8 @@ test('Return to Spawn and Fly Off both grant the fall-damage grace', () => {
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('game modules are cache-busted with ?v=5', () => {
-  assert.match(html, /js\/main\.js\?v=5/);
-  assert.match(main, /from '\.\/spawn-guard\.js\?v=5'/);
-  assert.match(main, /from '\.\/flurry\.js\?v=5'/);
+test('game modules are cache-busted with ?v=6', () => {
+  assert.match(html, /js\/main\.js\?v=6/);
+  assert.match(main, /from '\.\/spawn-guard\.js\?v=6'/);
+  assert.match(main, /from '\.\/flurry\.js\?v=6'/);
 });

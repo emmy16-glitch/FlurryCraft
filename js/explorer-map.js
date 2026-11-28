@@ -3,9 +3,9 @@
 import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
  markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress,
- placeMapLabel
-} from './explorer-map-core.js?v=5';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=5';
+ placeMapLabel,clusterMapLabels,shortenMapLabel
+} from './explorer-map-core.js?v=6';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=6';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
@@ -352,7 +352,20 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       }
     }
     if(label){
+      // Never compress or cut a label mid-word: shrink the font once,
+      // drop a "×N" count, then shorten at a word boundary. A label that
+      // still cannot fit is dropped (the dot stays; the full name is in
+      // the side-panel list) instead of printing as "...awn".
+      const maxLabelWidth = side - 10;
+      let shown = label;
       ctx.font='700 11px system-ui';
+      if (ctx.measureText(shown).width + 12 > maxLabelWidth) {
+        ctx.font='700 10px system-ui';
+        shown = shortenMapLabel(shown, maxLabelWidth - 12, (t) => ctx.measureText(t).width);
+        if (!shown) label = null;
+        else label = shown;
+      }
+      if(label){
       const width=Math.min(side-10,Math.ceil(ctx.measureText(label).width)+12);
       // Labels near the centre used to print on top of each other into
       // one unreadable pile; stack them into the next free row instead,
@@ -362,7 +375,10 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
          py:Math.max(15,Math.min(side-5,p.y-18))};
       if(at){
         ctx.fillStyle='#0a2e43ed';ctx.fillRect(at.px,at.py-13,width,18);
-        ctx.fillStyle='#f3fbff';ctx.fillText(label,at.px+6,at.py,Math.max(10,width-10));
+        // No maxWidth here: it squeezes the text instead of shortening
+        // it, which is how short names printed as "...awn".
+        ctx.fillStyle='#f3fbff';ctx.fillText(label,at.px+6,at.py);
+      }
       }
     }
     ctx.restore();
@@ -486,21 +502,32 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       ctx.putImageData(basePixels,0,0);
       const n=step(),size=canvas.width;
       const labelBoxes=[];
+      // Same-name sites are distinct places (Natural Cave Mouth ×11,
+      // Abandoned Cabin Cache ×8, …), so deduping by name+coords cannot
+      // fix the centre pile. Cluster them first: each source is read ONCE
+      // here, so the cluster map keys the exact marker objects drawn
+      // below; a cluster's first marker carries "Name ×N", the rest keep
+      // their dots with no label. Spawn/Home/pins/You/monsters keep their
+      // own labels (they are unique or labelless by design).
+      const dungeonMs=filterMatches('dungeon')?dungeonPins():[];
+      const landmarkMs=filterMatches('landmark')?nearbyLandmarks():[];
+      const exploreMs=explorationPins().filter(m=>filterMatches(m.kind));
+      const labelFor=clusterMapLabels([...dungeonMs,...landmarkMs,...exploreMs],
+        m=>worldToMap(m.x,m.z,center.x,center.z,n,size));
       if(mapFilter==='all'){
         const sp=game.player.spawn;
         if(sp)drawMarker(ctx,sp.x,sp.z,center,n,size,'Spawn','spawn',labelBoxes);
         if(places.home)drawMarker(ctx,places.home.x,places.home.z,center,n,size,'Home','home',labelBoxes);
         for(const marker of places.marks)drawMarker(ctx,marker.x,marker.z,center,n,size,marker.name,'marker',labelBoxes);
       }
-      if(filterMatches('dungeon'))for(const marker of dungeonPins())
-        drawMarker(ctx,marker.x,marker.z,center,n,size,marker.name,'dungeon',labelBoxes);
+      if(filterMatches('dungeon'))for(const marker of dungeonMs)
+        drawMarker(ctx,marker.x,marker.z,center,n,size,labelFor.get(marker)??marker.name,'dungeon',labelBoxes);
       if(filterMatches('landmark')){
         for(const marker of journalPins())drawMarker(ctx,marker.x,marker.z,center,n,size,'','discovery',labelBoxes);
         for(const marker of visitedLandmarks())drawMarker(ctx,marker.x,marker.z,center,n,size,'','discovery',labelBoxes);
-        for(const marker of nearbyLandmarks())drawMarker(ctx,marker.x,marker.z,center,n,size,marker.name,'landmark',labelBoxes);
+        for(const marker of landmarkMs)drawMarker(ctx,marker.x,marker.z,center,n,size,labelFor.get(marker)??marker.name,'landmark',labelBoxes);
       }
-      for(const marker of explorationPins()){
-        if(!filterMatches(marker.kind))continue;
+      for(const marker of exploreMs){
         if(marker.kind==='territory'&&marker.radius){
           const p=worldToMap(marker.x,marker.z,center.x,center.z,n,size);
           const radius=marker.radius/(MAP_CELLS*n)*size;
@@ -510,7 +537,7 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
             ctx.lineWidth=1.4;ctx.fill();ctx.stroke();ctx.restore();
           }
         }
-        drawMarker(ctx,marker.x,marker.z,center,n,size,marker.name,marker.kind,labelBoxes);
+        drawMarker(ctx,marker.x,marker.z,center,n,size,labelFor.get(marker)??marker.name,marker.kind,labelBoxes);
       }
       if(filterMatches('monster'))for(const marker of monsterPins())
         drawMarker(ctx,marker.x,marker.z,center,n,size,'','monster',labelBoxes);
