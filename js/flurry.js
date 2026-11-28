@@ -2,22 +2,23 @@
 // This module intentionally contains NO wallet calls or real-money listings.
 // NFT mint/list/buy requires audited Move contracts and an ownership-aware backend.
 import * as THREE from 'three';
-import * as B from './blocks.js?v=3';
-import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=3';
-import { normalizeBlueprint } from './creator-studio.js?v=3';
-import { initCreatorStudioUI } from './creator-studio-ui.js?v=3';
-import { initSuiMarketUI } from './sui-market-ui.js?v=3';
-import { EditHistory } from './edit-history.js?v=3';
-import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=3';
-import { initExplorerMap } from './explorer-map.js?v=3';
-import { initExplorerJournal } from './explorer-journal.js?v=3';
-import { initWinterLandmarks } from './winter-landmarks.js?v=3';
-import { initWorldExploration } from './world-exploration.js?v=3';
-import { initAdventure } from './adventure.js?v=3';
-import { initJudgeTour } from './judge-tour.js?v=3';
-import { initRewardsHub } from './rewards-ui.js?v=3';
-import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=3';
-import { makeSwordMesh,setItemLight } from './render.js?v=3';
+import * as B from './blocks.js?v=4';
+import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=4';
+import { normalizeBlueprint } from './creator-studio.js?v=4';
+import { initCreatorStudioUI } from './creator-studio-ui.js?v=4';
+import { initSuiMarketUI } from './sui-market-ui.js?v=4';
+import { EditHistory } from './edit-history.js?v=4';
+import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=4';
+import { initExplorerMap } from './explorer-map.js?v=4';
+import { initExplorerJournal } from './explorer-journal.js?v=4';
+import { initWinterLandmarks } from './winter-landmarks.js?v=4';
+import { initWorldExploration } from './world-exploration.js?v=4';
+import { initAdventure } from './adventure.js?v=4';
+import { initJudgeTour } from './judge-tour.js?v=4';
+import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=4';
+import { initRewardsHub } from './rewards-ui.js?v=4';
+import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=4';
+import { makeSwordMesh,setItemLight } from './render.js?v=4';
 
 const PREFERENCES = 'flurrycraft_yeti_v1';
 const BLUEPRINTS = 'flurrycraft_blueprints_v1';
@@ -367,7 +368,10 @@ export function initFlurry(game) {
     // (the old enterBuildMode() call did, hiding the HUD and blocking
     // dungeons). Landing ends flight on its own.
     const p=game.player;p.flying=!p.flying;
-    if(p.flying)p.vy=0;
+    // Lift off the ground when flight starts: standing on the ground
+    // cancels flight on the next frame, so a toggle from the ground used
+    // to do nothing at all. A small hop makes Fly On actually fly.
+    if(p.flying){p.vy=2.5;p.onGround=false;}
     // Switching Fly off mid-air must not bill the landing: the descent
     // that follows is a controlled landing, not a fall.
     else p.fallGrace=3;
@@ -1141,6 +1145,10 @@ export function initFlurry(game) {
     lofiPrompt.style.display='none';
     expeditionBanner.classList.remove('show');
     clearTimeout(celebrationTimer);lofiPoll=0;
+    // A fresh world starts its tour at step 1; a loaded world keeps its
+    // saved step (restored after this, in startGame). Reset first, so the
+    // close below cannot save the previous world's step into this world.
+    if(isNew)judgeTour.reset();
     judgeTour.close();
     game.adventure.resetWorld(isNew);
     // A fresh guided tour showcases the snowy scenery instead of opening in
@@ -1196,21 +1204,17 @@ export function initFlurry(game) {
     if(isNew&&game.isJudgeDemo&&!p.creative){
       // A judge must be able to fight within the first minutes. Natural
       // spawning refuses the 19-block ring around spawn, so without this the
-      // demo can have no combat at all. One Frostling, 20+ blocks out
-      // (outside that ring, far enough to arrive after the tour starts),
-      // on open ground, clear of Lofi and the shack.
+      // demo can have no combat at all. One Frostling, 20+ blocks out, on
+      // open ground with a clear line of sight to the player (never behind
+      // the shack or a tree), leashed to its post: it only engages a player
+      // who walks up to it, and never chases anyone back to spawn to kill
+      // them unseen. See js/demo-frostling.js.
       const kind=game.adventure?.roamingKind?.()||'frostling';
-      for(let attempt=0;attempt<8;attempt++){
-        const a=attempt*0.9+0.6,d=20+attempt*1.0;
-        const x=Math.floor(p.spawn.x+Math.cos(a)*d)+0.5;
-        const z=Math.floor(p.spawn.z+Math.sin(a)*d)+0.5;
-        const y=w.gen.column(Math.floor(x),Math.floor(z)).h+1;
-        if(!w.loaded(Math.floor(x),Math.floor(z)))continue;
-        if(w.getBlock(Math.floor(x),y,Math.floor(z))!==B.AIR)continue;
-        if(!B.SOLID[w.getBlock(Math.floor(x),y-1,Math.floor(z))])continue;
-        if(Math.hypot(x-npcPosition.x,z-npcPosition.z)<8)continue;
-        try{game.mobs.push(new game.Mob(game,kind,x,y+0.05,z));}catch{/* unknown kind: skip */}
-        break;
+      const spot=chooseDemoFrostling({world:w,player:p,spawn:p.spawn,
+        shack:{x:baseX,z:baseZ},lofi:npcPosition});
+      if(spot){
+        try{game.mobs.push(new game.Mob(game,kind,spot.x,spot.y+0.05,spot.z,
+          {leash:{x:spot.x,z:spot.z,r:DEMO_FROSTLING_LEASH_RADIUS}}));}catch{/* unknown kind: skip */}
       }
     }
   }
@@ -1384,7 +1388,7 @@ export function initFlurry(game) {
   hotbar.appendChild(all);
   game.flurry={update,onWorldReady,openLofiDialogue,tryClickLofi,guideToLofi,
     getLofiPosition:()=>npcPosition?{...npcPosition}:null,
-    countPlayerPlacement,recordChange,isApplyingEdit:()=>editHistory.applying,buildInProgress:()=>!!buildJob,isThird:()=>third,daylightLocked:()=>brightWorld,openBlockLibrary:showBuildMenu,openCreatorStudio:()=>creatorStudio.open(),openMarketplace:()=>suiMarket.open(),startJudgeTour:()=>judgeTour.start(0),resumeTour:(step)=>judgeTour.start(step),getTourState:()=>judgeTour.getState(),restoreTourState:(state)=>judgeTour.restore(state),showSmartBuilder,undoEdit:undoSmartBuild,redoEdit:redoLastEdit};
+    countPlayerPlacement,recordChange,isApplyingEdit:()=>editHistory.applying,buildInProgress:()=>!!buildJob,isThird:()=>third,daylightLocked:()=>brightWorld,openBlockLibrary:showBuildMenu,openCreatorStudio:()=>creatorStudio.open(),openMarketplace:()=>suiMarket.open(),startJudgeTour:()=>judgeTour.start(),resumeTour:(step)=>judgeTour.start(step),getTourState:()=>judgeTour.getState(),restoreTourState:(state)=>judgeTour.restore(state),showSmartBuilder,undoEdit:undoSmartBuild,redoEdit:redoLastEdit};
   document.addEventListener('keydown', e=>{
     if(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))return;
     if(e.code==='Escape' && overlay.style.display==='flex'){close();e.stopImmediatePropagation();return;}

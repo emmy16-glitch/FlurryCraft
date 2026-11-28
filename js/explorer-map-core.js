@@ -47,6 +47,22 @@ export function mapToWorld(px,py,centerX,centerZ,step=4,side=320){
     z:Math.round(centerZ+(py/side-.5)*MAP_CELLS*step)||0,
   };
 }
+// Stack map labels so markers near the centre never print on top of each
+// other. Pure: given the boxes already placed this draw, return a position
+// that clears them (each label is 18px tall, stepped down in 20px rows).
+export function placeMapLabel(placed, x, y, width, side) {
+  const px = Math.max(4, Math.min(side - width - 4, x));
+  let py = Math.max(15, Math.min(side - 5, y));
+  for (let tries = 0; tries < 8; tries++) {
+    const clash = placed.some(b => px < b.x1 && px + width > b.x0 &&
+      py - 13 < b.y1 && py + 5 > b.y0);
+    if (!clash) break;
+    py = Math.min(side - 5, py + 20);
+  }
+  placed.push({x0: px, x1: px + width, y0: py - 13, y1: py + 5});
+  return {px, py};
+}
+
 export function worldToMap(x,z,centerX,centerZ,step=4,side=320){
   if(![x,z,centerX,centerZ,step,side].every(Number.isFinite)||step<=0||side<=0)
     throw new Error('Invalid map position');

@@ -1,6 +1,7 @@
 // FlurryCraft world-map discoveries. No network, geolocation or fabricated
 // monster locations: only saved/scouted dungeon sites and currently loaded mobs.
-import {worldToMap} from './explorer-map-core.js?v=3';
+import {worldToMap} from './explorer-map-core.js?v=4';
+import {ENTRANCE_OFFSET} from './frost-dungeon.js?v=4';
 export const MAX_MAP_MONSTERS=12;
 export const MONSTER_REVEAL_RADIUS=96; // chunks in actual memory, not a world radar
 const safe=o=>o&&typeof o==='object'&&!Array.isArray(o)?o:{};
@@ -13,7 +14,9 @@ const location=(site,name,id,offset=0,built=false,detail='')=>{
 };
 export function discoveredDungeons(adventure){
   const a=safe(adventure),out=[];
-  const frost=location(a.den,'Frost Ruins','map-frost-ruins',-6,a.denBuilt);
+  // The map pin sits on the north-gate entrance — the same point the
+  // Winter Adventure panel shows. One shared offset, not a second -6.
+  const frost=location(a.den,'Frost Ruins','map-frost-ruins',ENTRANCE_OFFSET,a.denBuilt);
   if(frost)out.push(frost);
   const choices=[
     [a.storm,'Stormspire Keep','map-stormspire',-7],

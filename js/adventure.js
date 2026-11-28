@@ -3,28 +3,31 @@
 // Future chapters can reuse the 1–100 rules without cluttering gameplay.
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob }
-from './adventure-core.js?v=3';
-import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=3';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=3';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=3';
+from './adventure-core.js?v=4';
+import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
+ withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=4';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=4';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=4';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=3';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=4';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=3';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=4';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=3';
+  from './stormspire-dungeon.js?v=4';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=3';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=4';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=3';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=4';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
+  // The player asked to enter Frost Ruins while the rooms were still
+  // building: take them to the entrance when the build finishes.
+  let pendingFrostEntry=false;
   let trial=null,nextRun=0,levelNoticeTime=0,lastTargetStamp='',lastTouchMode='';
   let entryLabel='',lastDungeonStatus='';
   let recoveryCooldown=0,vitalsTick=0,lastVitals='';
@@ -148,13 +151,13 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       aurora:{...progress.aurora,site:progress.aurora.site?{...progress.aurora.site}:null},
       abyss:{...progress.abyss,site:progress.abyss.site?{...progress.abyss.site}:null}};
   }
-  function load(raw){stopSiege(null,false);stopTrial(null);wardCooldowns.clear();wardFireAcc=0;progress=safeAdventure(raw);world=game.world;trial=null;denPending=false;stormPending=false;auroraPending=false;abyssPending=false;
+  function load(raw){stopSiege(null,false);stopTrial(null);wardCooldowns.clear();wardFireAcc=0;progress=safeAdventure(raw);world=game.world;trial=null;denPending=false;pendingFrostEntry=false;stormPending=false;auroraPending=false;abyssPending=false;
     buildPlan=[];buildIndex=0;stormBuildPlan=[];stormBuildIndex=0;
     auroraBuildPlan=[];auroraBuildIndex=0;abyssBuildPlan=[];abyssBuildIndex=0;nextRun++;levelNoticeTime=0;hitTimer=0;levelNotice.hidden=true;
     enemyHUD.hidden=true;entryButton.style.display='none';dungeonStatus.style.display='none';
     lastTargetStamp='';recoveryCooldown=0;vitalsTick=0;lastVitals='';vitals.style.display='none';siegeHUD.style.display='none';refreshPill();}
   function resetWorld(isNew){
-    world=game.world;
+    world=game.world;pendingFrostEntry=false;
     if(isNew&&!game.player.creative&&!progress.den){
       progress.den=trialLocation(game.player.spawn,world.gen);
       if(progress.den)buildRuins(false);
@@ -702,6 +705,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     if(game.player.creative){notify(game,'Enter a Survival world for dungeon combat');return;}
     if(trial||siege){notify(game,'Finish your current fight before entering a dungeon');return;}
     const abyss=chapter==='abyss',aurora=chapter==='aurora',storm=chapter==='storm',p=game.player;
+    let enterFrost=false;
     if(abyss){
       if(!canEnterAbyss()){
         notify(game,'Reach Level 30 and clear Aurora Citadel once');return;
@@ -732,13 +736,19 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       }
     }else{
       if(!progress.denBuilt||progress.dungeonVersion<DUNGEON_VERSION){
-        notify(game,'Prepare the three-room Frost Ruins first');return;
+        // Not built yet: start the build, close the panel so it can run,
+        // and take the player to the entrance when the rooms are ready.
+        buildRuins(true);pendingFrostEntry=true;closeDialog();
+        notify(game,'Preparing Frost Ruins — I will take you to the entrance when it is ready');
+        return;
       }
-      if(!withinDungeonEntry(p,progress.den)){
-        notify(game,'Go to the Frost Ruins entrance to begin');return;
-      }
+      // Entering from the panel teleports the player to the north gate.
+      // The old "walk there first" guard only ever showed a toast that
+      // the open dialog hid behind itself, so the button looked dead.
+      enterFrost=true;
     }
     if(game.difficulty<=0){notify(game,'Enable Easy or Normal combat to enter');return;}
+    if(enterFrost){const door=dungeonEntrance(progress.den);game.tp?.(door.x,door.y,door.z);}
     closeDialog();
     trial={id:++nextRun,chapter:abyss?'abyss':aurora?'aurora':storm?'storm':'frost',wave:0,
       remaining:new Set(),nextIn:0,waiting:false};
@@ -746,7 +756,9 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   }
   function guide(){
     if(!progress.den)return;
-    explorer.guideTo({id:'frost-ruins',name:'Frost Ruins',x:progress.den.x,z:progress.den.z});
+    // Guide to the entrance (north gate), the same point the world map
+    // shows — not the dungeon centre 6 blocks south of it.
+    explorer.guideTo({id:'frost-ruins',name:'Frost Ruins',x:progress.den.x,z:progress.den.z+ENTRANCE_OFFSET});
   }
   function open(){
     if(game.state!=='play'||!world)return;
@@ -787,8 +799,16 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       recoveryAction.disabled=!status.ok;
     }
     const starterId=B.toolId?.(3,0);
-    if(!game.player.creative&&!progress.swordClaimed&&
-       Number.isInteger(starterId)&&game.player.countItem(starterId)===0){
+    // A free sword whenever the player has no sword at all — not only the
+    // first time. Dying drops the inventory, and the old swordClaimed flag
+    // stayed set after the first grant, so a player who lost their sword
+    // was never offered a replacement. (The inventory check reads the
+    // real 36-slot inventory when present, and falls back to countItem
+    // for callers that only track counts.)
+    const hasSword=Array.isArray(game.player.inv)?
+      game.player.inv.some(s=>s&&B.ITEMS[s.id]?.tool?.type==='sword'):
+      game.player.countItem(starterId)>0;
+    if(!game.player.creative&&Number.isInteger(starterId)&&!hasSword){
       const gear=make('section',undefined,panel);gear.className='fc-adventure-card';
       make('h3','Ready to Fight?',gear);
       make('p','Aim at a creature and tap ATTACK. Your first wooden sword is free.',gear);
@@ -812,7 +832,10 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
         buildRuins(true);closeDialog();
       },den);
     }else{
-      make('p','X '+progress.den.x+' · Z '+progress.den.z+' · '+progress.clears+' clears',den);
+      // Entrance coords (north gate), matching the world map exactly.
+      // The dungeon centre is 6 blocks south and is not what the player
+      // walks to, so showing it here disagreed with the map.
+      make('p','X '+progress.den.x+' · Z '+(progress.den.z+ENTRANCE_OFFSET)+' · Entrance · '+progress.clears+' clears',den);
       button('Guide to Entrance',guide,den);
       if(!progress.denBuilt){
         make('p',denPending?'Building rooms as the area loads…':'The dungeon is not built yet.',den);
@@ -1079,6 +1102,19 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       return;
     }
     if(denPending)buildTick();
+    if(!denPending&&pendingFrostEntry&&progress.denBuilt&&
+      progress.dungeonVersion>=DUNGEON_VERSION){
+      // The player asked to enter while the rooms were still building.
+      // Take them to the entrance now that it exists.
+      pendingFrostEntry=false;
+      if(!trial&&!siege&&!game.player.dead&&!game.player.creative&&game.difficulty>0){
+        const door=dungeonEntrance(progress.den);
+        game.tp?.(door.x,door.y,door.z);
+        trial={id:++nextRun,chapter:'frost',wave:0,remaining:new Set(),nextIn:0,waiting:false};
+        spawnWave();
+        notify(game,'Frost Ruins ready · Entering through the north gate');
+      }
+    }
     if(stormPending)stormBuildTick();
     if(auroraPending)auroraBuildTick();
     if(abyssPending)abyssBuildTick();

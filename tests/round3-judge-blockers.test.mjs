@@ -184,12 +184,14 @@ test('without the grace, the same 10-block fall still hurts', () => {
 test('Return to Spawn and Fly Off both grant the fall-damage grace', () => {
   assert.match(flurry, /p\.flying=true;p\.fallGrace=3/);
   assert.match(flurry, /else p\.fallGrace=3;/);
-  assert.match(main, /if \(!player\.flying\) player\.fallGrace = 3;/);
+  // Double-tap Space toggles flight; the off branch grants the grace so
+  // the player does not take landing damage after Fly Off.
+  assert.match(main, /player\.flying = !player\.flying;.*else player\.fallGrace = 3;/);
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('game modules are cache-busted with ?v=3', () => {
-  assert.match(html, /js\/main\.js\?v=3/);
-  assert.match(main, /from '\.\/spawn-guard\.js\?v=3'/);
-  assert.match(main, /from '\.\/flurry\.js\?v=3'/);
+test('game modules are cache-busted with ?v=4', () => {
+  assert.match(html, /js\/main\.js\?v=4/);
+  assert.match(main, /from '\.\/spawn-guard\.js\?v=4'/);
+  assert.match(main, /from '\.\/flurry\.js\?v=4'/);
 });

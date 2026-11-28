@@ -1,5 +1,6 @@
 // Quest-giver presentation and world guidance. Pure functions, no wallet or saved state.
 // Never guess a destination for randomized monster spawns or player-built shelters.
+import {ENTRANCE_OFFSET} from './frost-dungeon.js?v=4';
 const finite=(x)=>Number.isFinite(x);
 export const LOFI_TALK_RADIUS=6.2;
 export function nearLofi(player,npc,radius=LOFI_TALK_RADIUS){
@@ -41,9 +42,10 @@ export function expeditionGuideTarget(expedition,adventure){
   const den=adventure?.den;
   if(!den||![den.x,den.z].every(finite))return null;
   if(Math.abs(den.x)>1000000||Math.abs(den.z)>1000000)return null;
-  // Entry is on the north side of the multi-room Frost Ruins.
+  // Entry is on the north side of the multi-room Frost Ruins — the same
+  // shared entrance offset the world map and Adventure panel use.
   return {id:'expedition-frost-ruins',name:'Frost Ruins entrance',
-    x:Math.floor(den.x),z:Math.floor(den.z-6)};
+    x:Math.floor(den.x),z:Math.floor(den.z+ENTRANCE_OFFSET)};
 }
 export function lofiWaypoint(npc){
   if(!npc||![npc.x,npc.z].every(finite))return null;

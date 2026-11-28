@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=3';
-import { Arrow } from './entities.js?v=3';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=3';
-import { borealPulse } from './aurora-citadel.js?v=3';
-import { abyssPulse } from './frostbound-abyss.js?v=3';
-import { monsterMaxHealth } from './combat-progression.js?v=3';
+import * as B from './blocks.js?v=4';
+import { Arrow } from './entities.js?v=4';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=4';
+import { borealPulse } from './aurora-citadel.js?v=4';
+import { abyssPulse } from './frostbound-abyss.js?v=4';
+import { monsterMaxHealth } from './combat-progression.js?v=4';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -361,6 +361,10 @@ export class Mob {
     this.level=sp.iceNative?Math.max(1,Math.min(sp.chapter4?40:sp.chapter3?30:sp.chapter2?20:10,Math.floor(options.level||game.adventure?.mobLevel(kind)||1))):1;
     this.trialId=options.trialId||null;
     this.raidId=options.raidId||null;
+    // A leashed creature (the demo Frostling) only fights near its post:
+    // {x, z, r} — while the player is farther than r from the post it
+    // walks home instead of chasing them.
+    this.leash=options.leash||null;
     this.attackScale=1+(this.level-1)*(sp.chapter4?.02:sp.chapter3?.024:sp.chapter2?.035:.055);
     this.x = x; this.y = y; this.z = z; this.vx = this.vy = this.vz = 0; this.hw = sp.hw; this.h = sp.h;
     this.hp = monsterMaxHealth(sp.hp,this.level,sp.chapter4?4:sp.chapter3?3:sp.chapter2?2:1);this.maxHp=this.hp; this.yaw = Math.random() * 6.28; this.dead = false; this.deadT = 0; this.hurtT = 0; this.fleeT = 0;
@@ -460,7 +464,12 @@ export class Mob {
     } else {
       const detect = sp.ranged ? 18 : 22;
       const dusk = sp.spider ? (this.angry || this.game.lightAt(p.x, p.y + 1, p.z) < 0.42) : true;
-      if (canSee && dusk && dist < detect && Math.abs(dyp) < 12) {
+      // A leashed creature (the demo Frostling) never hunts a player who
+      // has not come to it: while the player is outside the leash radius
+      // it walks back to its post instead of chasing them to spawn.
+      const leash = this.leash;
+      const leashOut = !!(leash && Math.hypot(p.x - leash.x, p.z - leash.z) > leash.r);
+      if (canSee && dusk && dist < detect && Math.abs(dyp) < 12 && !leashOut) {
         // Stormspire boss: a clearly warned, dodgeable pulse — never through walls.
         if((sp.stormPulse||sp.auroraPulse||sp.abyssPulse)&&this.trialId){
           const pulse=sp.abyssPulse?abyssPulse(this.hp,this.maxHp):
@@ -515,12 +524,22 @@ export class Mob {
           this.cool -= dt;
           if (sp.spider && dist < 4 && dist > 1.6 && this.onGround && this.cool <= 0) { this.vy = 6.5; this.vx = wantX * 7; this.vz = wantZ * 7; this.cool = 1.2; }
           const inReach = dist < (sp.spider ? 1.45 : spacing.attack) && Math.abs(dyp) < (sp.boss ? 2.9 : 1.7);
-          if (inReach && this.cool <= 0) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.cool = 1.1; if(raidTarget){
+          // Melee needs a clear swing: a creature behind a wall, a tree
+          // or a snowbank must not hit the player through solid terrain.
+          // (Ranged creatures and boss pulses already check line of sight.)
+          // Siege-ward attacks keep their old behaviour: the ward itself
+          // is the target, not the player.
+          const los = !raidTarget && inReach ? this.hasMeleeLOS(p) : true;
+          if (inReach && los && this.cool <= 0) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.cool = 1.1; if(raidTarget){
               g.adventure?.siegeWardHit?.(this,sp.dmg*this.attackScale*g.difficulty);
             }else p.hurt(sp.dmg * this.attackScale * g.difficulty, this.x, this.z, 'melee');
             this.armSwing = 0.3; } }
-          else if (!inReach) this.windup = 0;
+          else if (!inReach || !los) this.windup = 0;
         }
+      } else if (leashOut) {
+        // Walk home to the leash post; never attack while out of range.
+        const hx = leash.x - this.x, hz = leash.z - this.z, hd = Math.hypot(hx, hz) || 1;
+        if (hd > 1) { wantX = hx / hd; wantZ = hz / hd; speed = sp.spd; }
       } else {
         this.wanderT -= dt;
         if (this.wanderT <= 0) { if (this.moving) { this.moving = false; this.wanderT = 2 + Math.random() * 4; } else { this.moving = true; this.wanderT = 1.5 + Math.random() * 3; this.wanderDir = Math.random() * 6.283; } }
@@ -570,6 +589,18 @@ export class Mob {
     const dx = tx - ex, dy = ty - ey, dz = tz - ez, d = Math.hypot(dx, dy, dz);
     const hit = w.raycast(ex, ey, ez, dx / d, dy / d, dz / d, d);
     return !hit;
+  }
+  hasMeleeLOS(p) {
+    // Chest-height swing line: a wall, tree trunk or snowbank between the
+    // creature and the player blocks the hit. Eye height would clear a
+    // one-block step, so the swing is checked at chest height instead.
+    // A creature must never hit the player through solid terrain.
+    const w = this.game.world;
+    const ex = this.x, ey = this.y + this.h * 0.65, ez = this.z;
+    const tx = p.x, ty = p.y + 1.1, tz = p.z;
+    const dx = tx - ex, dy = ty - ey, dz = tz - ez, d = Math.hypot(dx, dy, dz);
+    if (d < 1e-6) return true;
+    return !w.raycast(ex, ey, ez, dx / d, dy / d, dz / d, d);
   }
   shoot(p) {
     const g = this.game, ex = this.x, ey = this.y + 1.55, ez = this.z;

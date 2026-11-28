@@ -1,6 +1,6 @@
 // Short, dismissible judge-first walkthrough. It never grants items, XP,
 // cryptocurrency, NFT ownership or simulated wins.
-import {JUDGE_TOUR_STEPS,tourStep} from './judge-tour-core.js?v=3';
+import {JUDGE_TOUR_STEPS,tourStep} from './judge-tour-core.js?v=4';
 export function initJudgeTour({game,openAdventure,openBlocks,openRewards,openStudio,openMarketplace,isDialogOpen,onTourChange}){
   let active=false,index=0,lastVisible=false;
   // The step the player had reached when the tour was last left. Reopening
@@ -107,7 +107,15 @@ export function initJudgeTour({game,openAdventure,openBlocks,openRewards,openStu
   root.addEventListener('pointerdown',e=>e.stopPropagation());
   root.addEventListener('mousedown',e=>e.stopPropagation());
   root.addEventListener('touchstart',e=>e.stopPropagation(),{passive:true});
-  return {start,close,update,getState,
+  function reset(){
+    // A fresh world starts its tour at step 1. Without this, a tour left
+    // at step 3 in one world would resume at step 3 in the next new world
+    // in the same page session, because start() with no step resumes the
+    // saved step. No save is emitted here: the next tour step saves it.
+    index=0;savedIndex=0;active=false;game.tourActive=false;
+    root.hidden=true;lastVisible=false;
+  }
+  return {start,close,update,getState,reset,
     restore(state){
       // Called with the saved tour record when a world loads, so the menu
       // can resume it later. A finished tour (index 0, inactive) restarts.

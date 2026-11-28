@@ -1,22 +1,22 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=3';
-import { World, CH, SEA } from './world.js?v=3';
-import { BIOME_NAMES } from './worldgen.js?v=3';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=3';
-import { Sound } from './audio.js?v=3';
-import { Player } from './player.js?v=3';
-import { UI } from './ui.js?v=3';
-import { Mob } from './mobs.js?v=3';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=3';
-import { Weather } from './weather.js?v=3';
-import { initTouch } from './touch.js?v=3';
-import { initFlurry } from './flurry.js?v=3';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=3';
-import { migratePlayerHealth } from './combat-progression.js?v=3';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=3';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=3';
-import { createTitleLens } from './title-lens.js?v=3';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=3';
+import * as B from './blocks.js?v=4';
+import { World, CH, SEA } from './world.js?v=4';
+import { BIOME_NAMES } from './worldgen.js?v=4';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=4';
+import { Sound } from './audio.js?v=4';
+import { Player } from './player.js?v=4';
+import { UI } from './ui.js?v=4';
+import { Mob } from './mobs.js?v=4';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=4';
+import { Weather } from './weather.js?v=4';
+import { initTouch } from './touch.js?v=4';
+import { initFlurry } from './flurry.js?v=4';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=4';
+import { migratePlayerHealth } from './combat-progression.js?v=4';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=4';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=4';
+import { createTitleLens } from './title-lens.js?v=4';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -247,7 +247,11 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ') { const s = player.held(); if (s) { const n = e.ctrlKey ? s.n : 1; const p = player, cp = Math.cos(p.pitch); game.spawnItem(s.id, n, p.x, p.eyeY - 0.3, p.z, s.d, [-Math.sin(p.yaw) * cp * 5, Math.sin(p.pitch) * 5 + 1.5, -Math.cos(p.yaw) * cp * 5]); s.n -= n; if (s.n <= 0) p.inv[p.sel] = null; ui.dirtyInv = true; } }
   if (e.code === 'Space') {
     e.preventDefault(); const now = performance.now();
-    if (player.creative && now - lastSpace < 300) { player.flying = !player.flying; player.vy = 0; if (!player.flying) player.fallGrace = 3; ui.toast(player.flying ? 'Flying on' : 'Flying off'); }
+    // Double-tap Space toggles flight in Survival too (the More menu
+    // already allows it there). A small hop on take-off stops the
+    // standing-on-the-ground check cancelling flight on the next frame,
+    // and holding Space — not tapping it — is what climbs.
+    if (now - lastSpace < 300) { player.flying = !player.flying; if (player.flying) { player.vy = 2.5; player.onGround = false; } else player.fallGrace = 3; ui.toast(player.flying ? 'Flying on — hold Space to rise' : 'Flying off'); }
     lastSpace = now;
   }
   if (e.code === 'Tab') e.preventDefault();
@@ -349,7 +353,15 @@ inGameBackup.addEventListener('click',()=>{
 });
 $('bSave').insertAdjacentElement('afterend',inGameBackup);
 $('bQuit').onclick = () => { if(game.flurry?.buildInProgress()){ui.toast('Finish placing your building before exiting');return;}if(saveGame()) location.reload();else ui.toast('Still in game. Save before exiting.'); };
-$('bRespawn').onclick = () => { $('death').style.display = 'none'; player.respawn(); ui.dirtyInv = true; game.requestPointer(); };
+$('bRespawn').onclick = () => {
+  $('death').style.display = 'none'; player.respawn(); ui.dirtyInv = true;
+  // If the guided tour was running when the player died, resume it at its
+  // saved step. Its buttons need a free pointer, so do not re-capture the
+  // mouse in that case.
+  const tour = game.flurry?.getTourState?.();
+  if (tour?.active) game.flurry?.resumeTour?.(tour.savedIndex ?? tour.index ?? 0);
+  else game.requestPointer();
+};
 // ---- world list (multiple save slots)
 const IDX_KEY = 'vc_index_v1'; let currentId = null;
 function saveIndex(a) { try { localStorage.setItem(IDX_KEY, JSON.stringify(a));return true; } catch (e) {return false;} }
@@ -472,6 +484,11 @@ $('fcNewSurvival').onclick=()=>createChosenWorld('s');
 $('fcNewCreative').onclick=()=>createChosenWorld('c');
 let judgeDemoRequested=false;
 $('bJudgeDemo').onclick=()=>{
+  // Re-entering the demo resumes the existing Guided Adventure world —
+  // and its tour step — instead of minting a fresh world at step 1 every
+  // time the page is reloaded.
+  const demo=loadIndex().sort((a,b)=>b.date-a.date).find(w=>w.name==='Guided Adventure');
+  if(demo){sound.init();startGame(true,demo.id);return;}
   // This starts a REAL Survival world, with no fabricated XP or NFT awards.
   settings.mode='s';settings.diff=1;
   initSeg($('mMode'),'s');initSeg($('mDiff'),1);saveSettings();

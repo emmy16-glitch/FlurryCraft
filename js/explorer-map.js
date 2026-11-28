@@ -2,9 +2,10 @@
 // No geolocation or remote tiles. The tiny minimap renders on movement, not every frame.
 import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
- markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress
-} from './explorer-map-core.js?v=3';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=3';
+ markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress,
+ placeMapLabel
+} from './explorer-map-core.js?v=4';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=4';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
@@ -317,7 +318,7 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     requestAnimationFrame(frame);
   }
 
-  function drawMarker(ctx,x,z,center,step,side,label,type){
+  function drawMarker(ctx,x,z,center,step,side,label,type,labels){
     const p=worldToMap(x,z,center.x,center.z,step,side);
     if(p.x<9||p.y<9||p.x>side-9||p.y>side-9)return;
     ctx.save();
@@ -341,10 +342,13 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     if(label){
       ctx.font='700 11px system-ui';
       const width=Math.min(side-10,Math.ceil(ctx.measureText(label).width)+12);
-      const px=Math.max(4,Math.min(side-width-4,p.x+11));
-      const py=Math.max(15,Math.min(side-5,p.y-18));
-      ctx.fillStyle='#0a2e43ed';ctx.fillRect(px,py-13,width,18);
-      ctx.fillStyle='#f3fbff';ctx.fillText(label,px+6,py,Math.max(10,width-10));
+      // Labels near the centre used to print on top of each other into
+      // one unreadable pile; stack them into the next free row instead.
+      const at=labels?placeMapLabel(labels,p.x+11,p.y-18,width,side):
+        {px:Math.max(4,Math.min(side-width-4,p.x+11)),
+         py:Math.max(15,Math.min(side-5,p.y-18))};
+      ctx.fillStyle='#0a2e43ed';ctx.fillRect(at.px,at.py-13,width,18);
+      ctx.fillStyle='#f3fbff';ctx.fillText(label,at.px+6,at.py,Math.max(10,width-10));
     }
     ctx.restore();
   }
@@ -460,20 +464,25 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     }
     function drawOverlay(){
       if(!basePixels||!canvas.isConnected)return;
+      // The terrain is drawn: "Loading map" is no longer true, whatever
+      // render pass produced these pixels. Never leave the badge up over
+      // a finished map.
+      wait.hidden=true;
       ctx.putImageData(basePixels,0,0);
       const n=step(),size=canvas.width;
+      const labelBoxes=[];
       if(mapFilter==='all'){
         const sp=game.player.spawn;
-        if(sp)drawMarker(ctx,sp.x,sp.z,center,n,size,'Spawn','spawn');
-        if(places.home)drawMarker(ctx,places.home.x,places.home.z,center,n,size,'Home','home');
-        for(const marker of places.marks)drawMarker(ctx,marker.x,marker.z,center,n,size,marker.name,'marker');
+        if(sp)drawMarker(ctx,sp.x,sp.z,center,n,size,'Spawn','spawn',labelBoxes);
+        if(places.home)drawMarker(ctx,places.home.x,places.home.z,center,n,size,'Home','home',labelBoxes);
+        for(const marker of places.marks)drawMarker(ctx,marker.x,marker.z,center,n,size,marker.name,'marker',labelBoxes);
       }
       if(filterMatches('dungeon'))for(const marker of dungeonPins())
-        drawMarker(ctx,marker.x,marker.z,center,n,size,marker.name,'dungeon');
+        drawMarker(ctx,marker.x,marker.z,center,n,size,marker.name,'dungeon',labelBoxes);
       if(filterMatches('landmark')){
-        for(const marker of journalPins())drawMarker(ctx,marker.x,marker.z,center,n,size,'','discovery');
-        for(const marker of visitedLandmarks())drawMarker(ctx,marker.x,marker.z,center,n,size,'','discovery');
-        for(const marker of nearbyLandmarks())drawMarker(ctx,marker.x,marker.z,center,n,size,marker.name,'landmark');
+        for(const marker of journalPins())drawMarker(ctx,marker.x,marker.z,center,n,size,'','discovery',labelBoxes);
+        for(const marker of visitedLandmarks())drawMarker(ctx,marker.x,marker.z,center,n,size,'','discovery',labelBoxes);
+        for(const marker of nearbyLandmarks())drawMarker(ctx,marker.x,marker.z,center,n,size,marker.name,'landmark',labelBoxes);
       }
       for(const marker of explorationPins()){
         if(!filterMatches(marker.kind))continue;
@@ -486,10 +495,10 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
             ctx.lineWidth=1.4;ctx.fill();ctx.stroke();ctx.restore();
           }
         }
-        drawMarker(ctx,marker.x,marker.z,center,n,size,marker.name,marker.kind);
+        drawMarker(ctx,marker.x,marker.z,center,n,size,marker.name,marker.kind,labelBoxes);
       }
       if(filterMatches('monster'))for(const marker of monsterPins())
-        drawMarker(ctx,marker.x,marker.z,center,n,size,'','monster');
+        drawMarker(ctx,marker.x,marker.z,center,n,size,'','monster',labelBoxes);
       const me=pos();
       if(active){
         const from=worldToMap(me.x,me.z,center.x,center.z,n,size);
@@ -498,10 +507,10 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
         ctx.beginPath();ctx.moveTo(from.x,from.y);ctx.lineTo(to.x,to.y);
         ctx.strokeStyle='#f9bf71';ctx.lineWidth=2.5;ctx.setLineDash([7,5]);ctx.stroke();
         ctx.restore();
-        drawMarker(ctx,active.x,active.z,center,n,size,active.name,'selected');
+        drawMarker(ctx,active.x,active.z,center,n,size,active.name,'selected',labelBoxes);
       }
-      drawMarker(ctx,me.x,me.z,center,n,size,'You','player');
-      if(selected&&!active)drawMarker(ctx,selected.x,selected.z,center,n,size,'New','selected');
+      drawMarker(ctx,me.x,me.z,center,n,size,'You','player',labelBoxes);
+      if(selected&&!active)drawMarker(ctx,selected.x,selected.z,center,n,size,'New','selected',labelBoxes);
       ctx.save();ctx.font='800 13px system-ui';ctx.fillStyle='#163d52';ctx.fillText('N',13,21);
       ctx.fillStyle='#f7feff';ctx.fillText('N',12,20);ctx.restore();
     }

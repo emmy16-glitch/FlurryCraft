@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=3';
-import { Arrow } from './entities.js?v=3';
-import { assistedMeleeTarget } from './combat-targeting.js?v=3';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=3';
+import * as B from './blocks.js?v=4';
+import { Arrow } from './entities.js?v=4';
+import { assistedMeleeTarget } from './combat-targeting.js?v=4';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=4';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=3';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=4';
 
 const REACH = 5.0;
 export class Player {
@@ -102,6 +102,18 @@ export class Player {
     this.resetGuard();
     this.dead = false; this.health = this.maxHealth; this.hunger = 20; this.sat = 5; this.air = 10; this.vx = this.vy = this.vz = 0; this.kbx = this.kbz = 0; this.fireT = 0; this.fallDist = 0; this.fallGrace = 3;
     this.x = this.spawn.x; this.y = this.spawn.y; this.z = this.spawn.z;
+    // A death must never leave a Survival player weaponless. Dying drops
+    // the whole inventory as ground items, and the dropped sword may be
+    // out of reach (or in the pit that killed the player), so respawn
+    // always restores a Wooden Sword when the player has no sword at all.
+    // Other dropped items stay where they fell and can still be recovered.
+    if (!this.inv.some(s => s && B.ITEMS[s.id]?.tool?.type === 'sword')) {
+      const slot = this.inv.findIndex(s => !s);
+      if (slot >= 0) {
+        this.inv[slot] = {id: B.toolId(3, 0), n: 1};
+        if (slot < 9) this.sel = slot;
+      }
+    }
   }
   // ------------------------------------------------------------ physics
   update(dt, input) {
