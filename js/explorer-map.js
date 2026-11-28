@@ -4,8 +4,8 @@ import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
  markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress,
  placeMapLabel
-} from './explorer-map-core.js?v=4';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=4';
+} from './explorer-map-core.js?v=5';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=5';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
@@ -340,15 +340,30 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       ctx.fillStyle='#0c3348';ctx.beginPath();ctx.arc(p.x,p.y,2,0,Math.PI*2);ctx.fill();
     }
     if(label){
+      // The same place is listed by several pin sources (nearby
+      // landmarks AND exploration pins AND journal pins), so one site
+      // used to be drawn — and labelled — twice in the same pile
+      // ("Abandoned Cabin Cache" twice, "Wayfarer Refuge" twice).
+      // A site gets one label per draw; later duplicates keep the dot.
+      if(labels){
+        if(!labels.seen)labels.seen=new Set();
+        const key=label+'@'+Math.round(x)+','+Math.round(z);
+        if(labels.seen.has(key))label=null;else labels.seen.add(key);
+      }
+    }
+    if(label){
       ctx.font='700 11px system-ui';
       const width=Math.min(side-10,Math.ceil(ctx.measureText(label).width)+12);
       // Labels near the centre used to print on top of each other into
-      // one unreadable pile; stack them into the next free row instead.
+      // one unreadable pile; stack them into the next free row instead,
+      // and skip the label entirely when no free row exists.
       const at=labels?placeMapLabel(labels,p.x+11,p.y-18,width,side):
         {px:Math.max(4,Math.min(side-width-4,p.x+11)),
          py:Math.max(15,Math.min(side-5,p.y-18))};
-      ctx.fillStyle='#0a2e43ed';ctx.fillRect(at.px,at.py-13,width,18);
-      ctx.fillStyle='#f3fbff';ctx.fillText(label,at.px+6,at.py,Math.max(10,width-10));
+      if(at){
+        ctx.fillStyle='#0a2e43ed';ctx.fillRect(at.px,at.py-13,width,18);
+        ctx.fillStyle='#f3fbff';ctx.fillText(label,at.px+6,at.py,Math.max(10,width-10));
+      }
     }
     ctx.restore();
   }

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=4';
-import { Arrow } from './entities.js?v=4';
-import { assistedMeleeTarget } from './combat-targeting.js?v=4';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=4';
+import * as B from './blocks.js?v=5';
+import { Arrow } from './entities.js?v=5';
+import { assistedMeleeTarget } from './combat-targeting.js?v=5';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=5';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=4';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=5';
 
 const REACH = 5.0;
 export class Player {
@@ -20,7 +20,7 @@ export class Player {
     // Return to Spawn teleport, so landing from Fly Off is never a trap.
     this.fallGrace = 0;
     this.resetGuard();
-    this.target = null; this.mobTarget = null; this.jumpCd = 0; this.lastSpace = 0; this.inWater = false; this.headWater = false;
+    this.target = null; this.mobTarget = null; this.jumpCd = 0; this.lastSpace = 0; this.inWater = false; this.headWater = false; this.flyGrace = 0;
     this.spawn = { x: 0, y: 80, z: 0 }; this.kbx = 0; this.kbz = 0; this.step = true;
   }
   resetGuard() {
@@ -121,6 +121,7 @@ export class Player {
     if (this.dead) return;
     this.invuln = Math.max(0, this.invuln - dt); this.hurtFlash = Math.max(0, this.hurtFlash - dt);
     this.fallGrace = Math.max(0, (this.fallGrace || 0) - dt);
+    this.flyGrace = Math.max(0, (this.flyGrace || 0) - dt);
     this.attackCd = Math.max(0, this.attackCd - dt); this.placeCd = Math.max(0, this.placeCd - dt); this.jumpCd = Math.max(0, this.jumpCd - dt);
     this.swing = Math.max(0, this.swing - dt * 4.5);
     this.guardCooldown=Math.max(0,this.guardCooldown-dt);
@@ -182,7 +183,10 @@ export class Player {
       if (!ground(this.x, this.z)) { this.z = sz0; this.vz = 0; }
       if (!this.onGround && this.vy <= 0) { /* recheck ground */ this.onGround = w.collides(this.x, this.y - 0.05, this.z, this.hw, 0.02); }
     } else w.moveEntity(this, this.vx * dt, this.vy * dt, this.vz * dt);
-    if (this.flying && this.onGround) this.flying = false;
+    // Landing ends flight — but not during the takeoff grace right after
+    // a toggle, when the hop has not yet cleared the ground and the next
+    // frame would otherwise cancel flight immediately.
+    if (this.flying && this.onGround && this.flyGrace <= 0) this.flying = false;
     // fall damage
     if (!this.onGround && this.vy < 0 && !this.inWater && !this.flying) this.fallDist += py0 - this.y;
     if (this.onGround || this.inWater || this.flying) {
@@ -403,7 +407,13 @@ export class Player {
   attack(m) {
     const g = this.game, s = this.held(), it = s && B.ITEMS[s.id];
     const baseDmg = it?.tool?.dmg ?? 1;
-    const crit = !this.onGround && this.vy < -0.5 && !this.inWater;
+    // A critical hit is a deliberate drop attack: the player must have
+    // actually fallen more than 1.5 blocks. The old test (airborne with
+    // downward speed) fired on any ordinary click taken while stepping
+    // off a snowbank or landing from a hop, so identical sword clicks
+    // dealt 4 damage one moment and 6 the next. A sword click now does
+    // exactly its stated weapon damage unless the player dropped for it.
+    const crit = !this.onGround && (this.fallDist || 0) > 1.5 && !this.inWater;
     const dmg=playerAttackDamage(baseDmg,g.adventure?.level||1,crit);
     m.hurt(dmg, this.x, this.z, true);
     this.game.adventure?.hitFeedback?.(m,dmg);

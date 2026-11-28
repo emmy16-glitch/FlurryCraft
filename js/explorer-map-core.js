@@ -49,18 +49,28 @@ export function mapToWorld(px,py,centerX,centerZ,step=4,side=320){
 }
 // Stack map labels so markers near the centre never print on top of each
 // other. Pure: given the boxes already placed this draw, return a position
-// that clears them (each label is 18px tall, stepped down in 20px rows).
+// that clears them (each label is 18px tall, stepped in 20px rows), or
+// null when no free row exists — the caller then draws the marker dot
+// with no label, instead of painting one label over another (which is
+// how the centre cluster turned into unreadable, truncated text: the
+// old code always returned a position after 8 tries, even on top of a
+// label already drawn).
 export function placeMapLabel(placed, x, y, width, side) {
   const px = Math.max(4, Math.min(side - width - 4, x));
-  let py = Math.max(15, Math.min(side - 5, y));
-  for (let tries = 0; tries < 8; tries++) {
-    const clash = placed.some(b => px < b.x1 && px + width > b.x0 &&
-      py - 13 < b.y1 && py + 5 > b.y0);
-    if (!clash) break;
-    py = Math.min(side - 5, py + 20);
+  const base = Math.max(15, Math.min(side - 5, y));
+  const clashes = (py) => placed.some(b => px < b.x1 && px + width > b.x0 &&
+    py - 13 < b.y1 && py + 5 > b.y0);
+  // Search down first, then up, so labels spread both ways from the pile.
+  for (let step = 0; step <= 10; step++) {
+    for (const py of step === 0 ? [base] : [base + step * 20, base - step * 20]) {
+      const clamped = Math.max(15, Math.min(side - 5, py));
+      if (!clashes(clamped)) {
+        placed.push({x0: px, x1: px + width, y0: clamped - 13, y1: clamped + 5});
+        return {px, py: clamped};
+      }
+    }
   }
-  placed.push({x0: px, x1: px + width, y0: py - 13, y1: py + 5});
-  return {px, py};
+  return null;
 }
 
 export function worldToMap(x,z,centerX,centerZ,step=4,side=320){

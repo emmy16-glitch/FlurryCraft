@@ -1,4 +1,4 @@
-import * as B from './blocks.js?v=4';
+import * as B from './blocks.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 function patURL(rows, pal, outline = true) {

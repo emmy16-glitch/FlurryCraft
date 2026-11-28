@@ -22,3 +22,17 @@ export const JUDGE_TOUR_STEPS=Object.freeze([
 ]);
 export const tourStep=(index)=>JUDGE_TOUR_STEPS[Math.max(0,Math.min(
   JUDGE_TOUR_STEPS.length-1,Number.isFinite(index)?Math.trunc(index):0))];
+
+// Which tour step should a loaded world auto-resume at, or null for none.
+// The old live gate required the saved tour to still be `active`, so a
+// player who had closed the tour panel at step 3 and then reloaded got no
+// auto-resume at all — and reopening it from the menu started at step 1
+// when the save had been written with a stale step. Any saved progress
+// (step > 0) resumes, whether or not the panel was open at save time;
+// a tour that was never started (step 0, inactive) does not auto-open.
+export function tourResumeStep(state){
+  if(!state||typeof state!=='object')return null;
+  const step=Math.trunc(Number(state.savedIndex ?? state.index ?? 0))||0;
+  if(state.active)return Math.max(0,Math.min(JUDGE_TOUR_STEPS.length-1,step));
+  return step>0?Math.max(0,Math.min(JUDGE_TOUR_STEPS.length-1,step)):null;
+}

@@ -185,13 +185,16 @@ test('Return to Spawn and Fly Off both grant the fall-damage grace', () => {
   assert.match(flurry, /p\.flying=true;p\.fallGrace=3/);
   assert.match(flurry, /else p\.fallGrace=3;/);
   // Double-tap Space toggles flight; the off branch grants the grace so
-  // the player does not take landing damage after Fly Off.
-  assert.match(main, /player\.flying = !player\.flying;.*else player\.fallGrace = 3;/);
+  // the player does not take landing damage after Fly Off. Round 5 moved
+  // the toggle into one shared toggleFly() used by Space and X.
+  assert.match(main, /function toggleFly\(\) \{/);
+  assert.match(main, /player\.flying = !player\.flying;/);
+  assert.match(main, /else player\.fallGrace = 3;/);
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('game modules are cache-busted with ?v=4', () => {
-  assert.match(html, /js\/main\.js\?v=4/);
-  assert.match(main, /from '\.\/spawn-guard\.js\?v=4'/);
-  assert.match(main, /from '\.\/flurry\.js\?v=4'/);
+test('game modules are cache-busted with ?v=5', () => {
+  assert.match(html, /js\/main\.js\?v=5/);
+  assert.match(main, /from '\.\/spawn-guard\.js\?v=5'/);
+  assert.match(main, /from '\.\/flurry\.js\?v=5'/);
 });

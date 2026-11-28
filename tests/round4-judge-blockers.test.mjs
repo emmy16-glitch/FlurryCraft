@@ -304,9 +304,13 @@ test('overlapping map labels stack into free rows instead of piling up', () => {
   const b = placeMapLabel(placed, 102, 100, 60, 336);
   const c = placeMapLabel(placed, 101, 100, 60, 336);
   assert.equal(a.py, 100);
-  assert.ok(b.py >= a.py + 18, 'second label drops a row, got ' + b.py);
-  assert.ok(c.py >= b.py + 18, 'third label drops another row, got ' + c.py);
-  assert.ok(c.py <= 336 - 5, 'labels stay inside the canvas');
+  // Round 5 searches both down and up, so rows spread both ways from the
+  // pile instead of only downwards. The invariant is separation, not
+  // direction: no two label boxes may overlap.
+  const rows = [a, b, c].map(l => l.py).sort((x, y) => x - y);
+  assert.ok(rows[1] - rows[0] >= 18, 'second label takes a free row, got ' + rows);
+  assert.ok(rows[2] - rows[1] >= 18, 'third label takes another free row, got ' + rows);
+  for (const l of [a, b, c]) assert.ok(l.py >= 15 && l.py <= 336 - 5, 'labels stay inside the canvas');
 });
 
 test('drawOverlay hides the Loading badge once the terrain is drawn', () => {
@@ -323,11 +327,13 @@ test('drawOverlay hides the Loading badge once the terrain is drawn', () => {
 test('double-tap Space toggles flight in Survival too, with a take-off hop', () => {
   assert.doesNotMatch(main, /if \(player\.creative && now - lastSpace < 300\)/,
     'flight toggle must not be Creative-only');
-  assert.match(main, /if \(now - lastSpace < 300\) \{ player\.flying = !player\.flying;/);
-  assert.match(main, /player\.vy = 2\.5; player\.onGround = false;/,
-    'take-off hops so standing on the ground does not cancel flight');
+  // Round 5 shares one toggleFly() between double-tap Space and X.
+  assert.match(main, /if \(now - lastSpace < 300\) toggleFly\(\);/);
+  assert.match(main, /function toggleFly\(\) \{/);
+  assert.match(main, /player\.vy = 2\.5; player\.onGround = false; player\.flyGrace = 0\.35;/,
+    'take-off hops and takes a grace so standing on the ground does not cancel flight');
   assert.match(main, /Flying on — hold Space to rise/, 'the toast says how to climb');
-  assert.match(flurry, /if\(p\.flying\)\{p\.vy=2\.5;p\.onGround=false;\}/,
+  assert.match(flurry, /if\(p\.flying\)\{p\.vy=2\.5;p\.onGround=false;p\.flyGrace=0\.35;\}/,
     'the menu Fly toggle lifts off the same way');
 });
 
@@ -348,8 +354,8 @@ test('a flying player holding Space climbs instead of hovering', () => {
 });
 
 // --- Cache-bust ---
-test('game modules are cache-busted with ?v=4', () => {
-  assert.match(html, /js\/main\.js\?v=4/);
-  assert.match(main, /from '\.\/flurry\.js\?v=4'/);
-  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=4'/);
+test('game modules are cache-busted with ?v=5', () => {
+  assert.match(html, /js\/main\.js\?v=5/);
+  assert.match(main, /from '\.\/flurry\.js\?v=5'/);
+  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=5'/);
 });

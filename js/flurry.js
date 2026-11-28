@@ -2,23 +2,23 @@
 // This module intentionally contains NO wallet calls or real-money listings.
 // NFT mint/list/buy requires audited Move contracts and an ownership-aware backend.
 import * as THREE from 'three';
-import * as B from './blocks.js?v=4';
-import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=4';
-import { normalizeBlueprint } from './creator-studio.js?v=4';
-import { initCreatorStudioUI } from './creator-studio-ui.js?v=4';
-import { initSuiMarketUI } from './sui-market-ui.js?v=4';
-import { EditHistory } from './edit-history.js?v=4';
-import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=4';
-import { initExplorerMap } from './explorer-map.js?v=4';
-import { initExplorerJournal } from './explorer-journal.js?v=4';
-import { initWinterLandmarks } from './winter-landmarks.js?v=4';
-import { initWorldExploration } from './world-exploration.js?v=4';
-import { initAdventure } from './adventure.js?v=4';
-import { initJudgeTour } from './judge-tour.js?v=4';
-import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=4';
-import { initRewardsHub } from './rewards-ui.js?v=4';
-import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=4';
-import { makeSwordMesh,setItemLight } from './render.js?v=4';
+import * as B from './blocks.js?v=5';
+import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=5';
+import { normalizeBlueprint } from './creator-studio.js?v=5';
+import { initCreatorStudioUI } from './creator-studio-ui.js?v=5';
+import { initSuiMarketUI } from './sui-market-ui.js?v=5';
+import { EditHistory } from './edit-history.js?v=5';
+import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=5';
+import { initExplorerMap } from './explorer-map.js?v=5';
+import { initExplorerJournal } from './explorer-journal.js?v=5';
+import { initWinterLandmarks } from './winter-landmarks.js?v=5';
+import { initWorldExploration } from './world-exploration.js?v=5';
+import { initAdventure } from './adventure.js?v=5';
+import { initJudgeTour } from './judge-tour.js?v=5';
+import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=5';
+import { initRewardsHub } from './rewards-ui.js?v=5';
+import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=5';
+import { makeSwordMesh,setItemLight } from './render.js?v=5';
 
 const PREFERENCES = 'flurrycraft_yeti_v1';
 const BLUEPRINTS = 'flurrycraft_blueprints_v1';
@@ -370,8 +370,10 @@ export function initFlurry(game) {
     const p=game.player;p.flying=!p.flying;
     // Lift off the ground when flight starts: standing on the ground
     // cancels flight on the next frame, so a toggle from the ground used
-    // to do nothing at all. A small hop makes Fly On actually fly.
-    if(p.flying){p.vy=2.5;p.onGround=false;}
+    // to do nothing at all. A small hop makes Fly On actually fly, and
+    // the takeoff grace keeps the landing-cancel from firing before the
+    // hop has cleared the ground.
+    if(p.flying){p.vy=2.5;p.onGround=false;p.flyGrace=0.35;}
     // Switching Fly off mid-air must not bill the landing: the descent
     // that follows is a controlled landing, not a fall.
     else p.fallGrace=3;
@@ -1201,20 +1203,31 @@ export function initFlurry(game) {
       p.pitch=0;
     }
     if(isNew)notify(game,'❄️ Welcome! Meet Lofi by the starter shack.');
-    if(isNew&&game.isJudgeDemo&&!p.creative){
-      // A judge must be able to fight within the first minutes. Natural
-      // spawning refuses the 19-block ring around spawn, so without this the
-      // demo can have no combat at all. One Frostling, 20+ blocks out, on
-      // open ground with a clear line of sight to the player (never behind
-      // the shack or a tree), leashed to its post: it only engages a player
-      // who walks up to it, and never chases anyone back to spawn to kill
-      // them unseen. See js/demo-frostling.js.
-      const kind=game.adventure?.roamingKind?.()||'frostling';
-      const spot=chooseDemoFrostling({world:w,player:p,spawn:p.spawn,
-        shack:{x:baseX,z:baseZ},lofi:npcPosition});
-      if(spot){
-        try{game.mobs.push(new game.Mob(game,kind,spot.x,spot.y+0.05,spot.z,
-          {leash:{x:spot.x,z:spot.z,r:DEMO_FROSTLING_LEASH_RADIUS}}));}catch{/* unknown kind: skip */}
+    // A judge must be able to fight within the first minutes. Natural
+    // spawning refuses the 19-block ring around spawn, so without this the
+    // demo can have no combat at all. One Frostling, 20+ blocks out, on
+    // open ground with a clear line of sight to the player (never behind
+    // the shack or a tree), leashed to its post: it only engages a player
+    // who walks up to it, and never chases anyone back to spawn to kill
+    // them unseen. See js/demo-frostling.js.
+    // Mobs are NOT in the world save, so a resumed demo world starts with
+    // an empty mob list: the first fight has to be (re)placed on load too,
+    // not only on a fresh world — otherwise a returning judge finds no
+    // Frostling to fight and only un-leashed natural spawns instead. The
+    // demo world is recognised by name on resume (isJudgeDemo is only
+    // true while the demo button is minting a fresh world).
+    const isDemoWorld=game.isJudgeDemo||game.worldName==='Guided Adventure';
+    if(isDemoWorld&&!p.creative){
+      const nearHostile=game.mobs.some(m=>!m.dead&&!m.sp?.passive&&
+        Math.hypot(m.x-p.spawn.x,m.z-p.spawn.z)<40);
+      if(!nearHostile){
+        const kind=game.adventure?.roamingKind?.()||'frostling';
+        const spot=chooseDemoFrostling({world:w,player:p,spawn:p.spawn,
+          shack:{x:baseX,z:baseZ},lofi:npcPosition,facing:p.yaw});
+        if(spot){
+          try{game.mobs.push(new game.Mob(game,kind,spot.x,spot.y+0.05,spot.z,
+            {leash:{x:spot.x,z:spot.z,r:DEMO_FROSTLING_LEASH_RADIUS}}));}catch{/* unknown kind: skip */}
+        }
       }
     }
   }

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=4';
-import { Arrow } from './entities.js?v=4';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=4';
-import { borealPulse } from './aurora-citadel.js?v=4';
-import { abyssPulse } from './frostbound-abyss.js?v=4';
-import { monsterMaxHealth } from './combat-progression.js?v=4';
+import * as B from './blocks.js?v=5';
+import { Arrow } from './entities.js?v=5';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=5';
+import { borealPulse } from './aurora-citadel.js?v=5';
+import { abyssPulse } from './frostbound-abyss.js?v=5';
+import { monsterMaxHealth } from './combat-progression.js?v=5';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -469,7 +469,13 @@ export class Mob {
       // it walks back to its post instead of chasing them to spawn.
       const leash = this.leash;
       const leashOut = !!(leash && Math.hypot(p.x - leash.x, p.z - leash.z) > leash.r);
-      if (canSee && dusk && dist < detect && Math.abs(dyp) < 12 && !leashOut) {
+      // A leashed creature must also stay near its own post: the wander
+      // branch below used to ignore the leash entirely, so a leashed
+      // Frostling could random-walk all the way back to spawn over a few
+      // minutes and camp there. While it is outside its post radius it
+      // walks home instead of wandering or chasing.
+      const mobOut = !!(leash && Math.hypot(this.x - leash.x, this.z - leash.z) > leash.r);
+      if (canSee && dusk && dist < detect && Math.abs(dyp) < 12 && !leashOut && !mobOut) {
         // Stormspire boss: a clearly warned, dodgeable pulse — never through walls.
         if((sp.stormPulse||sp.auroraPulse||sp.abyssPulse)&&this.trialId){
           const pulse=sp.abyssPulse?abyssPulse(this.hp,this.maxHp):
@@ -536,8 +542,10 @@ export class Mob {
             this.armSwing = 0.3; } }
           else if (!inReach || !los) this.windup = 0;
         }
-      } else if (leashOut) {
+      } else if (leashOut || mobOut) {
         // Walk home to the leash post; never attack while out of range.
+        // (mobOut covers the wander case: a leashed creature that drifted
+        // from its post comes back instead of wandering further away.)
         const hx = leash.x - this.x, hz = leash.z - this.z, hd = Math.hypot(hx, hz) || 1;
         if (hd > 1) { wantX = hx / hd; wantZ = hz / hd; speed = sp.spd; }
       } else {

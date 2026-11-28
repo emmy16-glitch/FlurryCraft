@@ -1,22 +1,23 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=4';
-import { World, CH, SEA } from './world.js?v=4';
-import { BIOME_NAMES } from './worldgen.js?v=4';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=4';
-import { Sound } from './audio.js?v=4';
-import { Player } from './player.js?v=4';
-import { UI } from './ui.js?v=4';
-import { Mob } from './mobs.js?v=4';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=4';
-import { Weather } from './weather.js?v=4';
-import { initTouch } from './touch.js?v=4';
-import { initFlurry } from './flurry.js?v=4';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=4';
-import { migratePlayerHealth } from './combat-progression.js?v=4';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=4';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=4';
-import { createTitleLens } from './title-lens.js?v=4';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=4';
+import * as B from './blocks.js?v=5';
+import { World, CH, SEA } from './world.js?v=5';
+import { BIOME_NAMES } from './worldgen.js?v=5';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=5';
+import { Sound } from './audio.js?v=5';
+import { Player } from './player.js?v=5';
+import { UI } from './ui.js?v=5';
+import { Mob } from './mobs.js?v=5';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=5';
+import { Weather } from './weather.js?v=5';
+import { initTouch } from './touch.js?v=5';
+import { initFlurry } from './flurry.js?v=5';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=5';
+import { migratePlayerHealth } from './combat-progression.js?v=5';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=5';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=5';
+import { createTitleLens } from './title-lens.js?v=5';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=5';
+import { tourResumeStep } from './judge-tour-core.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -251,12 +252,26 @@ document.addEventListener('keydown', (e) => {
     // already allows it there). A small hop on take-off stops the
     // standing-on-the-ground check cancelling flight on the next frame,
     // and holding Space — not tapping it — is what climbs.
-    if (now - lastSpace < 300) { player.flying = !player.flying; if (player.flying) { player.vy = 2.5; player.onGround = false; } else player.fallGrace = 3; ui.toast(player.flying ? 'Flying on — hold Space to rise' : 'Flying off'); }
+    // NOTE: a second press that arrives without a clean key-up reads as
+    // an auto-repeat (e.repeat) and is swallowed by the guard above, so
+    // a fast double-tap can silently do nothing in a live browser. X is
+    // the reliable single-key toggle for the same flight.
+    if (now - lastSpace < 300) toggleFly();
     lastSpace = now;
   }
+  if (e.code === 'KeyX' && !e.repeat) { toggleFly(); }
   if (e.code === 'Tab') e.preventDefault();
 });
 document.addEventListener('keyup', (e) => { keys[e.code] = false; });
+// One flight toggle for every route (double-tap Space, X, and the menu
+// equivalent in flurry.js): a hop plus a short takeoff grace, so the
+// standing-on-the-ground check cannot cancel flight on the next frame.
+function toggleFly() {
+  player.flying = !player.flying;
+  if (player.flying) { player.vy = 2.5; player.onGround = false; player.flyGrace = 0.35; }
+  else player.fallGrace = 3;
+  ui.toast(player.flying ? 'Flying on — hold Space to rise (X to land)' : 'Flying off');
+}
 function pickBlock() {
   const t = player.target; if (!t || player.dead) return; const id = t.block;
   for (let i = 0; i < 9; i++) if (player.inv[i] && player.inv[i].id === id) { player.sel = i; return; }
@@ -487,7 +502,12 @@ $('bJudgeDemo').onclick=()=>{
   // Re-entering the demo resumes the existing Guided Adventure world —
   // and its tour step — instead of minting a fresh world at step 1 every
   // time the page is reloaded.
-  const demo=loadIndex().sort((a,b)=>b.date-a.date).find(w=>w.name==='Guided Adventure');
+  // Resume the saved demo by its index flag (or its name, for worlds
+  // saved before the flag existed) — never mint a second Guided
+  // Adventure while one exists. A name-only lookup across several
+  // same-seed saves could resume an older, empty demo world, which is
+  // how XP, kills, loot and tour progress "reset" on reload.
+  const demo=loadIndex().sort((a,b)=>b.date-a.date).find(w=>w.demo||w.name==='Guided Adventure');
   if(demo){sound.init();startGame(true,demo.id);return;}
   // This starts a REAL Survival world, with no fabricated XP or NFT awards.
   settings.mode='s';settings.diff=1;
@@ -514,7 +534,13 @@ function saveGame() {
       exploration:game.exploration?.serialize(), played: basePlayed + game.time,
     };
     saveWorldSafely(localStorage,currentId,data);
-    const idx = loadIndex().filter((w) => w.id !== currentId); idx.push({ id: currentId, name: currentName, date: Date.now(), mode: settings.mode, played: Math.round(basePlayed + game.time) }); saveIndex(idx);
+    // The demo flag marks the Guided Adventure world in the index, so the
+    // demo button can find it again even if several same-seed worlds exist
+    // (every fresh demo shares the CLAY-LOFI-ADVENTURE seed, spawn point
+    // and starter sword, so position/health/sword alone cannot tell a
+    // resumed demo from a fresh one — which is how progress "vanished"
+    // on reload in the round-4 live test).
+    const idx = loadIndex().filter((w) => w.id !== currentId); idx.push({ id: currentId, name: currentName, date: Date.now(), mode: settings.mode, played: Math.round(basePlayed + game.time), demo: currentName === 'Guided Adventure' }); saveIndex(idx);
     return true;
   } catch (e) { ui.toast('Save failed: storage may be full');return false; }
 }
@@ -547,6 +573,12 @@ function startGame(cont, id) {
   if (save) { settings.mode = save.mode; settings.diff = save.diff; currentId = id; basePlayed = save.played || 0; const m = loadIndex().find((w) => w.id === id); currentName = m ? m.name : 'World'; }
   else { basePlayed = 0; currentId = 'w' + Date.now().toString(36); currentName = judgeDemoRequested?'Guided Adventure':seedStr ? 'Seed '+seedStr.slice(0,18):settings.mode==='c'?'Creative World':'Survival Adventure'; }
   game.worldId = currentId;game.worldName = currentName;
+  // Per-session clock: game.time is the age of THIS world load. It used
+  // to run on from boot across every world load, so the spawn-grace
+  // window (first 180 s of played time) was already exhausted in every
+  // session after the first, and played-time accounting double-counted.
+  // basePlayed still carries the total from the save.
+  game.time = 0;
   if(game.adventure)game.adventure.load(save?.adventure);
   if(game.rewards)game.rewards.load(save?.rewards);
   player.resetGuard(); // Stance and temporary stamina never persist across worlds.
@@ -596,7 +628,7 @@ function startGame(cont, id) {
     game.env.tod = 0.25; // Clear midday for a comfortable first building session.
   }
   player.creative = settings.mode === 'c'; player.flying = false;
-  if (!save) { if (player.creative) ui.toast('Creative: double-tap Space to fly'); }
+  if (!save) { if (player.creative) ui.toast('Creative: press X or double-tap Space to fly'); }
   const px = player.x, pz = player.z; const need = 3; let frames = 0;
   const prime = () => {
     world.update(px, pz, 40); world.flushUrgent();
@@ -653,11 +685,14 @@ function startGame(cont, id) {
       judgeDemoRequested=false;
       saveGame(); // Save as a new world, never overwrite the user's other saves.
       requestAnimationFrame(()=>{if(game.state==='play')game.flurry?.startJudgeTour();});
-    } else if (save?.tour?.active) {
-      // A returning player resumes an in-progress guided tour at its step,
-      // instead of restarting at step 1 after every reload.
-      const step=save.tour.index||0;
-      requestAnimationFrame(()=>{if(game.state==='play')game.flurry?.resumeTour?.(step);});
+    } else {
+      // A returning player resumes the guided tour at its saved step
+      // instead of restarting at step 1 after every reload — even if the
+      // tour panel was closed when the world was saved (tourResumeStep
+      // resumes any saved progress, not only an open tour).
+      const step=tourResumeStep(save?.tour);
+      if(step!==null)
+        requestAnimationFrame(()=>{if(game.state==='play')game.flurry?.resumeTour?.(step);});
     }
   };
   requestAnimationFrame(prime);
@@ -671,10 +706,14 @@ function trySpawnHostile() {
   if (n >= 8 * game.difficulty) return;
   // Spawn-safe spawn: no natural hostile spawns inside 28 blocks of spawn,
   // and none at all while the player is still near spawn during the first
-  // SPAWN_GRACE_SECONDS of a world — otherwise the roaming spawns converge
+  // SPAWN_GRACE_SECONDS of a session — otherwise the roaming spawns converge
   // on the spawn point and a judge standing there is swarmed to death in
   // minutes. The single demo Frostling (20+ blocks out) is the first fight.
-  const worldAge = (Number.isFinite(basePlayed) ? basePlayed : 0) + game.time;
+  // The grace window is per SESSION (game.time resets on every world load):
+  // the old cumulative played time meant grace was already exhausted in
+  // every session after the first, so a second session spawned Frostlings
+  // that walked straight to a stationary player at spawn and killed them.
+  const worldAge = game.time;
   const playerDistToSpawn = Math.hypot(player.x - player.spawn.x, player.z - player.spawn.z);
   for (let tries = 0; tries < 6; tries++) {
     const a = Math.random() * 6.283, d = 18 + Math.random() * 22, x = Math.floor(player.x + Math.cos(a) * d), z = Math.floor(player.z + Math.sin(a) * d);
@@ -693,7 +732,12 @@ function trySpawnHostile() {
       (roll<.935?'zombie':roll<.96?'skeleton':roll<.98?'creeper':'spider');
     if(!['frostling','snow_prowler','glacier_guardian','storm_hound','rime_knight','blizzard_titan','aurora_wisp','prism_stalker','boreal_sovereign','rift_stalker','umbral_sentinel','abyss_keeper'].includes(kind)&&
       Math.max(sk,bk*.9)>.22)continue;
-    game.mobs.push(new Mob(game,kind,x+.5,found+.05,z+.5));return;
+    // Natural hostiles are leashed to where they spawned: they engage a
+    // player who comes to them, but they can never migrate across the map
+    // and camp on a stationary player at spawn. (Trial/siege mobs spawn
+    // elsewhere and are unaffected — this is only the roaming spawn.)
+    game.mobs.push(new Mob(game,kind,x+.5,found+.05,z+.5,
+      {leash:{x:x+.5,z:z+.5,r:24}}));return;
   }
 }
 
