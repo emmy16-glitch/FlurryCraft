@@ -459,9 +459,9 @@ test('issue 5 — guarding is true only while the guard key is held', () => {
   assert.equal(p.guarding, false, 'no guard input means no guarding (a camera drag never guards)');
 });
 
-// --- Cache-bust ?v=16 ---
-test('round-12 imports are cache-busted at ?v=16', () => {
-  assert.match(html, /js\/main\.js\?v=16/, 'the entry module is ?v=16');
+// --- Cache-bust ?v=17 ---
+test('round-12 imports are cache-busted at ?v=17', () => {
+  assert.match(html, /js\/main\.js\?v=17/, 'the entry module is ?v=17');
   assert.doesNotMatch(html, /\?v=11/, 'no ?v=11 left in the page');
   assert.doesNotMatch(main, /\?v=11/, 'main.js has no stale ?v=11 import');
   assert.doesNotMatch(flurry, /\?v=11/, 'flurry.js has no stale ?v=11 import');

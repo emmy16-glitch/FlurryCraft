@@ -4,25 +4,25 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds }
-from './adventure-core.js?v=16';
+from './adventure-core.js?v=17';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=16';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=16';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=16';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=17';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=17';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=17';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=16';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=17';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=16';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=17';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=16';
+  from './stormspire-dungeon.js?v=17';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=16';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=17';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=16';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=17';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -617,10 +617,23 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       progress=result;
       levelUp(old);
       refreshPill();
+      // A Frostling kill awards exactly one Frost Shard, straight
+      // into the inventory — never a ground drop that can be missed,
+      // and never a random roll: the old drops table gave
+      // [FROST_SHARD, 0, 2], a 1-in-3 chance of nothing, and the
+      // round-16 live test watched two kills (demo LV1 12 -> 0 and
+      // trial LV2 13 -> 0, +16/+19 XP, Monster Hunter) award 0
+      // shards between them. The shard is the demo's first crafting
+      // currency and the trial's heal/repair currency; a kill that
+      // pays XP but no shard reads as a broken reward. Other winter
+      // creatures keep their table drops (all min >= 1); only the
+      // Frostling's random shard roll is replaced by this grant.
+      let shardGranted=false;
+      if(mob.kind==='frostling'){safeItem(B.FROST_SHARD,1);shardGranted=true;}
       // Say the XP out loud: the live round-4 test saw kills rise with
       // XP apparently stuck, and there was no visible grant to tell a
       // real award from a lost one apart.
-      notify(game,(FROST_CREATURES[mob.kind]?.name||'Creature')+' defeated · +'+gained+' XP');
+      notify(game,(FROST_CREATURES[mob.kind]?.name||'Creature')+' defeated · +'+gained+' XP'+(shardGranted?' · +1 Frost Shard':''));
       // Persist immediately, not at the next 30 s autosave: the
       // round-10 live test earned 16 XP / 1 kill / 1 shard and a
       // re-entry minutes later loaded a disk save that predated the

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=16';
-import { Arrow } from './entities.js?v=16';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=16';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=16';
-import { borealPulse } from './aurora-citadel.js?v=16';
-import { abyssPulse } from './frostbound-abyss.js?v=16';
-import { monsterMaxHealth } from './combat-progression.js?v=16';
+import * as B from './blocks.js?v=17';
+import { Arrow } from './entities.js?v=17';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=17';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=17';
+import { borealPulse } from './aurora-citadel.js?v=17';
+import { abyssPulse } from './frostbound-abyss.js?v=17';
+import { monsterMaxHealth } from './combat-progression.js?v=17';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -47,7 +47,7 @@ const SPEC = {
   creeper: { hw: 0.3, h: 1.65, hp: 20, spd: 2.1, snd: 'creeper', drops: [[B.GUNPOWDER, 0, 2]], creeper: true },
   spider: { hw: 0.6, h: 0.85, hp: 16, spd: 3.2, snd: 'spider', drops: [[B.STRING, 0, 2]], dmg: 1.5, spider: true },
   // Original winter fauna. These remain active by daylight and in blizzards.
-  frostling: {hw:.30,h:1.30,hp:12,spd:2.35,snd:'zombie',drops:[[B.FROST_SHARD,0,2]],dmg:1.25,iceNative:true},
+  frostling: {hw:.30,h:1.30,hp:12,spd:2.35,snd:'zombie',drops:[],dmg:1.25,iceNative:true},
   snow_prowler: {hw:.42,h:1.05,hp:17,spd:3.15,snd:'spider',drops:[[B.FROST_SHARD,1,2]],dmg:1.8,iceNative:true},
   glacier_guardian: {hw:.67,h:2.7,hp:65,spd:1.25,snd:'zombie',drops:[[B.FROST_SHARD,3,6],[B.FROST_BRICK,2,5]],dmg:3.5,iceNative:true,boss:true},
   storm_hound: {hw:.47,h:1.25,hp:27,spd:3.25,snd:'spider',drops:[[B.FROST_SHARD,1,3]],dmg:1.9,iceNative:true,chapter2:true},
@@ -482,6 +482,7 @@ export class Mob {
     this.cool = Math.max(0, (this.cool || 0) - dt);
     this.fightT = Math.max(0, (this.fightT || 0) - dt);
     this.duelT = Math.max(0, (this.duelT || 0) - dt);
+    this.frontStepCd = Math.max(0, (this.frontStepCd || 0) - dt);
     // environment
     const inWater = w.getBlock(Math.floor(this.x), Math.floor(this.y + 0.4), Math.floor(this.z)) === B.WATER;
     const inLava = w.getBlock(Math.floor(this.x), Math.floor(this.y + 0.2), Math.floor(this.z)) === B.LAVA;
@@ -585,7 +586,11 @@ export class Mob {
         // wall or pins it in a corner, and the distance never shrinks.
         // The counter below drives the wall-follow and the mist-step.
         if (this.trialId) {
-          if (this.chaseBest === undefined || dist < this.chaseBest - 0.5) { this.chaseBest = dist; this.chaseStaleT = 0; }
+          // Progress is measured by distance to the player, not by
+          // displacement: a mob sliding sideways along a wall face
+          // moves a lot without ever getting closer.
+          let progressed = false;
+          if (this.chaseBest === undefined || dist < this.chaseBest - 0.5) { this.chaseBest = dist; this.chaseStaleT = 0; progressed = true; }
           else this.chaseStaleT = (this.chaseStaleT || 0) + dt;
           // Close only counts as progress when the mob can actually
           // fight from there: the old reset fired at dist < 2.5
@@ -628,37 +633,56 @@ export class Mob {
           // does not save a stuck mob — the next frame, with sight
           // blocked again, still fires — but a mob that can actually
           // swing stays put.
-          // A stall only counts while the mob is PINNED: a mob that is
-          // sliding along the obstacle (wall-following is working) is
-          // moving, even if its distance to the player is not shrinking
-          // yet, so it is not stalled. The anchor records where the
-          // stall started; if the mob has moved more than a block from
-          // it, the stall clock restarts. Without this, a mob at 2.4
-          // blocks that is working its way around a corner gets
-          // teleported 4.5 blocks away from a fight it was about to
-          // win (the round-15 east-of-gap test: a mob mist-stepped
-          // away at 2.36 blocks and only got back to 2.51 by the end
-          // of the sim). A mob pinned in a narrow pillar cell does
-          // not move, so it still mist-steps at 3 s.
+          // A stall only counts while the mob makes no progress toward
+          // the player: a mob sliding along an obstacle (wall-following
+          // is working) is moving, even if its distance is not
+          // shrinking yet — but a mob that is sliding SIDEWAYS along a
+          // wall face is not closing either, and the old anchor rule
+          // reset the clock on any 1-block displacement, so a mob
+          // sliding along the separator wall at 2.7 blocks reset its
+          // stall every ~0.4 s and never mist-stepped (round-16 live,
+          // reproduced in Node: chaseStale 47 s, one mist-step in
+          // 60 s). Progress is the distance to the player shrinking;
+          // sideways sliding does not reset the clock.
           if (losClose) this.losClearT = (this.losClearT || 0) + dt; else this.losClearT = 0;
           const losSettled = (this.losClearT || 0) > 0.75;
           if (dist < 2.5 && losSettled) { this.chaseStaleT = 0; this.chaseBest = dist; }
           if (dist < 3 && !losClose) {
-            if (!this.losStallAnchor) this.losStallAnchor = {x: this.x, z: this.z};
-            const moved = Math.hypot(this.x - this.losStallAnchor.x, this.z - this.losStallAnchor.z);
-            if (moved > 1.0) {
-              this.losStaleT = 0;
-              this.losStallAnchor = {x: this.x, z: this.z};
-            } else {
-              this.losStaleT = (this.losStaleT || 0) + dt;
-            }
+            if (progressed) this.losStaleT = 0;
+            else this.losStaleT = (this.losStaleT || 0) + dt;
           } else if (losSettled || dist >= 3) {
             this.losStaleT = 0;
-            this.losStallAnchor = null;
           }
           if ((dist > 3 && (this.chaseStaleT || 0) > 8) ||
             (dist <= 2.5 && !losClose && (this.losStaleT || 0) > 3) ||
             (dist > 2.5 && dist <= 3 && !losClose && (this.losStaleT || 0) > 3 && (this.chaseStaleT || 0) > 3)) this.mistStepToPlayer();
+          // Front-visibility rescue: a mob that CAN fight from where
+          // it stands (in reach, clear swing) but stays behind the
+          // player's facing is not stalled by geometry — none of the
+          // timers above fire — yet the player never sees it. The
+          // orbit below walks it around when the path is open, but
+          // when the path is blocked (a wall between the mob and the
+          // front) it presses against the wall forever. If its angle
+          // to the player's front has not improved in 8 s, the
+          // mist-step rescues it to a visible spot (front-first, clear
+          // LOS, distinct from its mate). The 20 s cooldown keeps a
+          // mob whose front is geometrically unreachable (the player
+          // facing a wall from 1.5 blocks) from teleporting in a
+          // loop; in that case it stays where it can be hit, and the
+          // behind-you toast still fires.
+          if (dist < spacing.attack && losClose && Number.isFinite(p.yaw)) {
+            const fwdX = -Math.sin(p.yaw), fwdZ = -Math.cos(p.yaw);
+            const dot = ((this.x - p.x) * fwdX + (this.z - p.z) * fwdZ) / dist;
+            if (dot > (this.frontBest ?? -1) + 0.05) { this.frontBest = dot; this.frontStaleT = 0; }
+            else this.frontStaleT = (this.frontStaleT || 0) + dt;
+            if (dot < 0.2 && (this.frontStaleT || 0) > 8 && (this.frontStepCd || 0) <= 0) {
+              this.frontStepCd = 20;
+              this.frontBest = -1; this.frontStaleT = 0;
+              this.mistStepToPlayer();
+            }
+          } else {
+            this.frontBest = -1; this.frontStaleT = 0;
+          }
         }
         // Stormspire boss: a clearly warned, dodgeable pulse — never through walls.
         if((sp.stormPulse||sp.auroraPulse||sp.abyssPulse)&&this.trialId){
@@ -731,7 +755,15 @@ export class Mob {
           // backstop when even wall-following makes no progress. Stuck
           // means no progress toward the player OR no line of sight at
           // close range — the second case is the wall-face stall above.
-          const wallStuck = this.trialId && (dist > spacing.stop
+          // Wall-following only runs when the swing line is actually
+          // blocked: a mob with a clear line of sight is not stuck on
+          // a wall between it and the player, it is chasing a player
+          // who keeps getting knocked away from it — and the 66°
+          // blend then diverts it sideways instead of letting it
+          // close (round-16 live, reproduced in Node: a mob at 2.7
+          // blocks with clear LOS slid sideways for 47 s and never
+          // closed the last block).
+          const wallStuck = this.trialId && !losClose && (dist > spacing.stop
             ? (this.chaseStaleT || 0) > 3
             : (this.losStaleT || 0) > 2);
           if (wallStuck) {
@@ -764,8 +796,30 @@ export class Mob {
               if (od < 0.8) sepClose = true;
             }
             if (sepX || sepZ) {
+              // Flank, never retreat: the separation must slide the mob
+              // sideways around its mate, not straight back away from
+              // the player. The old blend added the full away vector
+              // (strength 1.2) to the chase (1.0), so when the mate
+              // stood dead ahead between the mob and the player, the
+              // net steering pointed AWAY from the player and the mob
+              // sat 2.7 blocks out for 47 s (round-16 live, reproduced
+              // in Node: chaseStale 47, maxLosStale 0, LOS clear the
+              // whole time). Keep only the component of "away" that is
+              // perpendicular to the chase; when the mate is dead
+              // ahead, step sideways on a fixed per-mob side so the
+              // pair splits deterministically instead of oscillating.
               const sl = Math.hypot(sepX, sepZ);
-              wantX += (sepX / sl) * 1.2; wantZ += (sepZ / sl) * 1.2;
+              const cl = Math.hypot(wantX, wantZ) || 1;
+              const cx = wantX / cl, cz = wantZ / cl;
+              const ax = sepX / sl, az = sepZ / sl;
+              const along = ax * cx + az * cz;
+              let px = ax - along * cx, pz = az - along * cz;
+              const pl = Math.hypot(px, pz);
+              if (pl < 0.3) {
+                const side = (g.mobs.indexOf(this) % 2 === 0) ? 1 : -1;
+                px = -cz * side; pz = cx * side;
+              } else { px /= pl; pz /= pl; }
+              wantX += px; wantZ += pz;
               const wl = Math.hypot(wantX, wantZ);
               if (wl > 1e-6) { wantX /= wl; wantZ /= wl; }
               if (sepClose && speed <= 0) speed = sp.spd * 0.6;
@@ -781,6 +835,51 @@ export class Mob {
           // Reuse the line of sight computed at the top of the chase
           // (same frame, same positions) instead of raycasting again.
           const los = raidTarget ? true : (inReach ? losClose : true);
+          // A trial mob that has reached the player must fight where
+          // the player can see it: a mob that stops at 1.65 blocks
+          // BEHIND a standing player hits from behind for the whole
+          // trial (round-16 live: 13 hits in 60 s, HP 24 -> 11, and
+          // neither Frostling was ever seen — reproduced in Node with
+          // the player facing south: both mobs ended at 1.5 blocks
+          // with clear LOS, dot -0.7/-1.0, zero mist-steps). The
+          // mist-step only rescues STALLED mobs, and a mob with a
+          // clear swing behind the player is not stalled. While in
+          // reach with a clear swing and behind the player's facing,
+          // the mob orbits around the player toward the front instead
+          // of standing still — slow enough that the judge can still
+          // hit it, and it keeps winding up on its normal cadence
+          // while it walks (the gate below still slows it to 0.3x
+          // mid-swing). Once in front it stops orbiting and holds the
+          // fight there.
+          if (this.trialId && inReach && los && dist > 0.5 && Number.isFinite(p.yaw)) {
+            const fwdX = -Math.sin(p.yaw), fwdZ = -Math.cos(p.yaw);
+            const dot = ((this.x - p.x) * fwdX + (this.z - p.z) * fwdZ) / dist;
+            // Orbit until the mob is clearly IN the forward view (within
+            // 60° of the player's facing, dot >= 0.5), not merely out of
+            // the rear half: the old 0.2 threshold stopped the orbit at
+            // ~78° off-axis — the screen edge, where the round-16 live
+            // test kept losing the Frostling ("1 block to the Right").
+            if (dot < 0.5) {
+              // Orbit AROUND the player, never through them: steer
+              // tangentially (perpendicular to the player->mob radius),
+              // in the direction that turns the mob toward the front,
+              // with an outward nudge if it is pressed closer than the
+              // stop radius. Steering straight at a front anchor cuts
+              // across the player's cell — there is no mob/player
+              // collision — so the mob ended up standing inside the
+              // player (Node: final dist 0.0). Tangential steering
+              // keeps the fight at melee distance while the mob walks
+              // into view.
+              const rx = (this.x - p.x) / dist, rz = (this.z - p.z) / dist;
+              let tx = -rz, tz = rx;
+              if (tx * fwdX + tz * fwdZ < 0) { tx = -tx; tz = -tz; }
+              let ox = tx, oz = tz;
+              if (dist < spacing.stop) { ox += rx * 0.7; oz += rz * 0.7; }
+              const ol = Math.hypot(ox, oz) || 1;
+              wantX = ox / ol; wantZ = oz / ol;
+              speed = sp.spd * 0.6;
+            }
+          }
           // Trial attackers take turns. The round-9 live test died
           // 24 -> 1 in ~1 min in the trial from two LV2 Frostlings
           // hitting from behind in lockstep — the player could not

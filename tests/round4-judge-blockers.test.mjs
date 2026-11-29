@@ -130,7 +130,11 @@ test('demo Frostling spawns on open ground with clear line of sight on the real 
   // Round-16: the post moved to ~8 blocks from spawn (it was ~20), so
   // the first fight is visible on entry and reachable in the browser.
   assert.ok(d >= 7 && d <= 12, 'spot is ~8 blocks from spawn, got ' + d.toFixed(1));
-  assert.ok(Math.hypot(spot.x - lofi.x, spot.z - lofi.z) >= 5, 'spot is clear of Lofi');
+  // Round 17: the post moved closer to the centre of the entry view
+  // (~23° off the Lofi direction), so the clearance to Lofi is 3
+  // blocks, not 5 — still distinct (Lofi is twice the Frostling's
+  // height, with a gold scarf and a "?" badge).
+  assert.ok(Math.hypot(spot.x - lofi.x, spot.z - lofi.z) >= 3, 'spot is clear of Lofi');
   // Outside the shack footprint: the old angle sent it straight through the shack.
   assert.ok(Math.abs(spot.x - (baseX + 0.5)) > 3 || Math.abs(spot.z - (baseZ + 0.5)) > 3,
     'spot is not inside the shack');
@@ -322,12 +326,16 @@ test('overlapping map labels stack into free rows instead of piling up', () => {
   const b = placeMapLabel(placed, 102, 100, 60, 336);
   const c = placeMapLabel(placed, 101, 100, 60, 336);
   assert.equal(a.py, 100);
-  // Round 5 searches both down and up, so rows spread both ways from the
-  // pile instead of only downwards. The invariant is separation, not
-  // direction: no two label boxes may overlap.
-  const rows = [a, b, c].map(l => l.py).sort((x, y) => x - y);
-  assert.ok(rows[1] - rows[0] >= 18, 'second label takes a free row, got ' + rows);
-  assert.ok(rows[2] - rows[1] >= 18, 'third label takes another free row, got ' + rows);
+  // Round 17 fans labels to both sides of their dots, so two labels may
+  // share a row (one left, one right) — the invariant is that no two
+  // label BOXES overlap, not that rows differ. The old row-separation
+  // assertions would forbid the fan outright.
+  const boxes = [a, b, c].map(l => ({x0: l.px, x1: l.px + 60, y0: l.py - 13, y1: l.py + 5}));
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const x = boxes[i], y = boxes[j];
+    const overlap = x.x0 < y.x1 && x.x1 > y.x0 && x.y0 < y.y1 && x.y1 > y.y0;
+    assert.equal(overlap, false, 'label boxes must not overlap: ' + JSON.stringify([x, y]));
+  }
   for (const l of [a, b, c]) assert.ok(l.py >= 15 && l.py <= 336 - 5, 'labels stay inside the canvas');
 });
 
@@ -372,8 +380,8 @@ test('a flying player holding Space climbs instead of hovering', () => {
 });
 
 // --- Cache-bust ---
-test('game modules are cache-busted with ?v=16', () => {
-  assert.match(html, /js\/main\.js\?v=16/);
-  assert.match(main, /from '\.\/flurry\.js\?v=16'/);
-  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=16'/);
+test('game modules are cache-busted with ?v=17', () => {
+  assert.match(html, /js\/main\.js\?v=17/);
+  assert.match(main, /from '\.\/flurry\.js\?v=17'/);
+  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=17'/);
 });

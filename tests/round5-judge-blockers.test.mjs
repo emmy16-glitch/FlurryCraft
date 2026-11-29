@@ -278,7 +278,7 @@ test('tour survives a reload round-trip in the real module: start, advance, save
 test('a Frostling kill awards its XP and the progress survives a save/load round-trip', () => {
   assert.equal(winterKillXP('frostling', 1), 16, 'L1 Frostling is worth 16 XP');
   assert.equal(winterKillXP('frostling', 2), 19, 'L2 Frostling is worth 19 XP');
-  assert.match(adventureSrc, /notify\(game,\(FROST_CREATURES\[mob\.kind\]\?\.name\|\|'Creature'\)\+' defeated · \+'\+gained\+' XP'\)/,
+  assert.match(adventureSrc, /notify\(game,\(FROST_CREATURES\[mob\.kind\]\?\.name\|\|'Creature'\)\+' defeated · \+'\+gained\+' XP'(\+\(shardGranted\?' · \+1 Frost Shard':''\))?\)/,
     'the kill announces its XP grant, so a live test can see the award happen');
 });
 
@@ -314,9 +314,11 @@ test('placeMapLabel searches both directions and returns null instead of overlap
   const placed = [];
   const first = placeMapLabel(placed, 100, 100, 80, 336);
   assert.ok(first, 'first label places');
-  // Fill every row around the same spot: eventually no free row remains.
+  // Fill every row on both sides of the same spot: eventually no free
+  // row remains. (Round 17 fans labels left and right, so the column
+  // holds ~42 labels, not ~21 — the loop fills past both sides.)
   let placedCount = 0, nullSeen = false;
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 60; i++) {
     const at = placeMapLabel(placed, 100, 100, 80, 336);
     if (at === null) { nullSeen = true; break; }
     placedCount++;
@@ -361,13 +363,13 @@ test('a flying player on the ground keeps flying during the takeoff grace, then 
   assert.equal(p.flying, false, 'landing after the grace still ends flight');
 });
 
-// --- Cache-bust: the new build is ?v=16 ---
-test('game modules are cache-busted with ?v=16 from the title page down', () => {
-  assert.match(html, /js\/main\.js\?v=16/);
-  assert.match(main, /from '\.\/flurry\.js\?v=16'/);
-  assert.match(main, /from '\.\/spawn-guard\.js\?v=16'/);
-  assert.match(main, /from '\.\/judge-tour-core\.js\?v=16'/);
-  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=16'/);
+// --- Cache-bust: the new build is ?v=17 ---
+test('game modules are cache-busted with ?v=17 from the title page down', () => {
+  assert.match(html, /js\/main\.js\?v=17/);
+  assert.match(main, /from '\.\/flurry\.js\?v=17'/);
+  assert.match(main, /from '\.\/spawn-guard\.js\?v=17'/);
+  assert.match(main, /from '\.\/judge-tour-core\.js\?v=17'/);
+  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=17'/);
   assert.doesNotMatch(main, /\?v=4/);
   assert.doesNotMatch(flurry, /\?v=4/);
 });

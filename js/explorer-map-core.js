@@ -56,17 +56,30 @@ export function mapToWorld(px,py,centerX,centerZ,step=4,side=320){
 // old code always returned a position after 8 tries, even on top of a
 // label already drawn).
 export function placeMapLabel(placed, x, y, width, side) {
-  const px = Math.max(4, Math.min(side - width - 4, x));
-  const base = Math.max(15, Math.min(side - 5, y));
-  const clashes = (py) => placed.some(b => px < b.x1 && px + width > b.x0 &&
+  const clashes = (px, py) => placed.some(b => px < b.x1 && px + width > b.x0 &&
     py - 13 < b.y1 && py + 5 > b.y0);
-  // Search down first, then up, so labels spread both ways from the pile.
+  const place = (px, py) => {
+    placed.push({x0: px, x1: px + width, y0: py - 13, y1: py + 5});
+    return {px, py};
+  };
+  const base = Math.max(15, Math.min(side - 5, y));
+  const rightPx = Math.max(4, Math.min(side - width - 4, x));
+  // The left anchor ends 11 px left of the dot, mirroring the right
+  // anchor (11 px right of the dot).
+  const leftPx = Math.max(4, Math.min(side - width - 4, x - width - 22));
+  // Fan a central pile both ways from the dot: the first label takes
+  // the right of its dot, the next the left, and so on, stepping rows
+  // only when both sides of a row are taken — so a pile like Spawn /
+  // Frost Ruins / Wayfarer Refuge at the default 7x zoom (round-16
+  // live: one tall overlapping column at the centre) spreads sideways
+  // into a short, wide cluster instead of stacking three high on one
+  // side. A label that cannot fit anywhere returns null (dot only),
+  // never painted over another label.
   for (let step = 0; step <= 10; step++) {
     for (const py of step === 0 ? [base] : [base + step * 20, base - step * 20]) {
       const clamped = Math.max(15, Math.min(side - 5, py));
-      if (!clashes(clamped)) {
-        placed.push({x0: px, x1: px + width, y0: clamped - 13, y1: clamped + 5});
-        return {px, py: clamped};
+      for (const px of [rightPx, leftPx]) {
+        if (!clashes(px, clamped)) return place(px, clamped);
       }
     }
   }

@@ -432,8 +432,8 @@ test('a lone trial Frostling still attacks on its own cycle — the trial is sta
   const {hitTimes} = runTrialSim(fight, [m], 20);
   assert.ok(hitTimes.length >= 4, 'one Frostling alone lands ' + hitTimes.length + ' hits in 20 s (a ~4.5 s cycle), not zero');
   assert.match(mobsSrc, /this\.cool = 1\.1;/, 'the attack cooldown is unchanged');
-  assert.match(mobsSrc, /frostling: \{hw:\.30,h:1\.30,hp:12,spd:2\.35,snd:'zombie',drops:\[\[B\.FROST_SHARD,0,2\]\],dmg:1\.25/,
-    'Frostling HP 12 / damage 1.25 are unchanged');
+  assert.match(mobsSrc, /frostling: \{hw:\.30,h:1\.30,hp:12,spd:2\.35,snd:'zombie',drops:\[\],dmg:1\.25/,
+    'Frostling HP 12 / damage 1.25 are unchanged — the shard no longer comes from a random ground drop (round 17), so the def carries no drops');
 });
 
 // --- Issue 3: navigation arrows disagree ---
@@ -606,8 +606,8 @@ test('Lofi is visually distinct from a Frostling at distance', () => {
   assert.match(flurry, /faceLofiIfAtSpawn\(\);/,
     'the aim helper is called');
   assert.match(flurry, /p\.yaw=aimYawAt\(p,npcPosition\)/, 'the aim uses the shared aimYawAt helper');
-  assert.match(mobsSrc, /frostling: \{hw:\.30,h:1\.30,hp:12,spd:2\.35,snd:'zombie',drops:\[\[B\.FROST_SHARD,0,2\]\],dmg:1\.25,iceNative:true\}/,
-    'the Frostling keeps its ice-blue fur — only Lofi changed');
+  assert.match(mobsSrc, /frostling: \{hw:\.30,h:1\.30,hp:12,spd:2\.35,snd:'zombie',drops:\[\],dmg:1\.25,iceNative:true\}/,
+    'the Frostling keeps its ice-blue fur — only Lofi changed (the shard no longer comes from a random ground drop, round 17)');
 });
 
 // --- Issue 6: death screen HP mismatch (small) ---
@@ -674,13 +674,13 @@ test('regression: three rapid click-picked swings still kill the demo Frostling 
 });
 
 // --- Cache-bust + regressions ---
-test('round-10 imports are cache-busted at ?v=16', () => {
+test('round-10 imports are cache-busted at ?v=17', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=16/, 'the entry module is ?v=16');
+  assert.match(html, /js\/main\.js\?v=17/, 'the entry module is ?v=17');
   assert.doesNotMatch(html, /\?v=9/, 'no ?v=9 left in the page');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=16'/, 'the Lofi spot import is ?v=16');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=16'/, 'the trial-restart import is ?v=16');
-  assert.match(adventureSrc, /from '\.\/adventure-core\.js\?v=16'/, 'the adventure-core import is ?v=16');
+  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=17'/, 'the Lofi spot import is ?v=17');
+  assert.match(main, /from '\.\/trial-restart\.js\?v=17'/, 'the trial-restart import is ?v=17');
+  assert.match(adventureSrc, /from '\.\/adventure-core\.js\?v=17'/, 'the adventure-core import is ?v=17');
   assert.doesNotMatch(main, /\?v=9/, 'main.js has no stale ?v=9 import');
   assert.doesNotMatch(flurry, /\?v=9/, 'flurry.js has no stale ?v=9 import');
   assert.doesNotMatch(adventureSrc, /\?v=9/, 'adventure.js has no stale ?v=9 import');

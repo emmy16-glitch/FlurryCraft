@@ -255,8 +255,11 @@ test('issue 1 — the demo Frostling spawns ~8 blocks from spawn, visible in the
   const toLofi = Math.atan2(lofi.x - player.x, lofi.z - player.z);
   let off = Math.abs(toSpot - toLofi);
   if (off > Math.PI) off = 2 * Math.PI - off;
-  assert.ok(off < 1.3, 'Frostling is within ~75° of the Lofi direction, got ' + (off * 180 / Math.PI).toFixed(0) + '°');
-  assert.ok(Math.hypot(spot.x - lofi.x, spot.z - lofi.z) >= 5, 'spot is clear of Lofi');
+  // Round 17: the spot is ~23° off the Lofi direction (small offsets
+  // are tried first), so it is clearly in frame on entry instead of
+  // near the screen edge at ~40°.
+  assert.ok(off < 0.6, 'Frostling is within ~35° of the Lofi direction, got ' + (off * 180 / Math.PI).toFixed(0) + '°');
+  assert.ok(Math.hypot(spot.x - lofi.x, spot.z - lofi.z) >= 3, 'spot is clear of Lofi (round 17: 3 blocks, not 5 — the closer spot is what puts it in frame)');
   assert.equal(DEMO_FROSTLING_DISTANCE, 8, 'the demo distance constant is 8');
 });
 
@@ -523,14 +526,14 @@ test('issue 3 — regen resumes in a trial once the fight has been over for 20 s
   assert.ok(p.health >= 23, 'once 20 s have passed with no damage, regen resumes in the trial, HP ' + p.health);
 });
 
-// --- Cache-bust ?v=16 ---
-test('round-16 imports are cache-busted at ?v=16', () => {
-  assert.match(html, /js\/main\.js\?v=16/, 'the entry module is ?v=16');
+// --- Cache-bust ?v=17 ---
+test('round-16 imports are cache-busted at ?v=17', () => {
+  assert.match(html, /js\/main\.js\?v=17/, 'the entry module is ?v=17');
   assert.doesNotMatch(html, /\?v=15/, 'no ?v=15 left in the page');
-  assert.match(mobsSrc, /from '\.\/blocks\.js\?v=16'/, 'the mobs blocks import is ?v=16');
-  assert.match(playerSrc, /from '\.\/blocks\.js\?v=16'/, 'the player blocks import is ?v=16');
-  assert.match(adventureSrc, /from '\.\/frost-dungeon\.js\?v=16'/, 'the adventure frost-dungeon import is ?v=16');
-  assert.match(flurrySrc, /from '\.\/demo-frostling\.js\?v=16'/, 'the flurry demo-frostling import is ?v=16');
+  assert.match(mobsSrc, /from '\.\/blocks\.js\?v=17'/, 'the mobs blocks import is ?v=17');
+  assert.match(playerSrc, /from '\.\/blocks\.js\?v=17'/, 'the player blocks import is ?v=17');
+  assert.match(adventureSrc, /from '\.\/frost-dungeon\.js\?v=17'/, 'the adventure frost-dungeon import is ?v=17');
+  assert.match(flurrySrc, /from '\.\/demo-frostling\.js\?v=17'/, 'the flurry demo-frostling import is ?v=17');
   assert.doesNotMatch(mobsSrc, /\?v=15/, 'mobs.js has no stale ?v=15 import');
   assert.doesNotMatch(playerSrc, /\?v=15/, 'player.js has no stale ?v=15 import');
   assert.doesNotMatch(adventureSrc, /\?v=15/, 'adventure.js has no stale ?v=15 import');

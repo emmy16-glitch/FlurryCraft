@@ -4,8 +4,8 @@ import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
  markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress,
  clusterMapLabels,planMapLabels,navDirection
-} from './explorer-map-core.js?v=16';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=16';
+} from './explorer-map-core.js?v=17';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=17';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
@@ -363,7 +363,7 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       miniCtx.fillStyle='#ffd76a';miniCtx.fill();
     }
     miniCtx.font='bold 10px system-ui';miniCtx.fillStyle='#effcff';miniCtx.fillText('N',6,12);
-    if(active){
+    if(active||liveTarget()){
       // The minimap label is measured from the LIVE target, never the
       // pin snapshot and never a bearing left over from before a dialog
       // opened: updateNavigation() stops refreshing lastBearing while a
@@ -371,6 +371,12 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       // (round-13 live: the map said 39 blocks while the pill and the
       // minimap agreed on 19). The pill reads the same liveTarget()
       // every frame, so the two can never disagree again.
+      // The label is driven by the live target, not by `active` alone:
+      // during a trial liveTarget() points at the nearest trial mob
+      // while `active` is null (no guide was set), so the old gate
+      // left the minimap reading plain "Map" with no distance at all
+      // while the pill showed the trial mob's distance (round-16
+      // live: direction agreed, distance only in the pill).
       const live=liveTarget();
       const b=live?directionTo(game.player.x,game.player.z,live.x,live.z,game.player.yaw)
         :directionTo(game.player.x,game.player.z,active.x,active.z,game.player.yaw);
