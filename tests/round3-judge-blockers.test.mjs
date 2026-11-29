@@ -200,8 +200,8 @@ test('Return to Spawn and Fly Off both grant the fall-damage grace', () => {
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('game modules are cache-busted with ?v=14', () => {
-  assert.match(html, /js\/main\.js\?v=14/);
-  assert.match(main, /from '\.\/spawn-guard\.js\?v=14'/);
-  assert.match(main, /from '\.\/flurry\.js\?v=14'/);
+test('game modules are cache-busted with ?v=15', () => {
+  assert.match(html, /js\/main\.js\?v=15/);
+  assert.match(main, /from '\.\/spawn-guard\.js\?v=15'/);
+  assert.match(main, /from '\.\/flurry\.js\?v=15'/);
 });

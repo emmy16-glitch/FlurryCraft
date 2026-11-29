@@ -4,8 +4,8 @@ import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
  markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress,
  clusterMapLabels,planMapLabels,navDirection
-} from './explorer-map-core.js?v=14';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=14';
+} from './explorer-map-core.js?v=15';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=15';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
@@ -97,19 +97,43 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     }
     return best;
   }
+  function mobDisplayName(m){
+    return String(m.kind||'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase())||'Creature';
+  }
+  function nearestTrialMob(){
+    if(!Array.isArray(game.mobs))return null;
+    let best=null,bestD=Infinity;
+    for(const m of game.mobs){
+      if(!m||m.dead||m.deadT>0||!m.trialId)continue;
+      const d=Math.hypot(m.x-game.player.x,m.z-game.player.z);
+      if(d<bestD){bestD=d;best=m;}
+    }
+    return best;
+  }
   function liveTarget(){
+    // During a trial the pill, minimap ring and label track the
+    // nearest live trial mob, not the pre-trial guided target: the
+    // round-14 live test watched the pill read "Frostling 20 blocks
+    // · Left" (the pre-trial wild Frostling) while the map showed
+    // both trial Frostlings at 1 block. The stored navigation is
+    // untouched — when the trial ends the pill goes back to guiding
+    // to it.
+    if(game.adventure?.isDungeonActive?.()){
+      const mob=nearestTrialMob();
+      if(mob)return {x:mob.x,z:mob.z,name:mobDisplayName(mob)};
+    }
     if(!active)return null;
-    if(!activeMob)return {x:active.x,z:active.z};
+    if(!activeMob)return {x:active.x,z:active.z,name:active.name};
     if(activeMob.dead||activeMob.deadT>0)return null;
-    return {x:activeMob.x,z:activeMob.z};
+    return {x:activeMob.x,z:activeMob.z,name:active.name};
   }
   function updateNavigation(){
-    if(!active||game.state!=='play'||game.paused||dialogOpen()||isBlocked()||game.ui?.isOpen){
+    if(game.state!=='play'||game.paused||dialogOpen()||isBlocked()||game.ui?.isOpen){
       nav.hidden=true;return;
     }
     // A defeated target ends the guide instead of pointing at a corpse.
     const target=liveTarget();
-    if(!target){stopNavigation();return;}
+    if(!target){ if(active)stopNavigation(); else nav.hidden=true; return; }
     const bearing=directionTo(game.player.x,game.player.z,target.x,target.z,game.player.yaw);
     // The minimap label reuses this exact bearing (see drawMini):
     // the pill updates every frame while the minimap redraws every
@@ -124,9 +148,9 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     // word, so the two disagreed. Glyph, text and minimap all render
     // the one navDirection() now.
     navArrow.textContent=dir.arrow;navArrow.style.transform='';
-    navTitle.textContent=active.name;
+    navTitle.textContent=target.name||active?.name||'';
     navDistance.textContent=bearing.distance+' blocks · '+dir.turn;
-    nav.setAttribute('aria-label','Guiding to '+active.name+', '+bearing.distance+' blocks, '+dir.turn);
+    nav.setAttribute('aria-label','Guiding to '+navTitle.textContent+', '+bearing.distance+' blocks, '+dir.turn);
     nav.hidden=false;
   }
   const style=$('style');
@@ -351,10 +375,11 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       const b=live?directionTo(game.player.x,game.player.z,live.x,live.z,game.player.yaw)
         :directionTo(game.player.x,game.player.z,active.x,active.z,game.player.yaw);
       const dir=navDirection(b.angle);
-      miniLabel.textContent=active.name+' · '+dir.arrow+' '+b.distance+'b';
-      miniLabel.title='Guiding to '+active.name+' · '+dir.turn;
+      const labelName=live?.name||active.name;
+      miniLabel.textContent=labelName+' · '+dir.arrow+' '+b.distance+'b';
+      miniLabel.title='Guiding to '+labelName+' · '+dir.turn;
       miniLabel.dataset.guiding='true';
-      mini.setAttribute('aria-label','Open map. Guiding to '+active.name+', '+b.distance+' blocks away, '+dir.turn);
+      mini.setAttribute('aria-label','Open map. Guiding to '+labelName+', '+b.distance+' blocks away, '+dir.turn);
     }else{
       miniLabel.textContent='Map';
       miniLabel.dataset.guiding='false';
@@ -362,13 +387,24 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     }
   }
   function scheduleMiniTerrain(){
-    if(!game.world||!miniCacheCtx||!miniCtx||!miniWorkCtx||miniDrawing)return;
+    // A world without terrain generation cannot paint a minimap: the
+    // synchronous first job would throw on the first column lookup
+    // instead of waiting for a frame that never comes.
+    if(!game.world||!game.world.gen||typeof game.world.gen.column!=='function'||!miniCacheCtx||!miniCtx||!miniWorkCtx||miniDrawing)return;
     miniDrawing=true;miniJobStartedAt=performance.now();
     const token=++miniJob;
     const c=pos(),world=game.world;
     let index=0;
     miniWorkCtx.fillStyle='#254e61';miniWorkCtx.fillRect(0,0,MINI_SIZE,MINI_SIZE);
     const columnHeights=new Int16Array(MINI_SAMPLES);
+    // The first paint after a load must land fast: the round-14 live
+    // test watched a resumed demo show a dark slate-blue minimap for
+    // ~10 s while the terrain job trickled across animation frames on
+    // a page still generating chunks. The first job runs synchronously
+    // (2,304 column lookups — a few ms) and publishes immediately;
+    // later re-centres keep a chunked budget so walking stays smooth.
+    const firstDraw=miniFirstDraw;
+    const budget=firstDraw?MINI_SAMPLES*MINI_SAMPLES:768;
     function frame(){
       // An aborted job must release the slot: the old code returned here
       // without resetting miniDrawing, so a job that died mid-render —
@@ -377,7 +413,7 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       // (round-13 live: minimap black once on a resumed demo after
       // reload). The canvas stays on its base fill until a job lands.
       if(token!==miniJob||game.world!==world||game.state!=='play'){miniDrawing=false;return;}
-      const end=Math.min(MINI_SAMPLES*MINI_SAMPLES,index+280);
+      const end=Math.min(MINI_SAMPLES*MINI_SAMPLES,index+budget);
       for(;index<end;index++){
         const row=Math.floor(index/MINI_SAMPLES),col=index%MINI_SAMPLES;
         const wx=c.x+(col-MINI_SAMPLES/2)*4;
@@ -398,7 +434,7 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       miniCenter=c;miniDrawing=false;
       miniTerrain=true;miniFirstDraw=false;drawMini();
     }
-    requestAnimationFrame(frame);
+    if(firstDraw)frame();else requestAnimationFrame(frame);
   }
 
   function drawMarker(ctx,x,z,center,step,side,label,type,labels){
@@ -945,9 +981,13 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       if(miniTerrain)drawMini();
     }
     if(active){
-      const target=liveTarget();
-      if(!target){stopNavigation();return;}
-      const b=directionTo(game.player.x,game.player.z,target.x,target.z,game.player.yaw);
+      // "Reached" is measured against the GUIDED target, not the
+      // trial override: during a trial liveTarget() points at the
+      // nearest trial mob, and walking within 3 blocks of it must
+      // not end the navigation to the Frost Ruins gate.
+      if(activeMob&&(activeMob.dead||activeMob.deadT>0)){stopNavigation();return;}
+      const guided=activeMob?{x:activeMob.x,z:activeMob.z}:{x:active.x,z:active.z};
+      const b=directionTo(game.player.x,game.player.z,guided.x,guided.z,game.player.yaw);
       if(b.distance<3){
         notify(game,'Reached '+active.name);
         stopNavigation();

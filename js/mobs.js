@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=14';
-import { Arrow } from './entities.js?v=14';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=14';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=14';
-import { borealPulse } from './aurora-citadel.js?v=14';
-import { abyssPulse } from './frostbound-abyss.js?v=14';
-import { monsterMaxHealth } from './combat-progression.js?v=14';
+import * as B from './blocks.js?v=15';
+import { Arrow } from './entities.js?v=15';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=15';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=15';
+import { borealPulse } from './aurora-citadel.js?v=15';
+import { abyssPulse } from './frostbound-abyss.js?v=15';
+import { monsterMaxHealth } from './combat-progression.js?v=15';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -538,6 +538,13 @@ export class Mob {
       // goes home as before.
       const fighting = (this.fightT || 0) > 0;
       if (canSee && dusk && dist < detect && Math.abs(dyp) < 12 && (engaged || fighting) && (!mobOut || fighting)) {
+        // Melee line of sight at close range, computed once and reused
+        // by the attack gate below: a trial mob pressed against the
+        // hall wall with the player 1 block away on the other side
+        // must not look "in reach" to the progress tracker while it
+        // can never swing.
+        const spacing = winterMeleeSpacing(this.kind);
+        const losClose = raidTarget ? true : (dist < spacing.attack + 1 ? this.hasMeleeLOS(p) : true);
         // Chase-progress tracking (trial mobs only): a mob that stops
         // closing in on the player is stuck on dungeon geometry, not
         // resting — direct-line steering slides it along a separator
@@ -546,8 +553,18 @@ export class Mob {
         if (this.trialId) {
           if (this.chaseBest === undefined || dist < this.chaseBest - 0.5) { this.chaseBest = dist; this.chaseStaleT = 0; }
           else this.chaseStaleT = (this.chaseStaleT || 0) + dt;
-          if (dist < 2.5) { this.chaseStaleT = 0; this.chaseBest = dist; }
-          if (dist > 3 && (this.chaseStaleT || 0) > 8) this.mistStepToPlayer();
+          // Close only counts as progress when the mob can actually
+          // fight from there: the old reset fired at dist < 2.5
+          // whatever the line of sight, so a mob grinding the wall
+          // face 1 block from the player reset its stall timer every
+          // frame and never wall-followed or mist-stepped (round-14
+          // live: both Frostlings at 1 block, invisible behind the
+          // hall wall, ~1 hit per 30 s).
+          if (dist < 2.5 && losClose) { this.chaseStaleT = 0; this.chaseBest = dist; }
+          if (dist < 2.5 && !losClose) this.losStaleT = (this.losStaleT || 0) + dt;
+          else this.losStaleT = 0;
+          if ((dist > 3 && (this.chaseStaleT || 0) > 8) ||
+            (dist <= 2.5 && (this.losStaleT || 0) > 8)) this.mistStepToPlayer();
         }
         // Stormspire boss: a clearly warned, dodgeable pulse — never through walls.
         if((sp.stormPulse||sp.auroraPulse||sp.abyssPulse)&&this.trialId){
@@ -598,16 +615,32 @@ export class Mob {
         } else {
           // Winter monsters stop short of the camera but retain matching melee reach.
           // This prevents Frostlings from filling the whole phone screen during fights.
-          const spacing=winterMeleeSpacing(this.kind);
-          wantX = dxp / dist; wantZ = dzp / dist; speed = dist < spacing.stop ? 0 : sp.spd;
+          wantX = dxp / dist; wantZ = dzp / dist;
+          // A trial mob pressed against a wall with the player 1 block
+          // away on the other side must not stand still: at dist < stop
+          // the speed is 0, the wall-follow only ran past stop, and the
+          // mist-step only ran past 3 blocks — so the mob froze at the
+          // wall face with no line of sight and never attacked
+          // (round-14 live: both Frostlings at 1 block behind the hall
+          // wall, ~1 hit per 30 s). A LOS-blocked mob at close range
+          // slides along the wall instead of waiting for a swing that
+          // can never come.
+          const blockedClose = this.trialId && dist <= spacing.stop && !losClose;
+          speed = dist < spacing.stop ? 0 : sp.spd;
+          if (blockedClose) speed = sp.spd;
           // A chasing trial mob that has made no progress for 3 s is
           // grinding a wall, not approaching: blend in a perpendicular
           // wall-following component so it works along the separator
           // wall toward the archway gap instead of hopping in a corner.
           // The side flips every 2 s so a mob pinned on the wrong side
           // of the gap still finds it. The mist-step (see above) is the
-          // backstop when even wall-following makes no progress.
-          if (this.trialId && dist > spacing.stop && (this.chaseStaleT || 0) > 3) {
+          // backstop when even wall-following makes no progress. Stuck
+          // means no progress toward the player OR no line of sight at
+          // close range — the second case is the wall-face stall above.
+          const wallStuck = this.trialId && (dist > spacing.stop
+            ? (this.chaseStaleT || 0) > 3
+            : (this.losStaleT || 0) > 2);
+          if (wallStuck) {
             const side = this.wallSide || 1;
             const a = side * 1.15; // ~66° off the direct line
             const ca = Math.cos(a), sa = Math.sin(a);
@@ -616,6 +649,34 @@ export class Mob {
             this.wallFollowT = (this.wallFollowT || 0) + dt;
             if (this.wallFollowT > 2) { this.wallFollowT = 0; this.wallSide = -side; }
           }
+          // Trial mobs must not stack on one spot: the round-14 live
+          // test found both Frostlings at identical coordinates
+          // (X −31 Z 10), reading as one creature while only one ever
+          // engaged. A mob with a trial mate within a block slides
+          // sideways away from it, even while in reach — the chase
+          // steering re-centres it next frame, so the pair ends up
+          // flanking instead of overlapping.
+          if (this.trialId) {
+            let sepX = 0, sepZ = 0, sepClose = false;
+            for (const m of g.mobs) {
+              if (m === this || m.dead || m.trialId !== this.trialId) continue;
+              const ox = this.x - m.x, oz = this.z - m.z, od = Math.hypot(ox, oz);
+              if (od >= 1.2) continue;
+              if (od > 1e-6) { sepX += ox / od; sepZ += oz / od; }
+              else { // exactly on top of each other: split along a per-mob direction
+                const a = g.mobs.indexOf(this) * 2.1;
+                sepX += Math.cos(a); sepZ += Math.sin(a);
+              }
+              if (od < 0.8) sepClose = true;
+            }
+            if (sepX || sepZ) {
+              const sl = Math.hypot(sepX, sepZ);
+              wantX += (sepX / sl) * 1.2; wantZ += (sepZ / sl) * 1.2;
+              const wl = Math.hypot(wantX, wantZ);
+              if (wl > 1e-6) { wantX /= wl; wantZ /= wl; }
+              if (sepClose && speed <= 0) speed = sp.spd * 0.6;
+            }
+          }
           if (sp.spider && dist < 4 && dist > 1.6 && this.onGround && this.cool <= 0) { this.vy = 6.5; this.vx = wantX * 7; this.vz = wantZ * 7; this.cool = 1.2; }
           const inReach = dist < (sp.spider ? 1.45 : spacing.attack) && Math.abs(dyp) < (sp.boss ? 2.9 : 1.7);
           // Melee needs a clear swing: a creature behind a wall, a tree
@@ -623,7 +684,9 @@ export class Mob {
           // (Ranged creatures and boss pulses already check line of sight.)
           // Siege-ward attacks keep their old behaviour: the ward itself
           // is the target, not the player.
-          const los = !raidTarget && inReach ? this.hasMeleeLOS(p) : true;
+          // Reuse the line of sight computed at the top of the chase
+          // (same frame, same positions) instead of raycasting again.
+          const los = raidTarget ? true : (inReach ? losClose : true);
           // Trial attackers take turns. The round-9 live test died
           // 24 -> 1 in ~1 min in the trial from two LV2 Frostlings
           // hitting from behind in lockstep — the player could not

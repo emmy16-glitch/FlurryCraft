@@ -579,7 +579,7 @@ test('issue 6 — a dead player is never saved over a good save, and a queued en
 });
 
 // --- Round-13 cache-bust ---
-test('round-13 imports are cache-busted at ?v=14', () => {
+test('round-13 imports are cache-busted at ?v=15', () => {
   assert.doesNotMatch(html, /\?v=12/, 'index.html no longer references ?v=12');
-  assert.match(html, /js\/main\.js\?v=14/, 'main.js is loaded at ?v=14');
+  assert.match(html, /js\/main\.js\?v=15/, 'main.js is loaded at ?v=15');
 });

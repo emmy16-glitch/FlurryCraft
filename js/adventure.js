@@ -4,25 +4,25 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds }
-from './adventure-core.js?v=14';
+from './adventure-core.js?v=15';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=14';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=14';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=14';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=15';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=15';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=15';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=14';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=15';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=14';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=15';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=14';
+  from './stormspire-dungeon.js?v=15';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=14';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=15';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=14';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=15';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -78,7 +78,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   let entranceDeadline=0;
   function grantTrialGrace(){
     const restarted=trialRestarted;trialRestarted=false;
-    restartGrace=false;restartDoor=null;entranceDeadline=0;
+    restartGrace=false;restartDoor=null;guideArmedDist=0;entranceDeadline=0;
     // Wall-clock deadline, not a frame-counted timer: frame dt is
     // clamped to 0.05 s, so a dt countdown runs slower than real time
     // on a heavy page (round 9 live: the pill still read 3 s after
@@ -98,12 +98,19 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   // after the build finished. The door defaults to the Frost Ruins
   // north gate; callers at another gate pass their own door (or the
   // player's position at the gate).
+  // Distance from the door when the entrance zone was armed: "walking
+  // away" is measured from here, not from the door itself — a Guide
+  // click arms the zone from 34 blocks out, so the player must be
+  // allowed to walk TOWARD the gate without the zone clearing, while a
+  // player who leaves the door still loses it (round-9).
+  let guideArmedDist=0;
   function grantRestartGrace(door){
     const at=door||(progress.den?dungeonEntrance(progress.den):null)||
       (game.player?{x:game.player.x,y:game.player.y,z:game.player.z}:null);
     if(!at)return;
     restartGrace=true;restartDoor={x:at.x,y:at.y,z:at.z};
     entranceDeadline=performance.now()+60000;
+    guideArmedDist=game.player?Math.hypot(game.player.x-at.x,game.player.z-at.z):0;
   }
   // The player asked to enter Frost Ruins while the rooms were still
   // building: take them to the entrance when the build finishes.
@@ -242,7 +249,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       aurora:{...progress.aurora,site:progress.aurora.site?{...progress.aurora.site}:null},
       abyss:{...progress.abyss,site:progress.abyss.site?{...progress.abyss.site}:null}};
   }
-  function load(raw){stopSiege(null,false);stopTrial(null);wardCooldowns.clear();wardFireAcc=0;wasAtEntrance=false;trialRestarted=false;restartGrace=false;restartDoor=null;graceT=0;graceDeadline=0;entranceDeadline=0;markerT=0;whiffT=0;graceShield.style.display='none';hitMarker.style.display='none';
+  function load(raw){stopSiege(null,false);stopTrial(null);wardCooldowns.clear();wardFireAcc=0;wasAtEntrance=false;trialRestarted=false;restartGrace=false;restartDoor=null;guideArmedDist=0;graceT=0;graceDeadline=0;entranceDeadline=0;markerT=0;whiffT=0;graceShield.style.display='none';hitMarker.style.display='none';
     // Re-entering the SAME world in the same page session must never
     // downgrade progress earned since the last save: the round-10 live
     // test earned 16 XP / 1 kill / 1 shard, re-entered the demo, and
@@ -297,9 +304,8 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
         // holds for a 60 s wall-clock window (see entranceDeadline):
         // generous — twice the longest live entrance stand — and the
         // pill counts it down, so the protection is visible.
-        restartGrace=true;restartDoor={x:at.x,y:at.y,z:at.z};
+        grantRestartGrace(at);
         trialRestarted=true;
-        entranceDeadline=performance.now()+60000;
       }
     }
     refreshPill();refreshVitals();
@@ -855,7 +861,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   function stopTrial(reason){
     if(!trial)return;
     for(const mob of trial.remaining){if(!mob.dead)mob.remove();}
-    trial=null;restartGrace=false;restartDoor=null;trialRestarted=false;graceT=0;graceDeadline=0;entranceDeadline=0;graceShield.style.display='none';refreshPill();
+    trial=null;restartGrace=false;restartDoor=null;guideArmedDist=0;trialRestarted=false;graceT=0;graceDeadline=0;entranceDeadline=0;graceShield.style.display='none';refreshPill();
     // A stopped trial must never be resurrected by the trial-restart key:
     // the key is the record of the last save made mid-trial, and this
     // trial is over — above all when it ended because the player died.
@@ -942,6 +948,15 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     // Guide to the entrance (north gate), the same point the world map
     // shows — not the dungeon centre 6 blocks south of it.
     explorer.guideTo({id:'frost-ruins',name:'Frost Ruins',x:progress.den.x,z:progress.den.z+ENTRANCE_OFFSET});
+    // Clicking Guide arms the same 60 s entrance zone the Enter
+    // Dungeon path arms: the round-13/14 live tests clicked Guide
+    // and got only a blue navigation pill, no gold protection pill
+    // and no 60 s countdown anywhere. The zone is centred on the
+    // gate (not the player), and the pill counts down while the
+    // player walks the 34 blocks there; walking away from the gate
+    // clears it (see update()).
+    grantRestartGrace(dungeonEntrance(progress.den));
+    notify(game,'🛡 Entrance protection armed for 60 seconds — follow the guide to the Frost Ruins gate.');
   }
   function open(){
     if(game.state!=='play'||!world)return;
@@ -1326,8 +1341,8 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     if(game.state==='play'&&!game.paused&&!game.player.dead){
       if(restartGrace&&!trial){
         const p=game.player;
-        const near=restartDoor&&Math.abs(p.y-restartDoor.y)<7&&
-          Math.hypot(p.x-restartDoor.x,p.z-restartDoor.z)<=6.5;
+        const distToDoor=restartDoor?Math.hypot(p.x-restartDoor.x,p.z-restartDoor.z):Infinity;
+        const near=restartDoor&&Math.abs(p.y-restartDoor.y)<7&&distToDoor<=6.5;
         // The entrance pill is a real wall-clock countdown, like the
         // trial pill: the round-10 live test found "Safe at the
         // entrance" with no countdown and no way to tell the zone was
@@ -1335,17 +1350,30 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
         // longest live entrance stand); when it runs out the zone
         // ends, exactly as walking away ends it.
         const entranceLeft=entranceDeadline?graceRemainingSeconds(entranceDeadline,performance.now()):60;
-        if(near&&entranceLeft>0){
-          p.invuln=Math.max(p.invuln||0,1);
-          // Passive regen must not rewrite the HP the reload restored:
-          // the round-9 live test saved at 23, re-entered at 18, then
-          // watched it regenerate to 22/24 at the entrance — so the
-          // restored value was lost in both directions. Regen resumes
-          // once the player leaves the safe zone / the grace expires.
-          p.regenT=0;
+        // The zone ends when its 60 s run out, or when the player
+        // walks away from the door — farther than they were when it
+        // was armed (round-9: leaving the entrance clears the zone).
+        // A Guide click arms it from 34 blocks out, so "away" is
+        // measured from the arming distance, not the door: walking
+        // toward the gate keeps the pill, walking away clears it.
+        // The pill shows for the whole armed window; the
+        // invulnerability itself only refreshes while the player is
+        // actually at the door.
+        if(entranceLeft<=0||distToDoor>guideArmedDist+7){
+          restartGrace=false;restartDoor=null;entranceDeadline=0;graceShield.style.display='none';
+        }else{
+          if(near){
+            p.invuln=Math.max(p.invuln||0,1);
+            // Passive regen must not rewrite the HP the reload restored:
+            // the round-9 live test saved at 23, re-entered at 18, then
+            // watched it regenerate to 22/24 at the entrance — so the
+            // restored value was lost in both directions. Regen resumes
+            // once the player leaves the safe zone / the grace expires.
+            p.regenT=0;
+          }
           graceShield.textContent='🛡 Protected · '+Math.ceil(entranceLeft)+'s';
           graceShield.style.display='block';
-        }else{restartGrace=false;restartDoor=null;entranceDeadline=0;graceShield.style.display='none';}
+        }
       }else if(graceDeadline>0||graceT>0){
         // Wall-clock countdown: graceT is derived from the deadline
         // every frame, never decremented by clamped frame dt.

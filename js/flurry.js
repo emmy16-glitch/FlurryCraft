@@ -2,26 +2,26 @@
 // This module intentionally contains NO wallet calls or real-money listings.
 // NFT mint/list/buy requires audited Move contracts and an ownership-aware backend.
 import * as THREE from 'three';
-import * as B from './blocks.js?v=14';
-import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=14';
-import { normalizeBlueprint } from './creator-studio.js?v=14';
-import { initCreatorStudioUI } from './creator-studio-ui.js?v=14';
-import { initSuiMarketUI } from './sui-market-ui.js?v=14';
-import { EditHistory } from './edit-history.js?v=14';
-import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=14';
-import { initExplorerMap } from './explorer-map.js?v=14';
-import { initExplorerJournal } from './explorer-journal.js?v=14';
-import { initWinterLandmarks } from './winter-landmarks.js?v=14';
-import { initWorldExploration } from './world-exploration.js?v=14';
-import { initAdventure } from './adventure.js?v=14';
-import { initJudgeTour } from './judge-tour.js?v=14';
-import { writeTourProgress } from './tour-progress.js?v=14';
-import { normalizeHotbarSelection } from './hotbar-select.js?v=14';
-import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=14';
-import { chooseLofiSpot, aimYawAt } from './lofi-spot.js?v=14';
-import { initRewardsHub } from './rewards-ui.js?v=14';
-import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=14';
-import { makeSwordMesh,setItemLight } from './render.js?v=14';
+import * as B from './blocks.js?v=15';
+import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=15';
+import { normalizeBlueprint } from './creator-studio.js?v=15';
+import { initCreatorStudioUI } from './creator-studio-ui.js?v=15';
+import { initSuiMarketUI } from './sui-market-ui.js?v=15';
+import { EditHistory } from './edit-history.js?v=15';
+import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=15';
+import { initExplorerMap } from './explorer-map.js?v=15';
+import { initExplorerJournal } from './explorer-journal.js?v=15';
+import { initWinterLandmarks } from './winter-landmarks.js?v=15';
+import { initWorldExploration } from './world-exploration.js?v=15';
+import { initAdventure } from './adventure.js?v=15';
+import { initJudgeTour } from './judge-tour.js?v=15';
+import { writeTourProgress } from './tour-progress.js?v=15';
+import { normalizeHotbarSelection } from './hotbar-select.js?v=15';
+import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=15';
+import { chooseLofiSpot, aimYawAt } from './lofi-spot.js?v=15';
+import { initRewardsHub } from './rewards-ui.js?v=15';
+import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=15';
+import { makeSwordMesh,setItemLight } from './render.js?v=15';
 
 const PREFERENCES = 'flurrycraft_yeti_v1';
 const BLUEPRINTS = 'flurrycraft_blueprints_v1';
@@ -1220,9 +1220,22 @@ export function initFlurry(game) {
       read('flurrycraft_winter_weather_v1','snowfall'));
     weatherButton.textContent='Weather: '+weatherProfile(winterMode).label;
     equipStarterBlocks();
+    // A demo world is recognised by name on resume (isJudgeDemo is only
+    // true while the demo button is minting a fresh world).
+    const isDemoWorld=game.isJudgeDemo||game.worldName==='Guided Adventure';
     // New survival players should be able to defeat their first Frostling
     // without crafting for several minutes or using bare-hand melee.
-    if(isNew&&!p.creative&&!p.inv.some(it=>it?.id===B.toolId(3,0))){
+    // A demo world without any sword cannot deliver its first fight at
+    // all: the round-14 live test found a 0h 2m demo save (0 XP, tour
+    // step 1/6) with no sword in the hotbar or in Blocks and no sword
+    // step in its tour — a world made before the starter grant existed,
+    // which onWorldReady only ever ran for fresh worlds. A demo world
+    // now ensures a Wooden Sword on every load while the player holds
+    // no sword of any kind (a deliberate Ctrl+Q drop is re-granted on
+    // load — the demo's promise is a fight within the first minutes,
+    // and a swordless demo is a soft-lock).
+    const hasSword=p.inv.some(it=>it&&B.ITEMS[it.id]?.tool?.type==='sword');
+    if((isNew||isDemoWorld)&&!p.creative&&!hasSword){
       const swordSlot=p.inv.findIndex(it=>!it);
       if(swordSlot>=0){
         p.inv[swordSlot]={id:B.toolId(3,0),n:1};
@@ -1285,10 +1298,7 @@ export function initFlurry(game) {
     // Mobs are NOT in the world save, so a resumed demo world starts with
     // an empty mob list: the first fight has to be (re)placed on load too,
     // not only on a fresh world — otherwise a returning judge finds no
-    // Frostling to fight and only un-leashed natural spawns instead. The
-    // demo world is recognised by name on resume (isJudgeDemo is only
-    // true while the demo button is minting a fresh world).
-    const isDemoWorld=game.isJudgeDemo||game.worldName==='Guided Adventure';
+    // Frostling to fight and only un-leashed natural spawns instead.
     if(isDemoWorld&&!p.creative){
       const nearHostile=game.mobs.some(m=>!m.dead&&!m.sp?.passive&&
         Math.hypot(m.x-p.spawn.x,m.z-p.spawn.z)<40);

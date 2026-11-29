@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=14';
-import { World, CH, SEA } from './world.js?v=14';
-import { BIOME_NAMES } from './worldgen.js?v=14';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=14';
-import { Sound } from './audio.js?v=14';
-import { Player } from './player.js?v=14';
-import { UI } from './ui.js?v=14';
-import { Mob } from './mobs.js?v=14';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=14';
-import { Weather } from './weather.js?v=14';
-import { initTouch } from './touch.js?v=14';
-import { initFlurry } from './flurry.js?v=14';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=14';
-import { migratePlayerHealth } from './combat-progression.js?v=14';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=14';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=14';
-import { createTitleLens } from './title-lens.js?v=14';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=14';
-import { pickMobByRay } from './combat-targeting.js?v=14';
-import { cycleHotbarSelection } from './hotbar-select.js?v=14';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=14';
-import { tourResumeStep } from './judge-tour-core.js?v=14';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=14';
+import * as B from './blocks.js?v=15';
+import { World, CH, SEA } from './world.js?v=15';
+import { BIOME_NAMES } from './worldgen.js?v=15';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=15';
+import { Sound } from './audio.js?v=15';
+import { Player } from './player.js?v=15';
+import { UI } from './ui.js?v=15';
+import { Mob } from './mobs.js?v=15';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=15';
+import { Weather } from './weather.js?v=15';
+import { initTouch } from './touch.js?v=15';
+import { initFlurry } from './flurry.js?v=15';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=15';
+import { migratePlayerHealth } from './combat-progression.js?v=15';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=15';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=15';
+import { createTitleLens } from './title-lens.js?v=15';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=15';
+import { pickMobByRay } from './combat-targeting.js?v=15';
+import { cycleHotbarSelection } from './hotbar-select.js?v=15';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=15';
+import { tourResumeStep } from './judge-tour-core.js?v=15';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=15';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -592,6 +592,19 @@ $('bJudgeDemo').onclick=()=>{
   judgeDemoRequested=true;
   sound.init();startGame(false);
 };
+$('bNewDemo').onclick=()=>{
+  // A fresh demo world WITHOUT deleting existing saves: the round-14
+  // live test could not replay the demo kill because Guided Adventure
+  // always resumes the persisted demo (kill used, 0 shards) and the
+  // menu offers no way to start over short of deleting saves. This
+  // mints a new world on the same demo seed; the old demo stays in
+  // Load Game, and the demo button resumes the newest one.
+  settings.mode='s';settings.diff=1;
+  initSeg($('mMode'),'s');initSeg($('mDiff'),1);saveSettings();
+  $('mSeed').value='CLAY-LOFI-ADVENTURE';
+  judgeDemoRequested=true;
+  sound.init();startGame(false);
+};
 
 // ---------------------------------------------------------------- save / load
 // manual=true for a deliberate player save (menu, pause menu, quit,
@@ -1053,6 +1066,17 @@ function frame(now) {
     for (let i = 0; i < game.mobs.length; i++) { const a = game.mobs[i]; if (a.deadT > 0) continue; for (let j = i + 1; j < game.mobs.length; j++) { const b2 = game.mobs[j]; if (b2.deadT > 0 || Math.abs(a.y - b2.y) > 1.2) continue; const dx = b2.x - a.x, dz = b2.z - a.z, r = a.hw + b2.hw, d2 = dx * dx + dz * dz; if (d2 < r * r && d2 > 1e-6) { const d = Math.sqrt(d2), push = (r - d) * 0.5; const nx = dx / d * push, nz = dz / d * push; if (!w.collides(a.x - nx, a.y, a.z - nz, a.hw, a.h)) { a.x -= nx; a.z -= nz; } if (!w.collides(b2.x + nx, b2.y, b2.z + nz, b2.hw, b2.h)) { b2.x += nx; b2.z += nz; } } } }
     for (const e of game.projectiles) e.update(dt); game.projectiles = game.projectiles.filter((e) => !e.dead);
     spawnT -= dt; if (spawnT <= 0) { spawnT = 2.6; trySpawnHostile(); if (game.env.day > 0.8) for (const m of game.mobs) if (!m.sp.passive && m.sp.creeper && Math.random() < 0.05 && Math.hypot(m.x - player.x, m.z - player.z) > 30) m.remove(); }
+  }
+  else {
+    // A windup frozen mid-swing must not resume the moment the menu
+    // closes: the frame loop stops calling Mob.update while combat is
+    // inactive, so the guard inside Mob.update — which clears a frozen
+    // windup — never runs, and the stored windup survives the whole
+    // pause to land a hit ~instantly on close (round-14 live: HP
+    // 24 -> 22 across a 30 s menu-open trial interval, with the
+    // behind-you toast appearing on close). Run the frozen update so
+    // the guard clears it; a dying mob still finishes its animation.
+    for (const m of game.mobs) m.update(dt);
   }
   if (active) {
     for (const e of game.items) e.update(dt); game.items = game.items.filter((e) => !e.dead);

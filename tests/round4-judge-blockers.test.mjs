@@ -362,8 +362,8 @@ test('a flying player holding Space climbs instead of hovering', () => {
 });
 
 // --- Cache-bust ---
-test('game modules are cache-busted with ?v=14', () => {
-  assert.match(html, /js\/main\.js\?v=14/);
-  assert.match(main, /from '\.\/flurry\.js\?v=14'/);
-  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=14'/);
+test('game modules are cache-busted with ?v=15', () => {
+  assert.match(html, /js\/main\.js\?v=15/);
+  assert.match(main, /from '\.\/flurry\.js\?v=15'/);
+  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=15'/);
 });

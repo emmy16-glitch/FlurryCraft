@@ -501,7 +501,7 @@ test('Lofi now stands beside the shack, outside his own talk radius from spawn',
   // (clear LOS from spawn, walkable path, outside the talk radius).
   assert.ok(flurry.includes('chooseLofiSpot({world:w,spawn:p.spawn,shack:{x:baseX,z:baseZ}})'),
     'Lofi idle spot is chosen by chooseLofiSpot');
-  assert.ok(flurry.includes("from './lofi-spot.js?v=14'"), 'flurry imports the Lofi spot module');
+  assert.ok(flurry.includes("from './lofi-spot.js?v=15'"), 'flurry imports the Lofi spot module');
   // Frostlings are no longer near-white: distinct from Lofi's fur.
   assert.ok(mobsSrc.includes('skin([158,198,236]'), 'Frostling fur is cold ice-blue, not near-white');
   assert.ok(!mobsSrc.includes('skin([183,227,239]'), 'the old near-white Frostling fur is gone');
@@ -646,13 +646,13 @@ test('reach is still enforced: a Frostling at 6+ blocks takes no damage, but the
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('round-8 imports are cache-busted at ?v=14', () => {
+test('round-8 imports are cache-busted at ?v=15', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=14/, 'the entry module is ?v=14');
+  assert.match(html, /js\/main\.js\?v=15/, 'the entry module is ?v=15');
   assert.doesNotMatch(html, /\?v=7/, 'no ?v=7 left in the page');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=14'/, 'the new trial-restart import is ?v=14');
-  assert.match(main, /from '\.\/hotbar-select\.js\?v=14'/, 'the hotbar-cycle import is ?v=14');
-  assert.match(mobsSrc, /from '\.\/combat-targeting\.js\?v=14'/, 'the widened warning-gate import is ?v=14');
+  assert.match(main, /from '\.\/trial-restart\.js\?v=15'/, 'the new trial-restart import is ?v=15');
+  assert.match(main, /from '\.\/hotbar-select\.js\?v=15'/, 'the hotbar-cycle import is ?v=15');
+  assert.match(mobsSrc, /from '\.\/combat-targeting\.js\?v=15'/, 'the widened warning-gate import is ?v=15');
   assert.doesNotMatch(main, /\?v=7/, 'main.js has no stale ?v=7 import');
   assert.doesNotMatch(flurry, /\?v=7/, 'flurry.js has no stale ?v=7 import');
 });
