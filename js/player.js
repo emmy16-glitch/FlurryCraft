@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=15';
-import { Arrow } from './entities.js?v=15';
-import { assistedMeleeTarget } from './combat-targeting.js?v=15';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=15';
+import * as B from './blocks.js?v=16';
+import { Arrow } from './entities.js?v=16';
+import { assistedMeleeTarget } from './combat-targeting.js?v=16';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=16';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=15';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=16';
 
 const REACH = 5.0;
 // Earned progress is not loot to lose on death: a Frost Shard (and the
@@ -22,7 +22,7 @@ export class Player {
     this.yaw = 0; this.pitch = 0; this.onGround = false; this.flying = false; this.creative = false;
     this.health = playerMaxHealth(1); this.hunger = 20; this.sat = 5; this.exh = 0; this.air = 10; this.dead = false; this.invuln = 0;
     this.inv = new Array(36).fill(null); this.sel = 0; this.xp = 0; this.armor = [null, null, null, null]; this.drawT = 0;
-    this.fallDist = 0; this.regenT = 0; this.starveT = 0; this.stepT = 0; this.bob = 0; this.hurtFlash = 0;
+    this.fallDist = 0; this.regenT = 0; this.starveT = 0; this.stepT = 0; this.bob = 0; this.hurtFlash = 0; this.recentHurtT = 0;
     this.mineT = 0; this.mineKey = ''; this.attackCd = 0; this.placeCd = 0; this.eatT = 0; this.swing = 0;
     // Short fall-damage grace granted when flight ends mid-air or after a
     // Return to Spawn teleport, so landing from Fly Off is never a trap.
@@ -104,6 +104,11 @@ export class Player {
     if (dmg < 0) dmg = 0;
     if (rawDmg > 0 && dmg === 0 && !guard.blocked) dmg = 1;
     this.health -= dmg; this.invuln = 0.5; this.hurtFlash = guard.blocked ? .22 : .5;
+    // A damaging hit starts the trial-regen clock: while a trial is
+    // active, regen stays paused for 20 s after any damage (see the
+    // regen branch in update()). A blocked hit that deals nothing does
+    // not start it.
+    if (dmg > 0) this.recentHurtT = 20;
     if (Number.isFinite(sx)&&Number.isFinite(sz)) {
       const dx=this.x-sx,dz=this.z-sz,d=Math.hypot(dx,dz)||1;
       const push=guard.blocked?(guard.perfect?1.2:2.7):5.5;
@@ -231,6 +236,7 @@ export class Player {
     // hunger
     const moved = Math.hypot(this.x - px0, this.z - pz0);
     if (!this.creative) {
+      this.recentHurtT = Math.max(0, (this.recentHurtT || 0) - dt);
       this.exh += moved * (this.sprinting ? 0.1 : 0.0) ;
       if (this.exh > 4) { this.exh -= 4; if (this.sat > 0) this.sat = Math.max(0, this.sat - 1); else this.hunger = Math.max(0, this.hunger - 1); }
       // No passive regen while a trial grace is active (entrance safe
@@ -253,6 +259,20 @@ export class Player {
       // mobs; a game object that never sets it (test doubles) keeps
       // the old behaviour, since undefined is not false.
       else if (this.game?.combatActive === false) { this.regenT = 0; }
+      // No passive regen in the middle of a trial fight either. The
+      // round-15 live test watched HP regenerate to full in under 15 s
+      // while trial mobs hit at most once per 80 s, so HP never dropped
+      // cumulatively and death was unreachable. Regen pauses for 20 s
+      // after any damage while a trial is active — the shared 4.5 s hit
+      // clock re-arms it on every hit — or while a trial mob is within
+      // 6 blocks (a fight that has started but not yet landed). Out of
+      // combat, or outside a trial, regen works as before: spawn safety
+      // in the open world depends on it. A game object without an
+      // adventure (test doubles) keeps the old behaviour.
+      else if (this.game?.adventure?.isDungeonActive?.() &&
+        ((this.recentHurtT || 0) > 0 ||
+         (this.game.mobs || []).some(m => !m.dead && m.trialId &&
+           Math.hypot(m.x - this.x, m.z - this.z) < 6))) { this.regenT = 0; }
       else if (this.hunger >= 18 && this.health < this.maxHealth) { this.regenT += dt * (this.hunger >= 20 ? 2 : 1); if (this.regenT > 4) { this.regenT = 0; this.health = Math.min(this.maxHealth, this.health + 1); this.exh += 0.6; } }
       else if (this.hunger <= 0) { this.starveT += dt; if (this.starveT > 4) { this.starveT = 0; if (this.health > 1) this.hurt(1); } } else { this.regenT = 0; this.starveT = 0; }
     } else { this.health = this.maxHealth; this.hunger = 20; }

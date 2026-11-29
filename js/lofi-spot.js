@@ -11,8 +11,8 @@
 // room all the way), sits outside Lofi's own 6.2-block talk radius
 // from spawn (so the prompt does not fire before the player walks to
 // him), and stays close to the shack ("by the starter shack").
-import * as B from './blocks.js?v=15';
-import { LOFI_TALK_RADIUS } from './expedition-guide.js?v=15';
+import * as B from './blocks.js?v=16';
+import { LOFI_TALK_RADIUS } from './expedition-guide.js?v=16';
 
 // The player yaw that faces a target from a position. Player yaw 0
 // faces north (-Z); positive yaw faces west (-X). The inverse of the

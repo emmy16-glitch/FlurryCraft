@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=15';
-import { Arrow } from './entities.js?v=15';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=15';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=15';
-import { borealPulse } from './aurora-citadel.js?v=15';
-import { abyssPulse } from './frostbound-abyss.js?v=15';
-import { monsterMaxHealth } from './combat-progression.js?v=15';
+import * as B from './blocks.js?v=16';
+import { Arrow } from './entities.js?v=16';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=16';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=16';
+import { borealPulse } from './aurora-citadel.js?v=16';
+import { abyssPulse } from './frostbound-abyss.js?v=16';
+import { monsterMaxHealth } from './combat-progression.js?v=16';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -375,7 +375,7 @@ export class Mob {
     this.x = x; this.y = y; this.z = z; this.vx = this.vy = this.vz = 0; this.hw = sp.hw; this.h = sp.h;
     this.hp = monsterMaxHealth(sp.hp,this.level,sp.chapter4?4:sp.chapter3?3:sp.chapter2?2:1);this.maxHp=this.hp; this.yaw = Math.random() * 6.28; this.dead = false; this.deadT = 0; this.hurtT = 0; this.fleeT = 0;
     this.walk = 0; this.amp = 0; this.wanderT = 1 + Math.random() * 3; this.wanderDir = this.yaw; this.moving = false;
-    this.cool = 0; this.fightT = 0; this.pulseClock=5; this.pulseCharging=0; this.fuse = -1; this.shootT = 1 + Math.random() * 2; this.fireT = 0; this.soundT = 3 + Math.random() * 8; this.age = 0; this.strafe = Math.random() < 0.5 ? 1 : -1;
+    this.cool = 0; this.fightT = 0; this.duelT = 0; this.pulseClock=5; this.pulseCharging=0; this.fuse = -1; this.shootT = 1 + Math.random() * 2; this.fireT = 0; this.soundT = 3 + Math.random() * 8; this.age = 0; this.strafe = Math.random() < 0.5 ? 1 : -1;
     const m = sp.iceNative?(sp.chapter4?abyssCreature(kind):sp.chapter3?auroraCreature(kind):sp.chapter2?stormCreature(kind):winterCreature(kind)):kind === 'zombie' || kind === 'skeleton' ? humanoid(kind) : kind === 'creeper' ? creeper() : kind === 'spider' ? spider() : quad(kind);
     this.group = m.group; this.parts = m.parts; game.scene.add(this.group);
     this.mats = []; this.group.traverse((o) => { if (o.material) this.mats.push(o.material); });
@@ -428,7 +428,24 @@ export class Mob {
     // (round-12 live: the Frostling ended up ~15 blocks away after every
     // swing and the kill could not be finished). The timer refreshes on
     // every player hit and is what update() reads as `fighting`.
-    if (byPlayer) this.fightT = 8;
+    // A player-hit LEASHED creature also duels for 30 s: it keeps chasing
+    // the player until the fight ends, even if the fight drifts past its
+    // leash and the player is herded back toward spawn. The round-15
+    // live test watched exactly that failure: one sword hit landed, then
+    // the player was knocked back toward spawn, and once the player was
+    // within 8 blocks of spawn the old engagement rule went false and
+    // the Frostling walked home — the 8 s fightT had long expired, and a
+    // slow judge clicking every ~3 s never re-armed it. A duel survives
+    // knockback herding and slow clicks; each hit the mob lands refreshes
+    // it (see the melee windup below), but a mob hit never STARTS a duel
+    // — only a player hit does, so an idling player at spawn is never
+    // duelled. The duel clears if the player retreats to spawn (within 3
+    // blocks) or escapes more than 25 blocks away (see update(), where
+    // duelT is decayed and cleared).
+    if (byPlayer) {
+      this.fightT = 8;
+      if (this.leash) this.duelT = 30;
+    }
     if (this.hp <= 0) this.die(byPlayer);
   }
   die(byPlayer) {
@@ -464,6 +481,7 @@ export class Mob {
     // to the cooldown). The fight timer decays here too.
     this.cool = Math.max(0, (this.cool || 0) - dt);
     this.fightT = Math.max(0, (this.fightT || 0) - dt);
+    this.duelT = Math.max(0, (this.duelT || 0) - dt);
     // environment
     const inWater = w.getBlock(Math.floor(this.x), Math.floor(this.y + 0.4), Math.floor(this.z)) === B.WATER;
     const inLava = w.getBlock(Math.floor(this.x), Math.floor(this.y + 0.2), Math.floor(this.z)) === B.LAVA;
@@ -507,23 +525,32 @@ export class Mob {
       // closing (round-13 live: both Frostlings 15–20 blocks away, no
       // hits for 30 s while the player stood in the trial). Roaming mobs
       // keep the short radius — a Frostling must not hunt the player
-      // back to spawn.
-      const detect = this.trialId ? 64 : (sp.ranged ? 18 : 22);
+      // back to spawn. A duelling mob (player-hit, leashed) gets the
+      // trial radius too, so knockback herding cannot strand it outside
+      // its detect radius mid-fight.
+      const detect = (this.trialId || (this.duelT || 0) > 0) ? 64 : (sp.ranged ? 18 : 22);
       const dusk = sp.spider ? (this.angry || this.game.lightAt(p.x, p.y + 1, p.z) < 0.42) : true;
       // A leashed creature (the demo Frostling) never hunts a player who
       // has not come to it: while the player is outside the leash radius
       // it walks back to its post instead of chasing them to spawn.
       // But once the player HAS walked out to the creature — within 12
-      // blocks of it and at least 8 blocks from spawn — it must engage:
+      // blocks of it and at least 3 blocks from spawn — it must engage:
       // the round-7 live test walked up to a Frostling that stayed 5–18
       // blocks away wandering, so melee was unreachable. Spawn safety
-      // is kept by the 8-block-from-spawn condition: a player standing
+      // is kept by the 3-block-from-spawn condition: a player standing
       // at spawn never triggers it, however the creature wanders.
+      // The old rule engaged whenever the player stood inside the leash
+      // radius (!leashOut), which with the post now 8 blocks from spawn
+      // meant a player idling AT spawn was engaged — the very thing the
+      // rule exists to prevent — and it could never fire for a creature
+      // only 8 blocks out, because the second arm needed the player more
+      // than 8 blocks from spawn. The radius now only bounds where the
+      // creature walks home, not whether it engages.
       const leash = this.leash;
       const playerDistToSpawn = p.spawn && Number.isFinite(p.spawn.x) && Number.isFinite(p.spawn.z)
         ? Math.hypot(p.x - p.spawn.x, p.z - p.spawn.z) : Infinity;
       const leashOut = !!(leash && Math.hypot(p.x - leash.x, p.z - leash.z) > leash.r);
-      const engaged = !leashOut || (dist < 12 && playerDistToSpawn > 8);
+      const engaged = leash ? (dist < 12 && playerDistToSpawn > 3) : true;
       // A leashed creature must also stay near its own post: the wander
       // branch below used to ignore the leash entirely, so a leashed
       // Frostling could random-walk all the way back to spawn over a few
@@ -535,8 +562,15 @@ export class Mob {
       // rules (but not death/creative/shield — canSee still gates the
       // branch — and the hit itself still needs a clear swing). It
       // expires 8 s after the last player hit, and the creature then
-      // goes home as before.
-      const fighting = (this.fightT || 0) > 0;
+      // goes home as before. A duel (a leashed creature hit by the
+      // player, duelT = 30 s) is the longer arm of the same idea: it
+      // survives knockback herding and slow judge clicks, and it ends
+      // when the player retreats to the spawn safe zone (within 3
+      // blocks of spawn) or escapes more than 25 blocks away — then the
+      // creature walks home instead of chasing a player who has
+      // disengaged.
+      if ((this.duelT || 0) > 0 && (dist > 25 || playerDistToSpawn < 3)) this.duelT = 0;
+      const fighting = (this.fightT || 0) > 0 || (this.duelT || 0) > 0;
       if (canSee && dusk && dist < detect && Math.abs(dyp) < 12 && (engaged || fighting) && (!mobOut || fighting)) {
         // Melee line of sight at close range, computed once and reused
         // by the attack gate below: a trial mob pressed against the
@@ -560,11 +594,71 @@ export class Mob {
           // frame and never wall-followed or mist-stepped (round-14
           // live: both Frostlings at 1 block, invisible behind the
           // hall wall, ~1 hit per 30 s).
-          if (dist < 2.5 && losClose) { this.chaseStaleT = 0; this.chaseBest = dist; }
-          if (dist < 2.5 && !losClose) this.losStaleT = (this.losStaleT || 0) + dt;
-          else this.losStaleT = 0;
+          // Hysteresis on the line of sight (round-16): a single frame
+          // of clear sight must not zero seconds of accumulated
+          // blockage. A mob hopping against a pillar flickers its chest
+          // ray clear at the hop apex, and its distance oscillates
+          // across the 2.5-block boundary, so the old `else losStaleT
+          // = 0` reset the stall every time and the mist-step never
+          // fired (round-15 live, reproduced in Node: a trial Frostling
+          // sat at 1.6 blocks with losStale stuck at 0–2 while
+          // chaseStale grew to 31, zero hits in 90 s). Sight only
+          // counts as clear after 0.75 s of continuous clear line of
+          // sight; until then the stall keeps accumulating, and the
+          // stall is tracked out to 3 blocks so a mob oscillating
+          // around 2.5 does not reset it by crossing the boundary.
+          // The mist-step is the backstop for a mob that cannot fight
+          // from where it stands. A CLOSE stall (within 2.5 blocks,
+          // pressed against a pillar or wall face) repositions after
+          // 3 s — the wall-follow gets its chance first, at 2 s. A MID
+          // stall (2.5–3 blocks) also repositions after 3 s, but only
+          // when the mob is not closing either: a mob wall-following
+          // along an open wall face toward the gap IS closing (its
+          // chase timer keeps resetting as the distance shrinks), so
+          // it is left alone to reach the gap; a mob whose distance
+          // has not shrunk in 3 s is not getting there by wall-following
+          // and is rescued instead. A far stall (past 3 blocks) still
+          // uses the 8 s chase timer.
+          // The LOS-stall triggers also require the line of sight to
+          // be blocked RIGHT NOW (!losClose): the hysteresis above
+          // keeps losStaleT high for 0.75 s after sight clears, so
+          // without this a mob that just fought its way to the player
+          // and finally has a clear swing would teleport away from
+          // the fight it just won. A single flicker of clear sight
+          // does not save a stuck mob — the next frame, with sight
+          // blocked again, still fires — but a mob that can actually
+          // swing stays put.
+          // A stall only counts while the mob is PINNED: a mob that is
+          // sliding along the obstacle (wall-following is working) is
+          // moving, even if its distance to the player is not shrinking
+          // yet, so it is not stalled. The anchor records where the
+          // stall started; if the mob has moved more than a block from
+          // it, the stall clock restarts. Without this, a mob at 2.4
+          // blocks that is working its way around a corner gets
+          // teleported 4.5 blocks away from a fight it was about to
+          // win (the round-15 east-of-gap test: a mob mist-stepped
+          // away at 2.36 blocks and only got back to 2.51 by the end
+          // of the sim). A mob pinned in a narrow pillar cell does
+          // not move, so it still mist-steps at 3 s.
+          if (losClose) this.losClearT = (this.losClearT || 0) + dt; else this.losClearT = 0;
+          const losSettled = (this.losClearT || 0) > 0.75;
+          if (dist < 2.5 && losSettled) { this.chaseStaleT = 0; this.chaseBest = dist; }
+          if (dist < 3 && !losClose) {
+            if (!this.losStallAnchor) this.losStallAnchor = {x: this.x, z: this.z};
+            const moved = Math.hypot(this.x - this.losStallAnchor.x, this.z - this.losStallAnchor.z);
+            if (moved > 1.0) {
+              this.losStaleT = 0;
+              this.losStallAnchor = {x: this.x, z: this.z};
+            } else {
+              this.losStaleT = (this.losStaleT || 0) + dt;
+            }
+          } else if (losSettled || dist >= 3) {
+            this.losStaleT = 0;
+            this.losStallAnchor = null;
+          }
           if ((dist > 3 && (this.chaseStaleT || 0) > 8) ||
-            (dist <= 2.5 && (this.losStaleT || 0) > 8)) this.mistStepToPlayer();
+            (dist <= 2.5 && !losClose && (this.losStaleT || 0) > 3) ||
+            (dist > 2.5 && dist <= 3 && !losClose && (this.losStaleT || 0) > 3 && (this.chaseStaleT || 0) > 3)) this.mistStepToPlayer();
         }
         // Stormspire boss: a clearly warned, dodgeable pulse — never through walls.
         if((sp.stormPulse||sp.auroraPulse||sp.abyssPulse)&&this.trialId){
@@ -743,6 +837,11 @@ export class Mob {
               g.adventure?.siegeWardHit?.(this,sp.dmg*this.attackScale*g.difficulty);
             }else{
               p.hurt(sp.dmg * this.attackScale * g.difficulty, this.x, this.z, 'melee');
+              // A hit refreshes an ACTIVE duel — a fighting mob that
+              // lands blows keeps the fight going — but a mob hit never
+              // starts a duel: hurt() only sets duelT on a player hit,
+              // so an idling player at spawn is never duelled.
+              if ((this.duelT || 0) > 0) this.duelT = 30;
               // Damage must have a visible cause: a Frostling attacking
               // from outside the camera's view drained HP with nothing on
               // screen to explain it. Show the attacker in the enemy HUD
@@ -825,11 +924,24 @@ export class Mob {
   // both ends so the move reads as a creature ability, not a glitch.
   // The mob arrives with its windup cleared and a short cooldown, so it
   // still has to wind up its first swing like any other approach.
+  // The destination is tried IN FRONT of the player first (within ~120°
+  // of the player's facing when possible): the round-15 live test
+  // watched a mist-step land behind a hall pillar, 1 block from the
+  // player, invisible and unhittable — a "clear" spot that the player
+  // never sees. A reposition the player cannot see is no better than
+  // the stall it replaces. The spot must also be distinct from the
+  // other trial mob's position, so the pair never lands stacked.
   mistStepToPlayer() {
     const g = this.game, w = g.world, p = g.player;
     if (!w || !p) return;
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + (this.mistStepSeed || 0);
+    const yaw = Number.isFinite(p.yaw) ? p.yaw : 0;
+    const fwdX = -Math.sin(yaw), fwdZ = -Math.cos(yaw);
+    const angles = [];
+    for (let i = 0; i < 8; i++) angles.push((i / 8) * Math.PI * 2 + (this.mistStepSeed || 0));
+    // Front first: a candidate direction scores by how far it lies in
+    // front of the player (dot product with the facing vector).
+    angles.sort((a, b) => (fwdX * Math.cos(b) + fwdZ * Math.sin(b)) - (fwdX * Math.cos(a) + fwdZ * Math.sin(a)));
+    for (const a of angles) {
       const x = p.x + Math.cos(a) * 4.5, z = p.z + Math.sin(a) * 4.5;
       const bx = Math.floor(x), bz = Math.floor(z);
       let ground = null;
@@ -839,6 +951,9 @@ export class Mob {
       if (ground === null) continue;
       if (w.getBlock(bx, ground, bz) !== B.AIR || w.getBlock(bx, ground + 1, bz) !== B.AIR) continue;
       if (Math.hypot(x - p.x, z - p.z) < 3) continue;
+      // Distinct from the other trial mob: never land on top of a mate.
+      if (this.trialId && (g.mobs || []).some(m => m !== this && !m.dead && m.trialId === this.trialId &&
+        Math.hypot(m.x - x, m.z - z) < 1.2)) continue;
       // The destination must have a clear swing line to the player: a
       // spot 4.5 blocks away on the far side of the dungeon's edge wall
       // has solid ground and headroom but is unreachable — the mob
@@ -852,14 +967,19 @@ export class Mob {
       this.x = x; this.z = z; this.y = ground; this.vx = 0; this.vz = 0; this.vy = 0;
       this.windup = 0; this.cool = Math.max(this.cool || 0, 0.5);
       this.chaseBest = Math.hypot(this.x - p.x, this.z - p.z);
-      this.chaseStaleT = 0; this.wallFollowT = 0;
+      this.chaseStaleT = 0; this.losStaleT = 0; this.losClearT = 0; this.wallFollowT = 0;
       this.mistStepSeed = (this.mistStepSeed || 0) + 0.7;
       g.particles?.burst?.(this.x, this.y + 0.5, this.z, [150, 220, 255], 14, 2);
       return;
     }
     // No clear spot near the player: keep wall-following rather than
-    // stranding the mob, and retry the step in a few seconds.
+    // stranding the mob, and retry the step in a few seconds. The
+    // failure back-off is on BOTH stall timers: the old code only set
+    // chaseStaleT = 4, so a failing close-range LOS stall retried every
+    // frame with losStaleT growing unboundedly (observed at 31 s in
+    // Node) instead of once every ~1.5 s.
     this.chaseStaleT = 4;
+    this.losStaleT = 1.5;
   }
   hasLOS(p) {
     const w = this.game.world, ex = this.x, ey = this.y + 1.6, ez = this.z, tx = p.x, ty = p.y + 1.4, tz = p.z;

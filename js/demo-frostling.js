@@ -3,11 +3,18 @@
 // clear line of sight to the player — never behind the Lofi shack, a tree
 // or a hill — and it is leashed to its post, so it only engages a player
 // who walks up to it and never chases anyone back to spawn.
-import * as B from './blocks.js?v=15';
+// The post is ~8 blocks from spawn, visible in the initial forward view
+// (the first accepted offset is ~40° off the Lofi direction — inside the
+// ~75° forward cone a judge sees on entry). The round-15 live test
+// watched the Frostling spawn 20 blocks out and stay there, so the demo
+// kill was never reachable in the browser. The 6-block leash keeps it at
+// least 2 blocks from spawn, and the engagement rule in mobs.js — not the
+// radius — is what protects a player idling at spawn.
+import * as B from './blocks.js?v=16';
 
-export const DEMO_FROSTLING_DISTANCE = 20;
-export const DEMO_FROSTLING_LEASH_RADIUS = 18;
-export const DEMO_FROSTLING_MIN_LOFI_DIST = 8;
+export const DEMO_FROSTLING_DISTANCE = 8;
+export const DEMO_FROSTLING_LEASH_RADIUS = 6;
+export const DEMO_FROSTLING_MIN_LOFI_DIST = 5;
 
 export function chooseDemoFrostling({world, player, spawn, shack, lofi, facing}) {
   // The player starts facing Lofi and the shack, so the Frostling must be

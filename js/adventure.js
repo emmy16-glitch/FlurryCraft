@@ -4,25 +4,25 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds }
-from './adventure-core.js?v=15';
+from './adventure-core.js?v=16';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=15';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=15';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=15';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=16';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=16';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=16';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=15';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=16';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=15';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=16';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=15';
+  from './stormspire-dungeon.js?v=16';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=15';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=16';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=15';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=16';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -779,10 +779,16 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     const room=trial.chapter==='abyss'?abyssRoom(den,trial.wave):
       trial.chapter==='aurora'?auroraRoom(den,trial.wave):
       trial.chapter==='storm'?stormRoom(den,trial.wave):chamberPosition(den,trial.wave);
-    const locations=[[-2,-2],[2,2],[-2,2],[2,-2],[0,0]];
-    const [dx,dz]=locations[index%locations.length];
-    const x=room.x+dx+.5,z=room.z+dz+.5;
-    const mob=new game.Mob(game,kind,x,den.y+.05,z,{level,trialId:trial.id});
+    // The spawn spot is validated, not just offset: on the floor, out
+    // of any wall or pillar cell, with a clear melee line of sight to
+    // the player, and distinct from the spots already chosen for this
+    // wave (round-16: a Frostling spawned at the player's feet with
+    // only its legs visible, and another behind a hall pillar, 1 block
+    // away, invisible and unhittable). Falls back to the original
+    // offset when no candidate validates, so a wave always spawns.
+    const spot=chooseTrialSpawn(room,B,world,game.player,index,trial.spawnSpots||(trial.spawnSpots=[]));
+    trial.spawnSpots.push(spot);
+    const mob=new game.Mob(game,kind,spot.x,spot.y,spot.z,{level,trialId:trial.id});
     game.mobs.push(mob);trial.remaining.add(mob);
     return mob;
   }
@@ -791,7 +797,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     const members=(trial.chapter==='abyss'?abyssWaves(progress.level):
       trial.chapter==='aurora'?auroraWaves(progress.level):
       trial.chapter==='storm'?stormspireWaves(progress.level):trialWaves(progress.level))[trial.wave]||[];
-    trial.remaining=new Set();trial.waiting=false;trial.nextIn=0;
+    trial.remaining=new Set();trial.waiting=false;trial.nextIn=0;trial.spawnSpots=[];
     members.forEach((spec,index)=>trialSpawn(spec.kind,spec.level,index));
     refreshPill();
     const rooms=trial.chapter==='abyss'?ABYSS_ROOM_NAMES:

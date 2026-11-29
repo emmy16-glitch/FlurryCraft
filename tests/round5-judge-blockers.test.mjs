@@ -138,7 +138,8 @@ test('demo Frostling spawns in the forward view, off to the side of Lofi — nev
   if (off > Math.PI) off = 2 * Math.PI - off;
   assert.ok(off < 1.3, 'Frostling is within ~75° of the Lofi direction, got ' + (off * 180 / Math.PI).toFixed(0) + '°');
   const d = Math.hypot(spot.x - player.spawn.x, spot.z - player.spawn.z);
-  assert.ok(d >= 19 && d <= 28, 'spot is ~20 blocks from spawn, got ' + d.toFixed(1));
+  // Round-16: the post moved to ~8 blocks from spawn (it was ~20).
+  assert.ok(d >= 7 && d <= 12, 'spot is ~8 blocks from spawn, got ' + d.toFixed(1));
 });
 
 // --- Issue 1: a leashed mob cannot wander away from its post ---
@@ -158,7 +159,10 @@ test('a leashed Frostling cannot random-walk to spawn over two minutes at spawn'
   const home = Math.hypot(mob.x - spot.x, mob.z - spot.z);
   assert.ok(home <= DEMO_FROSTLING_LEASH_RADIUS + 3,
     'mob stays leashed to its post, drifted ' + home.toFixed(1) + ' blocks');
-  assert.ok(Math.hypot(mob.x - player.x, mob.z - player.z) > 10, 'mob never closes on spawn');
+  // Round-16: the post is now 8 blocks from spawn, so the mob can
+  // wander to within 10 blocks of spawn — the safety property is that
+  // it never reaches MELEE range of a player idling at spawn.
+  assert.ok(Math.hypot(mob.x - player.x, mob.z - player.z) > 2.5, 'mob never reaches melee range of a player idling at spawn');
 });
 
 test('a naturally spawned hostile is leashed to its spawn point and cannot camp the player at spawn', () => {
@@ -357,13 +361,13 @@ test('a flying player on the ground keeps flying during the takeoff grace, then 
   assert.equal(p.flying, false, 'landing after the grace still ends flight');
 });
 
-// --- Cache-bust: the new build is ?v=15 ---
-test('game modules are cache-busted with ?v=15 from the title page down', () => {
-  assert.match(html, /js\/main\.js\?v=15/);
-  assert.match(main, /from '\.\/flurry\.js\?v=15'/);
-  assert.match(main, /from '\.\/spawn-guard\.js\?v=15'/);
-  assert.match(main, /from '\.\/judge-tour-core\.js\?v=15'/);
-  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=15'/);
+// --- Cache-bust: the new build is ?v=16 ---
+test('game modules are cache-busted with ?v=16 from the title page down', () => {
+  assert.match(html, /js\/main\.js\?v=16/);
+  assert.match(main, /from '\.\/flurry\.js\?v=16'/);
+  assert.match(main, /from '\.\/spawn-guard\.js\?v=16'/);
+  assert.match(main, /from '\.\/judge-tour-core\.js\?v=16'/);
+  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=16'/);
   assert.doesNotMatch(main, /\?v=4/);
   assert.doesNotMatch(flurry, /\?v=4/);
 });

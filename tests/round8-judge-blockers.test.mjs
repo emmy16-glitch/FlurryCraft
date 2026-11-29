@@ -501,7 +501,7 @@ test('Lofi now stands beside the shack, outside his own talk radius from spawn',
   // (clear LOS from spawn, walkable path, outside the talk radius).
   assert.ok(flurry.includes('chooseLofiSpot({world:w,spawn:p.spawn,shack:{x:baseX,z:baseZ}})'),
     'Lofi idle spot is chosen by chooseLofiSpot');
-  assert.ok(flurry.includes("from './lofi-spot.js?v=15'"), 'flurry imports the Lofi spot module');
+  assert.ok(flurry.includes("from './lofi-spot.js?v=16'"), 'flurry imports the Lofi spot module');
   // Frostlings are no longer near-white: distinct from Lofi's fur.
   assert.ok(mobsSrc.includes('skin([158,198,236]'), 'Frostling fur is cold ice-blue, not near-white');
   assert.ok(!mobsSrc.includes('skin([183,227,239]'), 'the old near-white Frostling fur is gone');
@@ -515,7 +515,8 @@ test('chooseDemoFrostling picks a spot with a walkable, chest-clear path on the 
     shack: {x: baseX, z: baseZ}, lofi, facing: player.yaw});
   assert.ok(spot, 'a demo spot must be found on the demo seed');
   const d = Math.hypot(spot.x - player.spawn.x, spot.z - player.spawn.z);
-  assert.ok(d >= 19 && d <= 28, 'spot is ~20 blocks from spawn, got ' + d.toFixed(1));
+  // Round-16: the post moved to ~8 blocks from spawn (it was ~20).
+  assert.ok(d >= 7 && d <= 12, 'spot is ~8 blocks from spawn, got ' + d.toFixed(1));
   // Chest-to-chest line is clear (the round-7 wall ate every shot).
   const dx = player.x - spot.x, dy = (player.y + 1.1) - (spot.y + 0.7), dz = player.z - spot.z;
   const dist = Math.hypot(dx, dy, dz);
@@ -564,13 +565,17 @@ test('a leashed demo Frostling engages a player who walks out to it, and stays a
   // Spawn safety first: 60 s standing at spawn, the mob never closes.
   stepMob(ctx, mob, 60);
   assert.equal(player.health, 24, 'stationary player at spawn is never attacked');
-  assert.ok(Math.hypot(mob.x - player.x, mob.z - player.z) > 10, 'mob never closes on spawn');
-  // The player walks out to the Frostling: 10 blocks from it, 10 from spawn.
+  // Round-16: the post is now 8 blocks from spawn, so the mob can
+  // wander to within 10 blocks of spawn — the safety property is that
+  // it never reaches MELEE range of a player idling at spawn.
+  assert.ok(Math.hypot(mob.x - player.x, mob.z - player.z) > 2.5, 'mob never reaches melee range of a player idling at spawn');
+  // The player walks out to the Frostling: the midpoint between spawn
+  // and the post, ~4 blocks from the mob and 4 from spawn.
   const midX = (player.spawn.x + spot.x) / 2, midZ = (player.spawn.z + spot.z) / 2;
   player.x = midX; player.z = midZ;
   player.y = ctx.world.gen.column(Math.floor(midX), Math.floor(midZ)).h + 1;
   const startDist = Math.hypot(mob.x - player.x, mob.z - player.z);
-  assert.ok(startDist > 8 && startDist < 12, 'player starts ~10 blocks from the mob, got ' + startDist.toFixed(1));
+  assert.ok(startDist > 1.5 && startDist < 10, 'player starts out of melee but in engagement range, got ' + startDist.toFixed(1));
   stepMob(ctx, mob, 15);
   const endDist = Math.hypot(mob.x - player.x, mob.z - player.z);
   assert.ok(endDist < 5.5 || player.health < 24,
@@ -646,13 +651,13 @@ test('reach is still enforced: a Frostling at 6+ blocks takes no damage, but the
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('round-8 imports are cache-busted at ?v=15', () => {
+test('round-8 imports are cache-busted at ?v=16', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=15/, 'the entry module is ?v=15');
+  assert.match(html, /js\/main\.js\?v=16/, 'the entry module is ?v=16');
   assert.doesNotMatch(html, /\?v=7/, 'no ?v=7 left in the page');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=15'/, 'the new trial-restart import is ?v=15');
-  assert.match(main, /from '\.\/hotbar-select\.js\?v=15'/, 'the hotbar-cycle import is ?v=15');
-  assert.match(mobsSrc, /from '\.\/combat-targeting\.js\?v=15'/, 'the widened warning-gate import is ?v=15');
+  assert.match(main, /from '\.\/trial-restart\.js\?v=16'/, 'the new trial-restart import is ?v=16');
+  assert.match(main, /from '\.\/hotbar-select\.js\?v=16'/, 'the hotbar-cycle import is ?v=16');
+  assert.match(mobsSrc, /from '\.\/combat-targeting\.js\?v=16'/, 'the widened warning-gate import is ?v=16');
   assert.doesNotMatch(main, /\?v=7/, 'main.js has no stale ?v=7 import');
   assert.doesNotMatch(flurry, /\?v=7/, 'flurry.js has no stale ?v=7 import');
 });

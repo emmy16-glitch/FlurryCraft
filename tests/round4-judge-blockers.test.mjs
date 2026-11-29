@@ -127,8 +127,10 @@ test('demo Frostling spawns on open ground with clear line of sight on the real 
     shack: {x: baseX, z: baseZ}, lofi});
   assert.ok(spot, 'a demo spot must be found on the demo seed');
   const d = Math.hypot(spot.x - player.spawn.x, spot.z - player.spawn.z);
-  assert.ok(d >= 19 && d <= 28, 'spot is ~20 blocks from spawn, got ' + d.toFixed(1));
-  assert.ok(Math.hypot(spot.x - lofi.x, spot.z - lofi.z) >= 8, 'spot is clear of Lofi');
+  // Round-16: the post moved to ~8 blocks from spawn (it was ~20), so
+  // the first fight is visible on entry and reachable in the browser.
+  assert.ok(d >= 7 && d <= 12, 'spot is ~8 blocks from spawn, got ' + d.toFixed(1));
+  assert.ok(Math.hypot(spot.x - lofi.x, spot.z - lofi.z) >= 5, 'spot is clear of Lofi');
   // Outside the shack footprint: the old angle sent it straight through the shack.
   assert.ok(Math.abs(spot.x - (baseX + 0.5)) > 3 || Math.abs(spot.z - (baseZ + 0.5)) > 3,
     'spot is not inside the shack');
@@ -163,8 +165,11 @@ test('a leashed demo Frostling stays at its post while the player waits at spawn
   stepMob(ctx, mob, 30);
   assert.equal(player.health, 24, 'a stationary player at spawn is never attacked');
   const home = Math.hypot(mob.x - spot.x, mob.z - spot.z);
-  assert.ok(home < 4, 'mob stays near its post, drifted ' + home.toFixed(1) + ' blocks');
-  assert.ok(Math.hypot(mob.x - player.x, mob.z - player.z) > 10, 'mob never closes on spawn');
+  assert.ok(home <= DEMO_FROSTLING_LEASH_RADIUS + 3, 'mob stays near its post, drifted ' + home.toFixed(1) + ' blocks');
+  // Round-16: the post is now 8 blocks from spawn, so the mob can
+  // wander to within 10 blocks of spawn — the safety property is that
+  // it never reaches MELEE range of a player idling at spawn.
+  assert.ok(Math.hypot(mob.x - player.x, mob.z - player.z) > 2.5, 'mob never reaches melee range of a player idling at spawn');
 });
 
 test('the leashed Frostling engages once the player walks up to it', () => {
@@ -176,8 +181,13 @@ test('the leashed Frostling engages once the player walks up to it', () => {
   const mob = new Mob(game, 'frostling', spot.x, spot.y + 0.05, spot.z,
     {leash: {x: spot.x, z: spot.z, r: DEMO_FROSTLING_LEASH_RADIUS}});
   game.mobs = [mob];
-  // Walk the player to 8 blocks from the post, inside the leash radius.
-  player.x = spot.x; player.z = spot.z - 8;
+  // Walk the player to 4 blocks from the post, on the far side from
+  // spawn (so the player is ~12 blocks from spawn, well outside the
+  // 3-block spawn safe zone the engagement rule protects, and still
+  // inside the 6-block leash so the mob can actually reach them).
+  const dx = spot.x - player.spawn.x, dz = spot.z - player.spawn.z;
+  const dl = Math.hypot(dx, dz) || 1;
+  player.x = spot.x + dx / dl * 4; player.z = spot.z + dz / dl * 4;
   player.y = ctx.world.gen.column(Math.floor(player.x), Math.floor(player.z)).h + 1;
   stepMob(ctx, mob, 15);
   assert.ok(Math.hypot(mob.x - player.x, mob.z - player.z) < 3,
@@ -362,8 +372,8 @@ test('a flying player holding Space climbs instead of hovering', () => {
 });
 
 // --- Cache-bust ---
-test('game modules are cache-busted with ?v=15', () => {
-  assert.match(html, /js\/main\.js\?v=15/);
-  assert.match(main, /from '\.\/flurry\.js\?v=15'/);
-  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=15'/);
+test('game modules are cache-busted with ?v=16', () => {
+  assert.match(html, /js\/main\.js\?v=16/);
+  assert.match(main, /from '\.\/flurry\.js\?v=16'/);
+  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=16'/);
 });

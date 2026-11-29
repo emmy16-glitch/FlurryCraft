@@ -11,6 +11,52 @@ export function chamberPosition(den,index){
 export function dungeonEntrance(den){
   return {x:den.x+.5,y:den.y+.25,z:den.z+ENTRANCE_OFFSET-.5};
 }
+// Trial spawn validation (round-16): a wave member must spawn somewhere
+// it can actually fight from — on the floor, out of any wall or pillar
+// cell, with a clear melee line of sight to the player, and at a
+// distinct spot from the other members of its wave. The round-15 live
+// test watched a Frostling start at the player's feet with only its legs
+// visible (sunk into the floor) and another 1 block behind the player
+// behind a hall pillar, invisible and unhittable. The offsets are tried
+// in rotation from the member's index so the pair naturally separates;
+// `taken` is the list of spots already chosen for this wave, skipped
+// when a candidate lands within a block of one. Falls back to the
+// original offset (the first location for this index) if none validates,
+// so a dungeon whose geometry the validator cannot read still spawns
+// its wave instead of dropping a member.
+export function chooseTrialSpawn(room,B,world,player,index,taken){
+  const locations=[[-2,-2],[2,2],[-2,2],[2,-2],[0,0]];
+  const fallback=locations[index%locations.length];
+  if(!world||!room)return {x:room.x+fallback[0]+.5,y:room.y+.05,z:room.z+fallback[1]+.5};
+  const floorY=Math.floor(room.y);
+  for(let k=0;k<locations.length;k++){
+    const [dx,dz]=locations[(index+k)%locations.length];
+    const x=room.x+dx+.5,z=room.z+dz+.5;
+    const bx=Math.floor(x),bz=Math.floor(z);
+    // Feet and headroom must be air, with solid floor underfoot: a
+    // candidate inside a pillar or wall cell, or over a hole, is
+    // rejected instead of spawning the mob sunk into the floor. A
+    // block table without a SOLID lookup (test doubles) falls back to
+    // "anything that is not air counts as floor".
+    if(world.getBlock(bx,floorY,bz)!==B.AIR)continue;
+    if(world.getBlock(bx,floorY+1,bz)!==B.AIR)continue;
+    const floorId=world.getBlock(bx,floorY-1,bz);
+    if(!(B.SOLID?!!B.SOLID[floorId]:floorId!==B.AIR))continue;
+    // Distinct from the spots already chosen for this wave.
+    if((taken||[]).some(t=>Math.hypot(t.x-x,t.z-z)<1.2))continue;
+    // A clear melee line of sight to the player: the spot must be on
+    // the player's side of any wall or pillar, not behind one.
+    if(player&&world.raycast){
+      const ex=x,ey=floorY+.85,ez=z;
+      const tx=player.x,ty=player.y+1.1,tz=player.z;
+      const ddx=tx-ex,ddy=ty-ey,ddz=tz-ez;
+      const d=Math.hypot(ddx,ddy,ddz);
+      if(d>1e-6&&world.raycast(ex,ey,ez,ddx/d,ddy/d,ddz/d,d))continue;
+    }
+    return {x,y:room.y+.05,z};
+  }
+  return {x:room.x+fallback[0]+.5,y:room.y+.05,z:room.z+fallback[1]+.5};
+}
 export function withinDungeonEntry(player,den,radius=6.5){
   if(!den||!player)return false;
   const door=dungeonEntrance(den);

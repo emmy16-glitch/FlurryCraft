@@ -674,13 +674,13 @@ test('regression: three rapid click-picked swings still kill the demo Frostling 
 });
 
 // --- Cache-bust + regressions ---
-test('round-10 imports are cache-busted at ?v=15', () => {
+test('round-10 imports are cache-busted at ?v=16', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=15/, 'the entry module is ?v=15');
+  assert.match(html, /js\/main\.js\?v=16/, 'the entry module is ?v=16');
   assert.doesNotMatch(html, /\?v=9/, 'no ?v=9 left in the page');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=15'/, 'the Lofi spot import is ?v=15');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=15'/, 'the trial-restart import is ?v=15');
-  assert.match(adventureSrc, /from '\.\/adventure-core\.js\?v=15'/, 'the adventure-core import is ?v=15');
+  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=16'/, 'the Lofi spot import is ?v=16');
+  assert.match(main, /from '\.\/trial-restart\.js\?v=16'/, 'the trial-restart import is ?v=16');
+  assert.match(adventureSrc, /from '\.\/adventure-core\.js\?v=16'/, 'the adventure-core import is ?v=16');
   assert.doesNotMatch(main, /\?v=9/, 'main.js has no stale ?v=9 import');
   assert.doesNotMatch(flurry, /\?v=9/, 'flurry.js has no stale ?v=9 import');
   assert.doesNotMatch(adventureSrc, /\?v=9/, 'adventure.js has no stale ?v=9 import');
