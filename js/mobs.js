@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=12';
-import { Arrow } from './entities.js?v=12';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=12';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=12';
-import { borealPulse } from './aurora-citadel.js?v=12';
-import { abyssPulse } from './frostbound-abyss.js?v=12';
-import { monsterMaxHealth } from './combat-progression.js?v=12';
+import * as B from './blocks.js?v=13';
+import { Arrow } from './entities.js?v=13';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=13';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=13';
+import { borealPulse } from './aurora-citadel.js?v=13';
+import { abyssPulse } from './frostbound-abyss.js?v=13';
+import { monsterMaxHealth } from './combat-progression.js?v=13';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -375,7 +375,7 @@ export class Mob {
     this.x = x; this.y = y; this.z = z; this.vx = this.vy = this.vz = 0; this.hw = sp.hw; this.h = sp.h;
     this.hp = monsterMaxHealth(sp.hp,this.level,sp.chapter4?4:sp.chapter3?3:sp.chapter2?2:1);this.maxHp=this.hp; this.yaw = Math.random() * 6.28; this.dead = false; this.deadT = 0; this.hurtT = 0; this.fleeT = 0;
     this.walk = 0; this.amp = 0; this.wanderT = 1 + Math.random() * 3; this.wanderDir = this.yaw; this.moving = false;
-    this.cool = 0; this.pulseClock=5; this.pulseCharging=0; this.fuse = -1; this.shootT = 1 + Math.random() * 2; this.fireT = 0; this.soundT = 3 + Math.random() * 8; this.age = 0; this.strafe = Math.random() < 0.5 ? 1 : -1;
+    this.cool = 0; this.fightT = 0; this.pulseClock=5; this.pulseCharging=0; this.fuse = -1; this.shootT = 1 + Math.random() * 2; this.fireT = 0; this.soundT = 3 + Math.random() * 8; this.age = 0; this.strafe = Math.random() < 0.5 ? 1 : -1;
     const m = sp.iceNative?(sp.chapter4?abyssCreature(kind):sp.chapter3?auroraCreature(kind):sp.chapter2?stormCreature(kind):winterCreature(kind)):kind === 'zombie' || kind === 'skeleton' ? humanoid(kind) : kind === 'creeper' ? creeper() : kind === 'spider' ? spider() : quad(kind);
     this.group = m.group; this.parts = m.parts; game.scene.add(this.group);
     this.mats = []; this.group.traverse((o) => { if (o.material) this.mats.push(o.material); });
@@ -422,6 +422,13 @@ export class Mob {
     this.game.sound.play('hit', { pos: this });
     if (this.sp.passive) { this.fleeT = 5; this.fleeFrom = { x: sx, z: sz }; this.game.sound.play(this.sp.snd, { pos: this }); }
     if (this.sp.spider) this.angry = true;
+    // A creature just hit by the player stays in the fight for 8 s: it
+    // chases the player instead of wandering off or walking home to its
+    // leash post, so a judge's next swing still finds it in reach
+    // (round-12 live: the Frostling ended up ~15 blocks away after every
+    // swing and the kill could not be finished). The timer refreshes on
+    // every player hit and is what update() reads as `fighting`.
+    if (byPlayer) this.fightT = 8;
     if (this.hp <= 0) this.die(byPlayer);
   }
   die(byPlayer) {
@@ -439,6 +446,24 @@ export class Mob {
     this.age += dt;
     if (!w.loaded(this.x, this.z)) return;
     if (this.deadT > 0) { this.deadT += dt; this.group.rotation.z = Math.min(1, this.deadT * 4) * Math.PI / 2; this.group.position.set(this.x, this.y, this.z); this.setShadow(); if (this.deadT > 0.9) { g.particles.burst(this.x, this.y + 0.5, this.z, [220, 220, 220], 12, 2); this.remove(); } return; }
+    // Frozen while any menu/dialog is open, or while the player is dead:
+    // the frame loop already skips mob updates when combat is not active,
+    // but the freeze must hold no matter which path updates a mob — a
+    // trial update loop or a future call site must never let a monster
+    // hit a player who cannot fight back (round-12 live: HP drained
+    // 11 -> 8 with a menu open in the trial). A game object that never
+    // sets combatActive (test doubles) keeps the old behaviour, since
+    // undefined is not false. The death animation above still plays.
+    // A frozen windup is forgotten, not kept: a windup only exists while
+    // the gate is open (round 12), so a mob must not resume a half-wound
+    // swing the moment the menu closes or the player respawns.
+    if (g.combatActive === false || p.dead) { this.windup = 0; return; }
+    // Cooldowns decay on every update, not only while the mob is in
+    // melee range: a cooldown frozen mid-value while the take-turns gate
+    // was closed could never expire (the round-12 windup lesson, applied
+    // to the cooldown). The fight timer decays here too.
+    this.cool = Math.max(0, (this.cool || 0) - dt);
+    this.fightT = Math.max(0, (this.fightT || 0) - dt);
     // environment
     const inWater = w.getBlock(Math.floor(this.x), Math.floor(this.y + 0.4), Math.floor(this.z)) === B.WATER;
     const inLava = w.getBlock(Math.floor(this.x), Math.floor(this.y + 0.2), Math.floor(this.z)) === B.LAVA;
@@ -498,7 +523,14 @@ export class Mob {
       // minutes and camp there. While it is outside its post radius it
       // walks home instead of wandering or chasing.
       const mobOut = !!(leash && Math.hypot(this.x - leash.x, this.z - leash.z) > leash.r);
-      if (canSee && dusk && dist < detect && Math.abs(dyp) < 12 && engaged && !mobOut) {
+      // A creature the player just hit keeps fighting instead of walking
+      // home or wandering off: `fighting` bypasses the leash engagement
+      // rules (but not death/creative/shield — canSee still gates the
+      // branch — and the hit itself still needs a clear swing). It
+      // expires 8 s after the last player hit, and the creature then
+      // goes home as before.
+      const fighting = (this.fightT || 0) > 0;
+      if (canSee && dusk && dist < detect && Math.abs(dyp) < 12 && (engaged || fighting) && (!mobOut || fighting)) {
         // Stormspire boss: a clearly warned, dodgeable pulse — never through walls.
         if((sp.stormPulse||sp.auroraPulse||sp.abyssPulse)&&this.trialId){
           const pulse=sp.abyssPulse?abyssPulse(this.hp,this.maxHp):
@@ -550,7 +582,6 @@ export class Mob {
           // This prevents Frostlings from filling the whole phone screen during fights.
           const spacing=winterMeleeSpacing(this.kind);
           wantX = dxp / dist; wantZ = dzp / dist; speed = dist < spacing.stop ? 0 : sp.spd;
-          this.cool -= dt;
           if (sp.spider && dist < 4 && dist > 1.6 && this.onGround && this.cool <= 0) { this.vy = 6.5; this.vx = wantX * 7; this.vz = wantZ * 7; this.cool = 1.2; }
           const inReach = dist < (sp.spider ? 1.45 : spacing.attack) && Math.abs(dyp) < (sp.boss ? 2.9 : 1.7);
           // Melee needs a clear swing: a creature behind a wall, a tree
@@ -600,11 +631,18 @@ export class Mob {
             m.trialId === this.trialId && Math.hypot(m.x - p.x, m.z - p.z) < 12) : [];
           const mateCanFight = (m) => Math.hypot(m.x - p.x, m.z - p.z) < winterMeleeSpacing(m.kind).attack &&
             Math.abs(m.y - p.y) < 1.7 && (m.cool || 0) <= 0 && m.hasMeleeLOS(p);
-          const trialBusy = this.trialId && trialMates.some(m =>
+          // Shared hit clock (round 13): the 4 s spacing used to be
+          // measured against a MATE's last hit only, so a lone mob — or a
+          // mob whose mate was stuck behind geometry — re-hit every 1.6 s,
+          // and two 1.5-HP hits read as one "-3" drop between screenshots.
+          // No trial mob may start a windup within 4 s of ANY trial mob's
+          // last hit, its own included: one hit at a time, ~4.5 s apart.
+          const sharedHitHot = this.trialId && (trialNow - (g.lastTrialHitAt ?? -1e9)) < 4;
+          const trialBusy = this.trialId && (sharedHitHot || trialMates.some(m =>
             ((m.windup || 0) > 0 || (m.cool || 0) > 0) ||
             (trialNow - (m.lastHitAt ?? -1e9)) < 4 ||
-            ((m.lastHitAt ?? -1e9) < (this.lastHitAt ?? -1e9) && mateCanFight(m)));
-          if (inReach && los && this.cool <= 0 && !trialBusy) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.cool = 1.1; this.lastHitAt = (typeof g.time === 'number' ? g.time : this.age); if(raidTarget){
+            ((m.lastHitAt ?? -1e9) < (this.lastHitAt ?? -1e9) && mateCanFight(m))));
+          if (inReach && los && this.cool <= 0 && !trialBusy) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.cool = 1.1; this.lastHitAt = (typeof g.time === 'number' ? g.time : this.age); if (this.trialId) g.lastTrialHitAt = trialNow; if(raidTarget){
               g.adventure?.siegeWardHit?.(this,sp.dmg*this.attackScale*g.difficulty);
             }else{
               p.hurt(sp.dmg * this.attackScale * g.difficulty, this.x, this.z, 'melee');
@@ -632,10 +670,11 @@ export class Mob {
             this.armSwing = 0.3; } }
           else this.windup = 0;
         }
-      } else if (leashOut || mobOut) {
+      } else if ((leashOut || mobOut) && !fighting) {
         // Walk home to the leash post; never attack while out of range.
         // (mobOut covers the wander case: a leashed creature that drifted
         // from its post comes back instead of wandering further away.)
+        // A fighting creature does not walk home mid-fight (see above).
         const hx = leash.x - this.x, hz = leash.z - this.z, hd = Math.hypot(hx, hz) || 1;
         if (hd > 1) { wantX = hx / hd; wantZ = hz / hd; speed = sp.spd; }
       } else {

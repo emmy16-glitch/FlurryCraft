@@ -4,25 +4,25 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds }
-from './adventure-core.js?v=12';
+from './adventure-core.js?v=13';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=12';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=12';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=12';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=13';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=13';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=13';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=12';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=13';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=12';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=13';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=12';
+  from './stormspire-dungeon.js?v=13';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=12';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=13';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=12';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=13';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -88,7 +88,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   let pendingFrostEntry=false;
   let trial=null,nextRun=0,levelNoticeTime=0,lastTargetStamp='',lastTouchMode='';
   let entryLabel='',lastDungeonStatus='';
-  let recoveryCooldown=0,vitalsTick=0,lastVitals='';
+  let recoveryCooldown=0,lastVitals='';
   let siege=null,siegeCounter=0,wardFireAcc=0,wardCooldowns=new Map();
   let stormPending=false,stormBuildPlan=[],stormBuildIndex=0,entryChapter='frost';
   let auroraPending=false,auroraBuildPlan=[],auroraBuildIndex=0;
@@ -241,7 +241,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     buildPlan=[];buildIndex=0;stormBuildPlan=[];stormBuildIndex=0;
     auroraBuildPlan=[];auroraBuildIndex=0;abyssBuildPlan=[];abyssBuildIndex=0;nextRun++;levelNoticeTime=0;hitTimer=0;levelNotice.hidden=true;
     enemyHUD.hidden=true;entryButton.style.display='none';dungeonStatus.style.display='none';
-    lastTargetStamp='';recoveryCooldown=0;vitalsTick=0;lastVitals='';vitals.style.display='none';siegeHUD.style.display='none';refreshPill();}
+    lastTargetStamp='';recoveryCooldown=0;lastVitals='';vitals.style.display='none';siegeHUD.style.display='none';refreshPill();}
   function resetWorld(isNew){
     world=game.world;pendingFrostEntry=false;
     if(isNew&&!game.player.creative&&!progress.den){
@@ -829,6 +829,13 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     if(!trial)return;
     for(const mob of trial.remaining){if(!mob.dead)mob.remove();}
     trial=null;restartGrace=false;restartDoor=null;graceT=0;graceDeadline=0;entranceDeadline=0;graceShield.style.display='none';refreshPill();
+    // A stopped trial must never be resurrected by the trial-restart key:
+    // the key is the record of the last save made mid-trial, and this
+    // trial is over — above all when it ended because the player died.
+    // finishTrial already cleared it; stopTrial did not, so a manual
+    // mid-trial save resurrected the run on the next reload and the
+    // player "respawned" at the dungeon entrance instead of spawn.
+    game.clearTrialRestartKey?.();
     if(reason)notify(game,reason);
   }
   function startTrial(chapter='frost'){
@@ -1237,24 +1244,30 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   function update(dt){
     if(game.player.dead&&siege)stopSiege('You fell defending your castle · Defense lost');
     if(game.player.dead&&trial)stopTrial('Dungeon run ended on player death');
+    // Death cancels a queued dungeon entry too: a player who asked to
+    // enter while the rooms were still building, then died before the
+    // entry fired, must not be yanked into the trial the moment they
+    // respawn — the entry was part of the run that just ended.
+    if(game.player.dead)pendingFrostEntry=false;
     const play=game.state==='play'&&!game.paused&&!game.player.dead&&!isInterfaceBusy();
     const unobstructed=play&&!game.ui.isOpen;
     pill.style.display=unobstructed&&!game.player.creative?'flex':'none';
     vitals.style.display=unobstructed&&!game.player.creative?'block':'none';
-    // The vitals text refreshes even while a menu is open: it used to
-    // freeze at the pre-menu value (22/24) while the hearts kept updating
-    // every frame (20/24), so the two disagreed. The panel is hidden
-    // while a menu is open, so refreshing here is invisible until it
-    // reappears — with the current value. It also refreshes after
-    // death: the round-9 live death screen showed "1/24" while all
-    // hearts were black, because the refresh was gated on !dead and
-    // froze at the last pre-death value while the hearts kept going
-    // to 0. (State stays 'play' while dead and the frame loop keeps
-    // calling update(), so this block still runs while dead.)
+    // The vitals text refreshes every frame, on the same frame as the
+    // hearts: it used to refresh at most every 0.18 s (and far slower on
+    // a heavy page, where frame dt clamps to 0.05 s), so the text lagged
+    // the hearts by a tick after every hit or heal while the hearts had
+    // already moved. The signature check inside refreshVitals already
+    // skips redundant DOM writes, so refreshing every frame costs one
+    // string comparison. It also refreshes after death: the round-9 live
+    // death screen showed "1/24" while all hearts were black, because
+    // the refresh was gated on !dead and froze at the last pre-death
+    // value while the hearts kept going to 0. (State stays 'play' while
+    // dead and the frame loop keeps calling update(), so this block
+    // still runs while dead.)
     if(game.state==='play'){
       recoveryCooldown=Math.max(0,recoveryCooldown-dt);
-      vitalsTick-=dt;
-      if(vitalsTick<=0){refreshVitals();vitalsTick=.18;}
+      refreshVitals();
     }
     // Trial-restart spawn protection. Entrance safe zone: while a
     // restarted trial is armed and the player stands at the restart

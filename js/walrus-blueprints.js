@@ -1,7 +1,7 @@
 // Optional Walrus TESTNET storage for player-created public building blueprints.
 // Never uploads entire worlds, inventory, private data or wallet secrets.
 // Walrus blobs are public, and are NOT NFTs or proof of legal ownership.
-import {canonicalBytes,parseOnchainContent,hashBytes} from './sui-market-core.js?v=12';
+import {canonicalBytes,parseOnchainContent,hashBytes} from './sui-market-core.js?v=13';
 
 export const WALRUS_TESTNET_AGGREGATOR='https://aggregator.walrus-testnet.walrus.space';
 export const WALRUS_TESTNET_PUBLISHER='https://publisher.walrus-testnet.walrus.space';

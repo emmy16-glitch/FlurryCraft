@@ -531,7 +531,7 @@ test('the round-8 Lofi spot was actually hidden behind the shack wall', () => {
   // The new spot replaces it in flurry.js, not a hardcoded coordinate.
   assert.match(flurry, /chooseLofiSpot\(\{world:w,spawn:p\.spawn,shack:\{x:baseX,z:baseZ\}\}\)/,
     'onWorldReady places Lofi via chooseLofiSpot');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=12'/, 'flurry imports the Lofi spot module');
+  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=13'/, 'flurry imports the Lofi spot module');
 });
 
 test('the demo Frostling still finds a spot with the new Lofi position', () => {
@@ -546,12 +546,12 @@ test('the demo Frostling still finds a spot with the new Lofi position', () => {
 });
 
 // --- Cache-bust + regressions ---
-test('round-9 imports are cache-busted at ?v=12', () => {
+test('round-9 imports are cache-busted at ?v=13', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=12/, 'the entry module is ?v=12');
+  assert.match(html, /js\/main\.js\?v=13/, 'the entry module is ?v=13');
   assert.doesNotMatch(html, /\?v=9/, 'no ?v=9 left in the page');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=12'/, 'the new Lofi spot import is ?v=12');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=12'/, 'the trial-restart import is ?v=12');
+  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=13'/, 'the new Lofi spot import is ?v=13');
+  assert.match(main, /from '\.\/trial-restart\.js\?v=13'/, 'the trial-restart import is ?v=13');
   assert.doesNotMatch(main, /\?v=9/, 'main.js has no stale ?v=9 import');
   assert.doesNotMatch(flurry, /\?v=9/, 'flurry.js has no stale ?v=9 import');
   assert.doesNotMatch(adventureSrc, /\?v=9/, 'adventure.js has no stale ?v=9 import');
@@ -567,7 +567,7 @@ test('round 6/7/8 regressions still hold: tour auto-save, map default zoom, grou
   assert.match(readFileSync('js/hotbar-select.js', 'utf8'), /normalizeHotbarSelection/,
     'hotbar normalisation still exists');
   assert.match(mobsSrc, /shouldWarnUnseenAttack\(dot, los\)/, 'the behind-you warning gate is still wired');
-  assert.match(main, /const combatActive = active && !ui\.isOpen && !quickMenuOpen;/,
+  assert.match(main, /const combatActive = active && !ui\.isOpen && !quickMenuOpen && !game\.tourActive && !player\.dead;/,
     'mob updates are still gated while a UI is open');
   assert.match(adventureSrc, /graceInfo/, 'the grace accessor is exported for live checks');
 });

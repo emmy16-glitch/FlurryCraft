@@ -77,15 +77,17 @@ test('real Player guards a frontal monster hit but not a rear hit or fall',()=>{
   p.x=0;p.z=0;p.yaw=0;p.creative=false;
   p.guarding=true;p.guardElapsed=.1;p.guardStamina=100;
   p.hurt(10,0,-2,'melee');
-  assert.equal(p.health,22.5);
+  // A perfect parry cuts a 10-HP hit to 1.5, which lands as whole HP:
+  // health stays on whole hearts now (round 13), so the chip rounds to 2.
+  assert.equal(p.health,22);
   assert.equal(p.guardStamina,65);
   assert.ok(history.includes('✦ Perfect Parry!'));
   p.invuln=0;
   p.hurt(5,0,2,'melee');
-  assert.equal(p.health,17.5);
+  assert.equal(p.health,17);
   p.invuln=0;
   p.hurt(3);
-  assert.equal(p.health,14.5);
+  assert.equal(p.health,14);
 });
 
 test('real Player breaks guard when stamina cannot cover a hit and resets on respawn',()=>{

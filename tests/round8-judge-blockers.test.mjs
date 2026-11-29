@@ -415,17 +415,17 @@ test('displayHealth is the single whole-heart number: text and hearts agree for 
   assert.match(uiSrc, /displayHealth\(p\)/, 'the HUD hearts and text both read displayHealth');
 });
 
-test('player hurt quantizes damage to half hearts, so health never lands between heart steps', () => {
+test('player hurt quantizes damage to whole hearts, so health never lands between heart steps', () => {
   const game = {adventure: {level: 1}, sound: {play() {}}, ui: {}};
   const p = new Player(game);
   p.health = 24;
   p.hurt(1.3); p.invuln = 0; // a hit grants 0.5 s invulnerability; clear it between test hits
-  assert.equal(p.health, 22.5, '1.3 damage becomes 1.5 (half-heart grid)');
+  assert.equal(p.health, 23, '1.3 damage becomes 1 (whole-heart grid)');
   p.hurt(0.4); p.invuln = 0;
-  assert.equal(p.health, 22, '0.4 damage becomes the 0.5 minimum');
+  assert.equal(p.health, 22, '0.4 damage becomes the 1 minimum');
   p.hurt(2.25);
-  assert.equal(p.health, 19.5, '2.25 damage becomes 2.5');
-  assert.match(playerSrc, /Math\.round\(dmg \* 2\) \/ 2/, 'hurt quantizes after armor/ward/guard scaling');
+  assert.equal(p.health, 20, '2.25 damage becomes 2');
+  assert.match(playerSrc, /Math\.round\(dmg\)/, 'hurt quantizes after armor/ward/guard scaling');
 });
 
 // --- Issue 4: hotbar selection can never rest on an empty slot ---
@@ -488,7 +488,7 @@ test('Lofi now stands beside the shack, outside his own talk radius from spawn',
   // (clear LOS from spawn, walkable path, outside the talk radius).
   assert.ok(flurry.includes('chooseLofiSpot({world:w,spawn:p.spawn,shack:{x:baseX,z:baseZ}})'),
     'Lofi idle spot is chosen by chooseLofiSpot');
-  assert.ok(flurry.includes("from './lofi-spot.js?v=12'"), 'flurry imports the Lofi spot module');
+  assert.ok(flurry.includes("from './lofi-spot.js?v=13'"), 'flurry imports the Lofi spot module');
   // Frostlings are no longer near-white: distinct from Lofi's fur.
   assert.ok(mobsSrc.includes('skin([158,198,236]'), 'Frostling fur is cold ice-blue, not near-white');
   assert.ok(!mobsSrc.includes('skin([183,227,239]'), 'the old near-white Frostling fur is gone');
@@ -633,13 +633,13 @@ test('reach is still enforced: a Frostling at 6+ blocks takes no damage, but the
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('round-8 imports are cache-busted at ?v=12', () => {
+test('round-8 imports are cache-busted at ?v=13', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=12/, 'the entry module is ?v=12');
+  assert.match(html, /js\/main\.js\?v=13/, 'the entry module is ?v=13');
   assert.doesNotMatch(html, /\?v=7/, 'no ?v=7 left in the page');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=12'/, 'the new trial-restart import is ?v=12');
-  assert.match(main, /from '\.\/hotbar-select\.js\?v=12'/, 'the hotbar-cycle import is ?v=12');
-  assert.match(mobsSrc, /from '\.\/combat-targeting\.js\?v=12'/, 'the widened warning-gate import is ?v=12');
+  assert.match(main, /from '\.\/trial-restart\.js\?v=13'/, 'the new trial-restart import is ?v=13');
+  assert.match(main, /from '\.\/hotbar-select\.js\?v=13'/, 'the hotbar-cycle import is ?v=13');
+  assert.match(mobsSrc, /from '\.\/combat-targeting\.js\?v=13'/, 'the widened warning-gate import is ?v=13');
   assert.doesNotMatch(main, /\?v=7/, 'main.js has no stale ?v=7 import');
   assert.doesNotMatch(flurry, /\?v=7/, 'flurry.js has no stale ?v=7 import');
 });
@@ -653,6 +653,6 @@ test('round 6/7 regressions: map default zoom, Return to Spawn lands grounded wi
   assert.match(flurry, /flying=false/, 'rescue/Return to Spawn turns flight off');
   assert.match(main, /fallDist=0/, 'Return to Spawn resets fall distance');
   assert.match(flurry, /stopTrial\?\.\('Returned to spawn/, 'rescue ends the trial so its labels do not linger');
-  assert.match(main, /const combatActive = active && !ui\.isOpen && !quickMenuOpen;/,
+  assert.match(main, /const combatActive = active && !ui\.isOpen && !quickMenuOpen && !game\.tourActive && !player\.dead;/,
     'mob updates are gated while a UI is open');
 });

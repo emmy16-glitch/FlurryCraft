@@ -111,8 +111,8 @@ test('labels are drawn in a second pass after every dot, so no dot can cover lab
 });
 
 // --- Issue 2: no damage while a menu or panel is open -------------------
-test('combat freezes while any interface is open (pause, modal, quick menu, dialog)', () => {
-  assert.match(main, /const combatActive = active && !ui\.isOpen && !quickMenuOpen;/,
+test('combat freezes while any interface is open (pause, modal, quick menu, dialog, tour, death)', () => {
+  assert.match(main, /const combatActive = active && !ui\.isOpen && !quickMenuOpen && !game\.tourActive && !player\.dead;/,
     'mob updates are gated on paused/modal/dialog/quick-menu');
   const combatBlock = main.indexOf('if (combatActive)');
   const mobLoop = main.indexOf('m.update(dt)', combatBlock);
@@ -313,15 +313,15 @@ test('round 6 fixes are still wired: tour auto-save, calm drag, trial labels, sl
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('every game import is cache-busted at ?v=12', () => {
+test('every game import is cache-busted at ?v=13', () => {
   const html = read('index.html');
-  assert.match(html, /js\/main\.js\?v=12/, 'the entry module is ?v=12');
+  assert.match(html, /js\/main\.js\?v=13/, 'the entry module is ?v=13');
   assert.doesNotMatch(html, /\?v=7/, 'no ?v=7 left in the page');
   for (const f of ['js/main.js', 'js/flurry.js', 'js/player.js', 'js/mobs.js',
     'js/adventure.js', 'js/explorer-map.js', 'js/explorer-map-core.js',
     'js/combat-targeting.js', 'js/hotbar-select.js']) {
     assert.doesNotMatch(read(f), /\?v=7/, f + ' has no stale ?v=7 import');
   }
-  assert.match(read('js/main.js'), /combat-targeting\.js\?v=12/, 'the new pick import is ?v=12');
-  assert.match(read('js/flurry.js'), /hotbar-select\.js\?v=12/, 'the new hotbar import is ?v=12');
+  assert.match(read('js/main.js'), /combat-targeting\.js\?v=13/, 'the new pick import is ?v=13');
+  assert.match(read('js/flurry.js'), /hotbar-select\.js\?v=13/, 'the new hotbar import is ?v=13');
 });

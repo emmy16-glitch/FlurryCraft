@@ -289,9 +289,11 @@ test('issue 1 — a stuck mate behind geometry still cannot silence the trial', 
   const mB = new Mob(game, 'frostling', p.x + 10, p.y + 1.5, p.z, {level: 2, trialId: 999});
   game.mobs = [mA, mB];
   // mB is never updated (wedged behind geometry, never fights); mA
-  // must keep fighting on its own cycle anyway.
-  const sim = runTrialSim(fight, [mA], 12);
-  assert.ok(sim.hitTimes.length >= 4, 'the in-reach Frostling must keep fighting despite a stuck mate, hits ' + sim.hitTimes.length + ' in 12 s');
+  // must keep fighting on its own cycle anyway. Round 13: the 4 s
+  // spacing is a shared clock, so a lone mob hits about once every
+  // 4.5 s — 16 s gives it room for 4+ hits, where 12 s only fits 3.
+  const sim = runTrialSim(fight, [mA], 16);
+  assert.ok(sim.hitTimes.length >= 4, 'the in-reach Frostling must keep fighting despite a stuck mate, hits ' + sim.hitTimes.length + ' in 16 s');
   assert.ok(p.health < 24, 'the fight actually lands damage');
 });
 test('issue 1 — trial fairness still holds with the fixed gate (60 s)', () => {
@@ -455,9 +457,9 @@ test('issue 5 — guarding is true only while the guard key is held', () => {
   assert.equal(p.guarding, false, 'no guard input means no guarding (a camera drag never guards)');
 });
 
-// --- Cache-bust ?v=12 ---
-test('round-12 imports are cache-busted at ?v=12', () => {
-  assert.match(html, /js\/main\.js\?v=12/, 'the entry module is ?v=12');
+// --- Cache-bust ?v=13 ---
+test('round-12 imports are cache-busted at ?v=13', () => {
+  assert.match(html, /js\/main\.js\?v=13/, 'the entry module is ?v=13');
   assert.doesNotMatch(html, /\?v=11/, 'no ?v=11 left in the page');
   assert.doesNotMatch(main, /\?v=11/, 'main.js has no stale ?v=11 import');
   assert.doesNotMatch(flurry, /\?v=11/, 'flurry.js has no stale ?v=11 import');

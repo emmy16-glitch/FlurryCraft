@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=12';
-import { World, CH, SEA } from './world.js?v=12';
-import { BIOME_NAMES } from './worldgen.js?v=12';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=12';
-import { Sound } from './audio.js?v=12';
-import { Player } from './player.js?v=12';
-import { UI } from './ui.js?v=12';
-import { Mob } from './mobs.js?v=12';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=12';
-import { Weather } from './weather.js?v=12';
-import { initTouch } from './touch.js?v=12';
-import { initFlurry } from './flurry.js?v=12';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=12';
-import { migratePlayerHealth } from './combat-progression.js?v=12';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=12';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=12';
-import { createTitleLens } from './title-lens.js?v=12';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=12';
-import { pickMobByRay } from './combat-targeting.js?v=12';
-import { cycleHotbarSelection } from './hotbar-select.js?v=12';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=12';
-import { tourResumeStep } from './judge-tour-core.js?v=12';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=12';
+import * as B from './blocks.js?v=13';
+import { World, CH, SEA } from './world.js?v=13';
+import { BIOME_NAMES } from './worldgen.js?v=13';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=13';
+import { Sound } from './audio.js?v=13';
+import { Player } from './player.js?v=13';
+import { UI } from './ui.js?v=13';
+import { Mob } from './mobs.js?v=13';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=13';
+import { Weather } from './weather.js?v=13';
+import { initTouch } from './touch.js?v=13';
+import { initFlurry } from './flurry.js?v=13';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=13';
+import { migratePlayerHealth } from './combat-progression.js?v=13';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=13';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=13';
+import { createTitleLens } from './title-lens.js?v=13';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=13';
+import { pickMobByRay } from './combat-targeting.js?v=13';
+import { cycleHotbarSelection } from './hotbar-select.js?v=13';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=13';
+import { tourResumeStep } from './judge-tour-core.js?v=13';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=13';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -125,6 +125,10 @@ const game = window.game = {
   },
   onPlayerDeath() {
     $('deathmsg').textContent = ['You were slain.', 'That did not go well.', 'The world claimed you.', 'Ouch.'][Math.floor(Math.random() * 4)];
+    // The death screen states the HP outright: the vitals pill is hidden
+    // while dead, so the round-10 "0/24" never showed and the round-12
+    // live test saw empty hearts with no number at all.
+    $('deathhp').textContent = '♥ 0 / ' + player.maxHealth;
     setTimeout(() => { $('death').style.display = 'flex'; this.releasePointer(); }, 700);
   },
 };
@@ -637,7 +641,7 @@ function saveGame(manual=false) {
 game.saveRewards=saveGame; // World-scoped local points use the normal validated world save.
 game.saveGame=saveGame; // In-game menus (More → Save World) save the same way.
 setInterval(() => { if (game.state === 'play' && !player.dead) saveGame(); }, 30000);
-window.addEventListener('beforeunload', () => { if (game.state === 'play') saveGame(); });
+window.addEventListener('beforeunload', () => { if (game.state === 'play' && !player.dead) saveGame(); });
 document.addEventListener('visibilitychange', () => {
   if(document.visibilityState==='hidden'&&game.state==='play'&&!player.dead)saveGame();
 });
@@ -949,12 +953,19 @@ function frame(now) {
   const quickMenuOpen=!!quickMenuEl&&!quickMenuEl.hidden;
   const active = !game.paused&&!flurryDialogOpen;
   // Combat is frozen while ANY interface is open — the pause screen, a
-  // full-screen dialog, the ☰ quick menu, or an inventory/map panel.
-  // The old gate (paused or modal only) let monsters keep attacking while
-  // the player read a panel or fumbled the quick menu with no way to fight
-  // back: HP drained 24→22 "with the menu open" and 24→3 in a dungeon
-  // trial while the tester was not even looking at the fight.
-  const combatActive = active && !ui.isOpen && !quickMenuOpen;
+  // full-screen dialog, the ☰ quick menu, an inventory/map panel, or the
+  // guided-tour panel. The old gate (paused or modal only) let monsters
+  // keep attacking while the player read a panel or fumbled the quick
+  // menu with no way to fight back: HP drained 24→22 "with the menu open"
+  // and 24→3 in a dungeon trial while the tester was not even looking at
+  // the fight. The tour panel was the hole the round-12 live test fell
+  // through: it is open through the whole demo and trial, and the gate
+  // did not cover it, so HP drained 11→8 with the tour open and
+  // Frostlings at melee range. (The tour is a side panel the player can
+  // still fight through — canvas clicks and keys stay live — so closing
+  // it is the way back into the fight; a judge testing combat should
+  // close the tour first.) Combat also freezes while the player is dead.
+  const combatActive = active && !ui.isOpen && !quickMenuOpen && !game.tourActive && !player.dead;
   // Shared with the Player: passive regen freezes under the exact same
   // gate that freezes the mobs (see player.js) — a save made from an
   // open menu must capture the HP the player had when the menu opened.

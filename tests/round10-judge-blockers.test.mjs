@@ -422,8 +422,11 @@ test('a lone trial Frostling still attacks on its own cycle — the trial is sta
   const fight = buildTrialFight();
   const {p} = fight;
   const m = new Mob(fight.game, 'frostling', p.x, p.y + 0.05, p.z - 2.5, {level: 2, trialId: 'test-trial'});
-  const {hitTimes} = runTrialSim(fight, [m], 12);
-  assert.ok(hitTimes.length >= 4, 'one Frostling alone lands ' + hitTimes.length + ' hits in 12 s (a ~1.6 s cycle), not zero');
+  // Round 13: the 4 s spacing is a shared clock (any trial mob's last
+  // hit), so a lone mob hits about once every 4.5 s instead of every
+  // 1.6 s — 20 s gives it room for 4+ hits on its own cycle.
+  const {hitTimes} = runTrialSim(fight, [m], 20);
+  assert.ok(hitTimes.length >= 4, 'one Frostling alone lands ' + hitTimes.length + ' hits in 20 s (a ~4.5 s cycle), not zero');
   assert.match(mobsSrc, /this\.cool = 1\.1;/, 'the attack cooldown is unchanged');
   assert.match(mobsSrc, /frostling: \{hw:\.30,h:1\.30,hp:12,spd:2\.35,snd:'zombie',drops:\[\[B\.FROST_SHARD,0,2\]\],dmg:1\.25/,
     'Frostling HP 12 / damage 1.25 are unchanged');
@@ -663,13 +666,13 @@ test('regression: three rapid click-picked swings still kill the demo Frostling 
 });
 
 // --- Cache-bust + regressions ---
-test('round-10 imports are cache-busted at ?v=12', () => {
+test('round-10 imports are cache-busted at ?v=13', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=12/, 'the entry module is ?v=12');
+  assert.match(html, /js\/main\.js\?v=13/, 'the entry module is ?v=13');
   assert.doesNotMatch(html, /\?v=9/, 'no ?v=9 left in the page');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=12'/, 'the Lofi spot import is ?v=12');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=12'/, 'the trial-restart import is ?v=12');
-  assert.match(adventureSrc, /from '\.\/adventure-core\.js\?v=12'/, 'the adventure-core import is ?v=12');
+  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=13'/, 'the Lofi spot import is ?v=13');
+  assert.match(main, /from '\.\/trial-restart\.js\?v=13'/, 'the trial-restart import is ?v=13');
+  assert.match(adventureSrc, /from '\.\/adventure-core\.js\?v=13'/, 'the adventure-core import is ?v=13');
   assert.doesNotMatch(main, /\?v=9/, 'main.js has no stale ?v=9 import');
   assert.doesNotMatch(flurry, /\?v=9/, 'flurry.js has no stale ?v=9 import');
   assert.doesNotMatch(adventureSrc, /\?v=9/, 'adventure.js has no stale ?v=9 import');

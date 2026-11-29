@@ -1,12 +1,20 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=12';
-import { Arrow } from './entities.js?v=12';
-import { assistedMeleeTarget } from './combat-targeting.js?v=12';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=12';
+import * as B from './blocks.js?v=13';
+import { Arrow } from './entities.js?v=13';
+import { assistedMeleeTarget } from './combat-targeting.js?v=13';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=13';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=12';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=13';
 
 const REACH = 5.0;
+// Earned progress is not loot to lose on death: a Frost Shard (and the
+// other trial/crafting currencies) dropped at the death spot is left
+// where the player died, the respawn is elsewhere, the autosave then
+// persists the emptied inventory, and the dropped stack despawns after
+// 300 s — so death silently reverses earned progress (round-12 live: a
+// shard went 1 -> 0 with no spend action). These stay in the inventory;
+// everything else still drops as before.
+const KEPT_ON_DEATH = new Set([B.FROST_SHARD, B.FROST_BRICK, B.AURORA_CRYSTAL, B.ABYSS_CRYSTAL]);
 export class Player {
   constructor(game) {
     this.game = game;
@@ -85,12 +93,16 @@ export class Player {
         this.game.rewards?.recordParry?.();
       }
     }
-    // Health stays on the half-heart grid: armor, ward and guard scaling
-    // used to leave fractional HP (e.g. 21.5), and the two HUD renderings
-    // rounded it differently — the vitals text showed "22 / 24" while the
-    // hearts showed 10 full / 2 empty (20/24). A hit that still deals
-    // damage always deals at least half a heart.
-    dmg = Math.max(dmg > 0 ? 0.5 : 0, Math.round(dmg * 2) / 2);
+    // Health stays on whole hearts: damage used to sit on the half-heart
+    // grid (a 1.32-HP Frostling hit dealt 1.5), and the vitals text (ceil)
+    // then read 1 higher than a reader counting full hearts — "8 / 24"
+    // against 3 full hearts — after every mob hit. A damaging hit always
+    // deals at least 1 HP; a blocked hit that rounds to nothing is
+    // negated outright (a parried blow deals no chip).
+    const rawDmg = dmg;
+    dmg = Math.round(dmg);
+    if (dmg < 0) dmg = 0;
+    if (rawDmg > 0 && dmg === 0 && !guard.blocked) dmg = 1;
     this.health -= dmg; this.invuln = 0.5; this.hurtFlash = guard.blocked ? .22 : .5;
     if (Number.isFinite(sx)&&Number.isFinite(sz)) {
       const dx=this.x-sx,dz=this.z-sz,d=Math.hypot(dx,dz)||1;
@@ -105,7 +117,7 @@ export class Player {
   die() {
     this.dead = true;
     const g = this.game;
-    for (let i = 0; i < 36; i++) { const s = this.inv[i]; if (s) { g.spawnItem(s.id, s.n, this.x, this.y + 1, this.z, s.d); this.inv[i] = null; } }
+    for (let i = 0; i < 36; i++) { const s = this.inv[i]; if (s && !KEPT_ON_DEATH.has(s.id)) { g.spawnItem(s.id, s.n, this.x, this.y + 1, this.z, s.d); this.inv[i] = null; } }
     for (let i = 0; i < 4; i++) { const s = this.armor[i]; if (s) { g.spawnItem(s.id, 1, this.x, this.y + 1, this.z, s.d); this.armor[i] = null; } }
     g.ui.dirtyInv = true; g.onPlayerDeath();
   }

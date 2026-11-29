@@ -547,7 +547,10 @@ test('issue 5 — a stuck mate can no longer silence the trial', () => {
     if (p.health < before) hits++;
   };
   const dt = 0.05;
-  for (let t = 0; t < 12; t += dt) {
+  // Round 13: the 4 s spacing is a shared clock, so a lone mob hits
+  // about once every 4.5 s — 16 s gives it room for 4+ hits on its own
+  // cycle, where 12 s only fits 3.
+  for (let t = 0; t < 16; t += dt) {
     game.time = t;
     p.update(dt, {fwd: 0, strafe: 0});
     if (!mA.dead) {
@@ -555,7 +558,7 @@ test('issue 5 — a stuck mate can no longer silence the trial', () => {
       mA.update(dt);
     }
   }
-  assert.ok(hits >= 4, 'the in-reach Frostling must keep fighting despite a stuck mate, hits ' + hits + ' in 12 s');
+  assert.ok(hits >= 4, 'the in-reach Frostling must keep fighting despite a stuck mate, hits ' + hits + ' in 16 s');
   assert.ok(p.health < 24, 'the fight actually lands damage');
 });
 test('issue 5 — trial Frostlings close to melee in the real dungeon', () => {
@@ -710,10 +713,10 @@ test('issue 6 — the pill, text and minimap label agree live (DOM)', () => {
   } finally { globalThis.document = priorDoc; }
 });
 
-// --- Cache-bust ?v=12 ---
-test('round-11 imports are cache-busted at ?v=12', () => {
+// --- Cache-bust ?v=13 ---
+test('round-11 imports are cache-busted at ?v=13', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=12/, 'the entry module is ?v=12');
+  assert.match(html, /js\/main\.js\?v=13/, 'the entry module is ?v=13');
   assert.doesNotMatch(html, /\?v=11/, 'no ?v=11 left in the page');
   assert.doesNotMatch(main, /\?v=11/, 'main.js has no stale ?v=11 import');
   assert.doesNotMatch(flurry, /\?v=11/, 'flurry.js has no stale ?v=11 import');
