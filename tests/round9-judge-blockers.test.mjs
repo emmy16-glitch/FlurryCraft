@@ -244,6 +244,10 @@ test('trial restart: entrance safe zone holds HP for 30 s while the player stand
     h1.game.player.x = d.x + .5; h1.game.player.z = d.z - 6.5;
     h1.adventure.open();
     h1.panel.findButton('Enter Dungeon').listeners.click();
+    // Two-phase entry (round 14): the panel click only takes the player
+    // to the gate — one frame arms the gate button, which starts the trial.
+    stepFrame(h1, 0.02);
+    h1.document.getElementById('fcDungeonEntry').listeners.click({preventDefault(){},stopPropagation(){}});
     assert.ok(h1.adventure.trialSnapshot(), 'trial is active');
     h1.game.player.health = 20;
     const snap = h1.adventure.trialSnapshot();
@@ -312,6 +316,10 @@ test('trial restart: entering the trial grants a visible 6 s grace that actually
     h1.game.player.x = d.x + .5; h1.game.player.z = d.z - 6.5;
     h1.adventure.open();
     h1.panel.findButton('Enter Dungeon').listeners.click();
+    // Two-phase entry (round 14): the panel click only takes the player
+    // to the gate — one frame arms the gate button, which starts the trial.
+    stepFrame(h1, 0.02);
+    h1.document.getElementById('fcDungeonEntry').listeners.click({preventDefault(){},stopPropagation(){}});
     h1.game.player.health = 20;
     const snap = h1.adventure.trialSnapshot();
     const save1 = buildSave({trial: snap, hp: 20, x: h1.game.player.x, y: h1.game.player.y, z: h1.game.player.z});
@@ -330,6 +338,10 @@ test('trial restart: entering the trial grants a visible 6 s grace that actually
       // The player clicks "Enter Frost Ruins": the trial restarts.
       h2.adventure.open();
       h2.panel.findButton('Enter Dungeon').listeners.click();
+      // Two-phase entry (round 14): the panel click only takes the player
+      // to the gate — one frame arms the gate button, which starts the trial.
+      stepFrame(h2, 0.02);
+      h2.document.getElementById('fcDungeonEntry').listeners.click({preventDefault(){},stopPropagation(){}});
       assert.ok(h2.adventure.trialSnapshot(), 'trial restarted');
       const info = h2.adventure.graceInfo();
       assert.equal(info.entranceSafe, false, 'entering consumes the safe zone');
@@ -531,7 +543,7 @@ test('the round-8 Lofi spot was actually hidden behind the shack wall', () => {
   // The new spot replaces it in flurry.js, not a hardcoded coordinate.
   assert.match(flurry, /chooseLofiSpot\(\{world:w,spawn:p\.spawn,shack:\{x:baseX,z:baseZ\}\}\)/,
     'onWorldReady places Lofi via chooseLofiSpot');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=13'/, 'flurry imports the Lofi spot module');
+  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=14'/, 'flurry imports the Lofi spot module');
 });
 
 test('the demo Frostling still finds a spot with the new Lofi position', () => {
@@ -546,12 +558,12 @@ test('the demo Frostling still finds a spot with the new Lofi position', () => {
 });
 
 // --- Cache-bust + regressions ---
-test('round-9 imports are cache-busted at ?v=13', () => {
+test('round-9 imports are cache-busted at ?v=14', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=13/, 'the entry module is ?v=13');
+  assert.match(html, /js\/main\.js\?v=14/, 'the entry module is ?v=14');
   assert.doesNotMatch(html, /\?v=9/, 'no ?v=9 left in the page');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=13'/, 'the new Lofi spot import is ?v=13');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=13'/, 'the trial-restart import is ?v=13');
+  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=14'/, 'the new Lofi spot import is ?v=14');
+  assert.match(main, /from '\.\/trial-restart\.js\?v=14'/, 'the trial-restart import is ?v=14');
   assert.doesNotMatch(main, /\?v=9/, 'main.js has no stale ?v=9 import');
   assert.doesNotMatch(flurry, /\?v=9/, 'flurry.js has no stale ?v=9 import');
   assert.doesNotMatch(adventureSrc, /\?v=9/, 'adventure.js has no stale ?v=9 import');

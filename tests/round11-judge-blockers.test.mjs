@@ -384,15 +384,25 @@ test('issue 3 — trial grace + gold pill apply on a FRESH Winter Adventure entr
     h.adventure.open();
     const enter = h.panel.findButton('Enter Dungeon');
     assert.ok(enter, 'Enter Dungeon is offered from Winter Adventure');
+    // Two-phase entry (round 14): the panel click takes the player to
+    // the gate and arms the 60 s entrance zone — it does NOT start the
+    // trial. The round-13 live test entered this way and got a 6 s
+    // pill where 60 s was expected.
     enter.listeners.click();
+    assert.ok(!h.adventure.isDungeonActive(), 'the panel click does not start the trial');
+    stepFrame(h);
+    const shield = h.document.getElementById('fcGraceShield');
+    assert.ok(shield, 'shield pill exists');
+    assert.equal(shield.style.display, 'block', 'the gold Protected pill shows at the gate on a fresh entry');
+    assert.match(shield.textContent, /Protected · 6\d?s/, 'entrance pill counts down from 60, got: ' + shield.textContent);
+    // The gate button starts the trial with its own 6 s grace.
+    h.document.getElementById('fcDungeonEntry').listeners.click({preventDefault(){},stopPropagation(){}});
     assert.ok(h.adventure.isDungeonActive(), 'a trial is running');
     // No restart was armed — this is the fresh path the round-10
     // live test took and got no pill on.
     assert.match(h.notifications.join('\n'), /Trial started — protected for 6 seconds/,
       'fresh entry grants the 6 s grace toast, got: ' + h.notifications.join(' | '));
     stepFrame(h);
-    const shield = h.document.getElementById('fcGraceShield');
-    assert.ok(shield, 'shield pill exists');
     assert.equal(shield.style.display, 'block', 'the gold Protected pill shows above the hotbar on a fresh entry');
     assert.match(shield.textContent, /Protected · [56]s/, 'pill counts down from 6, got: ' + shield.textContent);
     assert.ok(h.adventure.graceInfo().seconds >= 5, 'grace is ~6 s, got ' + h.adventure.graceInfo().seconds);
@@ -414,6 +424,10 @@ test('issue 3 — the entrance pill counts down in real time after a reload', as
     const enter = h1.panel.findButton('Enter Dungeon');
     assert.ok(enter, 'Enter Dungeon is offered from Winter Adventure');
     enter.listeners.click();
+    // Two-phase entry (round 14): the panel click only takes the player
+    // to the gate — one frame arms the gate button, which starts the trial.
+    stepFrame(h1, 0.02);
+    h1.document.getElementById('fcDungeonEntry').listeners.click({preventDefault(){},stopPropagation(){}});
     const snap = h1.adventure.trialSnapshot();
     assert.ok(snap && snap.chapter === 'frost', 'a frost trial is running, got ' + JSON.stringify(snap));
     // Manual save mid-trial (the only kind that writes the restart key).
@@ -490,6 +504,10 @@ test('issue 4 — Return to Spawn keeps earned progress in-session', () => {
     const enter = h.panel.findButton('Enter Dungeon');
     assert.ok(enter, 'Enter Dungeon is offered');
     enter.listeners.click();
+    // Two-phase entry (round 14): the panel click only takes the player
+    // to the gate — one frame arms the gate button, which starts the trial.
+    stepFrame(h, 0.02);
+    h.document.getElementById('fcDungeonEntry').listeners.click({preventDefault(){},stopPropagation(){}});
     assert.ok(h.adventure.isDungeonActive(), 'a trial is running');
     // The kill also fires the save spy — the disk save is never stale
     // after a kill now.
@@ -713,10 +731,10 @@ test('issue 6 — the pill, text and minimap label agree live (DOM)', () => {
   } finally { globalThis.document = priorDoc; }
 });
 
-// --- Cache-bust ?v=13 ---
-test('round-11 imports are cache-busted at ?v=13', () => {
+// --- Cache-bust ?v=14 ---
+test('round-11 imports are cache-busted at ?v=14', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=13/, 'the entry module is ?v=13');
+  assert.match(html, /js\/main\.js\?v=14/, 'the entry module is ?v=14');
   assert.doesNotMatch(html, /\?v=11/, 'no ?v=11 left in the page');
   assert.doesNotMatch(main, /\?v=11/, 'main.js has no stale ?v=11 import');
   assert.doesNotMatch(flurry, /\?v=11/, 'flurry.js has no stale ?v=11 import');

@@ -544,6 +544,10 @@ test('issue 6 — dying in a trial clears the trial-restart record', () => {
     const enter = h.panel.findButton('Enter Dungeon');
     assert.ok(enter, 'Enter Dungeon is offered from Winter Adventure');
     enter.listeners.click();
+    // Two-phase entry (round 14): the panel click only takes the player
+    // to the gate — one frame arms the gate button, which starts the trial.
+    stepFrame(h, 0.02);
+    h.document.getElementById('fcDungeonEntry').listeners.click({preventDefault(){},stopPropagation(){}});
     assert.ok(h.adventure.isDungeonActive(), 'a trial is running');
     // A manual save made mid-trial writes the restart record.
     assert.ok(writeTrialRestart(store, WORLD_ID, {chapter: 'frost', wave: 0, hp: 13, x: door.x, y: door.y, z: door.z}),
@@ -575,7 +579,7 @@ test('issue 6 — a dead player is never saved over a good save, and a queued en
 });
 
 // --- Round-13 cache-bust ---
-test('round-13 imports are cache-busted at ?v=13', () => {
+test('round-13 imports are cache-busted at ?v=14', () => {
   assert.doesNotMatch(html, /\?v=12/, 'index.html no longer references ?v=12');
-  assert.match(html, /js\/main\.js\?v=13/, 'main.js is loaded at ?v=13');
+  assert.match(html, /js\/main\.js\?v=14/, 'main.js is loaded at ?v=14');
 });

@@ -380,11 +380,13 @@ test('issue 2 — the pill follows the LIVE mob, not its pin snapshot', () => {
     assert.match(navDistance.textContent, /25 blocks/, 'the pill measures from the live player position, got ' + navDistance.textContent);
   } finally { globalThis.document = priorDoc; globalThis.requestAnimationFrame = priorRaf; }
 });
-test('issue 2 — the minimap label reuses the pill bearing, so the two can never differ', () => {
-  assert.match(mapSrc, /const b=lastBearing\|\|directionTo\(/,
-    'drawMini reuses the pill bearing instead of measuring again');
+test('issue 2 — the minimap label measures from the live target, never a stale bearing', () => {
+  assert.match(mapSrc, /const live=liveTarget\(\);/,
+    'drawMini measures from the live target');
+  assert.doesNotMatch(mapSrc, /const b=lastBearing\|\|directionTo\(/,
+    'the stale-bearing fallback is gone: a bearing left over from before a dialog opened can never be reused');
   assert.match(mapSrc, /lastBearing=bearing;/,
-    'updateNavigation caches the bearing it just rendered');
+    'updateNavigation still caches the bearing it just rendered');
   assert.match(mapSrc, /activeMob=resolveLiveMob\(place\)/,
     'guiding to a place resolves the live mob at guide time');
 });
@@ -457,9 +459,9 @@ test('issue 5 — guarding is true only while the guard key is held', () => {
   assert.equal(p.guarding, false, 'no guard input means no guarding (a camera drag never guards)');
 });
 
-// --- Cache-bust ?v=13 ---
-test('round-12 imports are cache-busted at ?v=13', () => {
-  assert.match(html, /js\/main\.js\?v=13/, 'the entry module is ?v=13');
+// --- Cache-bust ?v=14 ---
+test('round-12 imports are cache-busted at ?v=14', () => {
+  assert.match(html, /js\/main\.js\?v=14/, 'the entry module is ?v=14');
   assert.doesNotMatch(html, /\?v=11/, 'no ?v=11 left in the page');
   assert.doesNotMatch(main, /\?v=11/, 'main.js has no stale ?v=11 import');
   assert.doesNotMatch(flurry, /\?v=11/, 'flurry.js has no stale ?v=11 import');

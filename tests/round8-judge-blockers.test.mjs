@@ -258,6 +258,11 @@ test('mid-trial save survives a later autosave overwrite: reload restores entran
     const enter = h1.panel.findButton('Enter Dungeon');
     assert.ok(enter, 'Enter Dungeon offered');
     enter.listeners.click();
+    // Two-phase entry (round 14): the panel click only takes the player
+    // to the gate and arms the 60 s zone — one frame arms the gate
+    // button, which starts the trial.
+    h1.adventure.update(.02);
+    h1.document.getElementById('fcDungeonEntry').listeners.click({preventDefault(){},stopPropagation(){}});
     assert.ok(h1.adventure.trialSnapshot(), 'trial is active');
     h1.game.player.health = 20;
     const snap = h1.adventure.trialSnapshot();
@@ -315,6 +320,10 @@ test('primary path: a world save whose trial field survived arms the restart fro
     h1.game.player.x = d.x + .5; h1.game.player.z = d.z - 6.5;
     h1.adventure.open();
     h1.panel.findButton('Enter Dungeon').listeners.click();
+    // Two-phase entry (round 14): the panel click only takes the player
+    // to the gate — one frame arms the gate button, which starts the trial.
+    h1.adventure.update(.02);
+    h1.document.getElementById('fcDungeonEntry').listeners.click({preventDefault(){},stopPropagation(){}});
     h1.game.player.health = 18;
     const snap = h1.adventure.trialSnapshot();
     const save1 = buildSave({trial: snap, hp: 18, x: h1.game.player.x, y: h1.game.player.y, z: h1.game.player.z});
@@ -349,6 +358,10 @@ test('finishing a trial clears its restart record, so a later reload does not re
     h.game.player.x = d.x + .5; h.game.player.z = d.z - 6.5;
     h.adventure.open();
     h.panel.findButton('Enter Dungeon').listeners.click();
+    // Two-phase entry (round 14): the panel click only takes the player
+    // to the gate — one frame arms the gate button, which starts the trial.
+    h.adventure.update(.02);
+    h.document.getElementById('fcDungeonEntry').listeners.click({preventDefault(){},stopPropagation(){}});
     for (let wave = 0; wave < 3; wave++) {
       const live = h.game.mobs.filter(m => !m.dead && m.trialId);
       for (const mob of live) { mob.dead = true; h.adventure.monsterDefeated(mob, true); }
@@ -488,7 +501,7 @@ test('Lofi now stands beside the shack, outside his own talk radius from spawn',
   // (clear LOS from spawn, walkable path, outside the talk radius).
   assert.ok(flurry.includes('chooseLofiSpot({world:w,spawn:p.spawn,shack:{x:baseX,z:baseZ}})'),
     'Lofi idle spot is chosen by chooseLofiSpot');
-  assert.ok(flurry.includes("from './lofi-spot.js?v=13'"), 'flurry imports the Lofi spot module');
+  assert.ok(flurry.includes("from './lofi-spot.js?v=14'"), 'flurry imports the Lofi spot module');
   // Frostlings are no longer near-white: distinct from Lofi's fur.
   assert.ok(mobsSrc.includes('skin([158,198,236]'), 'Frostling fur is cold ice-blue, not near-white');
   assert.ok(!mobsSrc.includes('skin([183,227,239]'), 'the old near-white Frostling fur is gone');
@@ -633,13 +646,13 @@ test('reach is still enforced: a Frostling at 6+ blocks takes no damage, but the
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('round-8 imports are cache-busted at ?v=13', () => {
+test('round-8 imports are cache-busted at ?v=14', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=13/, 'the entry module is ?v=13');
+  assert.match(html, /js\/main\.js\?v=14/, 'the entry module is ?v=14');
   assert.doesNotMatch(html, /\?v=7/, 'no ?v=7 left in the page');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=13'/, 'the new trial-restart import is ?v=13');
-  assert.match(main, /from '\.\/hotbar-select\.js\?v=13'/, 'the hotbar-cycle import is ?v=13');
-  assert.match(mobsSrc, /from '\.\/combat-targeting\.js\?v=13'/, 'the widened warning-gate import is ?v=13');
+  assert.match(main, /from '\.\/trial-restart\.js\?v=14'/, 'the new trial-restart import is ?v=14');
+  assert.match(main, /from '\.\/hotbar-select\.js\?v=14'/, 'the hotbar-cycle import is ?v=14');
+  assert.match(mobsSrc, /from '\.\/combat-targeting\.js\?v=14'/, 'the widened warning-gate import is ?v=14');
   assert.doesNotMatch(main, /\?v=7/, 'main.js has no stale ?v=7 import');
   assert.doesNotMatch(flurry, /\?v=7/, 'flurry.js has no stale ?v=7 import');
 });

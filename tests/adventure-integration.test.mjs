@@ -107,6 +107,10 @@ test('clearing all three ice-native dungeon waves awards materials and XP',()=>{
   const button=h.panel.findButton('Enter Dungeon');
   assert.ok(button);
   button.listeners.click();
+  // Two-phase entry (round 14): the panel click only takes the player
+  // to the gate — one frame arms the gate button, which starts the trial.
+  h.adventure.update(.02);
+  h.document.getElementById('fcDungeonEntry').listeners.click({preventDefault(){},stopPropagation(){}});
   assert.equal(h.game.mobs.length,2);
   for(let wave=0;wave<3;wave++){
    const live=h.game.mobs.filter(m=>!m.dead&&m.trialId);

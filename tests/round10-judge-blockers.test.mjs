@@ -255,6 +255,10 @@ test('autosave/beforeunload never touch the trial key: a manual mid-trial save a
     h1.game.player.x = d.x + .5; h1.game.player.z = d.z - 6.5;
     h1.adventure.open();
     h1.panel.findButton('Enter Dungeon').listeners.click();
+    // Two-phase entry (round 14): the panel click only takes the player
+    // to the gate — one frame arms the gate button, which starts the trial.
+    stepFrame(h1, 0.02);
+    h1.document.getElementById('fcDungeonEntry').listeners.click({preventDefault(){},stopPropagation(){}});
     assert.ok(h1.adventure.trialSnapshot(), 'trial is active');
     // MANUAL save mid-trial at 23 HP: the real saveGame writes the
     // world save AND the trial key.
@@ -531,6 +535,10 @@ test('the trial grace countdown follows the wall clock, not the frame count', as
     assert.equal(h.adventure.graceInfo().entranceSafe, true, 'entrance safe zone is armed');
     h.adventure.open();
     h.panel.findButton('Enter Dungeon').listeners.click();
+    // Two-phase entry (round 14): the panel click only takes the player
+    // to the gate — one frame arms the gate button, which starts the trial.
+    stepFrame(h, 0.05);
+    h.document.getElementById('fcDungeonEntry').listeners.click({preventDefault(){},stopPropagation(){}});
     assert.ok(h.adventure.trialSnapshot(), 'trial restarted');
     const shield = h.document.getElementById('fcGraceShield');
     assert.ok(shield, 'shield pill exists');
@@ -666,13 +674,13 @@ test('regression: three rapid click-picked swings still kill the demo Frostling 
 });
 
 // --- Cache-bust + regressions ---
-test('round-10 imports are cache-busted at ?v=13', () => {
+test('round-10 imports are cache-busted at ?v=14', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=13/, 'the entry module is ?v=13');
+  assert.match(html, /js\/main\.js\?v=14/, 'the entry module is ?v=14');
   assert.doesNotMatch(html, /\?v=9/, 'no ?v=9 left in the page');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=13'/, 'the Lofi spot import is ?v=13');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=13'/, 'the trial-restart import is ?v=13');
-  assert.match(adventureSrc, /from '\.\/adventure-core\.js\?v=13'/, 'the adventure-core import is ?v=13');
+  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=14'/, 'the Lofi spot import is ?v=14');
+  assert.match(main, /from '\.\/trial-restart\.js\?v=14'/, 'the trial-restart import is ?v=14');
+  assert.match(adventureSrc, /from '\.\/adventure-core\.js\?v=14'/, 'the adventure-core import is ?v=14');
   assert.doesNotMatch(main, /\?v=9/, 'main.js has no stale ?v=9 import');
   assert.doesNotMatch(flurry, /\?v=9/, 'flurry.js has no stale ?v=9 import');
   assert.doesNotMatch(adventureSrc, /\?v=9/, 'adventure.js has no stale ?v=9 import');

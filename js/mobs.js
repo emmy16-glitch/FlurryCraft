@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=13';
-import { Arrow } from './entities.js?v=13';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=13';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=13';
-import { borealPulse } from './aurora-citadel.js?v=13';
-import { abyssPulse } from './frostbound-abyss.js?v=13';
-import { monsterMaxHealth } from './combat-progression.js?v=13';
+import * as B from './blocks.js?v=14';
+import { Arrow } from './entities.js?v=14';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=14';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=14';
+import { borealPulse } from './aurora-citadel.js?v=14';
+import { abyssPulse } from './frostbound-abyss.js?v=14';
+import { monsterMaxHealth } from './combat-progression.js?v=14';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -501,7 +501,14 @@ export class Mob {
         if (ground === null || w.getBlock(Math.floor(ax), Math.floor(ground), Math.floor(az)) === B.WATER || w.getBlock(Math.floor(ax), Math.floor(ground), Math.floor(az)) === B.LAVA) { this.wanderDir += Math.PI * (0.6 + Math.random() * 0.8); wantX = wantZ = 0; speed = 0; }
       }
     } else {
-      const detect = sp.ranged ? 18 : 22;
+      // A trial mob hunts the player anywhere in the dungeon: the old
+      // 22-block radius left a player who had walked two chambers deep
+      // out of range, so the wave wandered its spawn chamber instead of
+      // closing (round-13 live: both Frostlings 15–20 blocks away, no
+      // hits for 30 s while the player stood in the trial). Roaming mobs
+      // keep the short radius — a Frostling must not hunt the player
+      // back to spawn.
+      const detect = this.trialId ? 64 : (sp.ranged ? 18 : 22);
       const dusk = sp.spider ? (this.angry || this.game.lightAt(p.x, p.y + 1, p.z) < 0.42) : true;
       // A leashed creature (the demo Frostling) never hunts a player who
       // has not come to it: while the player is outside the leash radius
@@ -531,6 +538,17 @@ export class Mob {
       // goes home as before.
       const fighting = (this.fightT || 0) > 0;
       if (canSee && dusk && dist < detect && Math.abs(dyp) < 12 && (engaged || fighting) && (!mobOut || fighting)) {
+        // Chase-progress tracking (trial mobs only): a mob that stops
+        // closing in on the player is stuck on dungeon geometry, not
+        // resting — direct-line steering slides it along a separator
+        // wall or pins it in a corner, and the distance never shrinks.
+        // The counter below drives the wall-follow and the mist-step.
+        if (this.trialId) {
+          if (this.chaseBest === undefined || dist < this.chaseBest - 0.5) { this.chaseBest = dist; this.chaseStaleT = 0; }
+          else this.chaseStaleT = (this.chaseStaleT || 0) + dt;
+          if (dist < 2.5) { this.chaseStaleT = 0; this.chaseBest = dist; }
+          if (dist > 3 && (this.chaseStaleT || 0) > 8) this.mistStepToPlayer();
+        }
         // Stormspire boss: a clearly warned, dodgeable pulse — never through walls.
         if((sp.stormPulse||sp.auroraPulse||sp.abyssPulse)&&this.trialId){
           const pulse=sp.abyssPulse?abyssPulse(this.hp,this.maxHp):
@@ -582,6 +600,22 @@ export class Mob {
           // This prevents Frostlings from filling the whole phone screen during fights.
           const spacing=winterMeleeSpacing(this.kind);
           wantX = dxp / dist; wantZ = dzp / dist; speed = dist < spacing.stop ? 0 : sp.spd;
+          // A chasing trial mob that has made no progress for 3 s is
+          // grinding a wall, not approaching: blend in a perpendicular
+          // wall-following component so it works along the separator
+          // wall toward the archway gap instead of hopping in a corner.
+          // The side flips every 2 s so a mob pinned on the wrong side
+          // of the gap still finds it. The mist-step (see above) is the
+          // backstop when even wall-following makes no progress.
+          if (this.trialId && dist > spacing.stop && (this.chaseStaleT || 0) > 3) {
+            const side = this.wallSide || 1;
+            const a = side * 1.15; // ~66° off the direct line
+            const ca = Math.cos(a), sa = Math.sin(a);
+            const rx = wantX * ca - wantZ * sa, rz = wantX * sa + wantZ * ca;
+            wantX = rx; wantZ = rz;
+            this.wallFollowT = (this.wallFollowT || 0) + dt;
+            if (this.wallFollowT > 2) { this.wallFollowT = 0; this.wallSide = -side; }
+          }
           if (sp.spider && dist < 4 && dist > 1.6 && this.onGround && this.cool <= 0) { this.vy = 6.5; this.vx = wantX * 7; this.vz = wantZ * 7; this.cool = 1.2; }
           const inReach = dist < (sp.spider ? 1.45 : spacing.attack) && Math.abs(dyp) < (sp.boss ? 2.9 : 1.7);
           // Melee needs a clear swing: a creature behind a wall, a tree
@@ -721,6 +755,48 @@ export class Mob {
     const w = this.game.world; const bx = Math.floor(x), bz = Math.floor(z);
     for (let yy = Math.floor(y); yy > y - maxD; yy--) { if (B.SOLID[w.getBlock(bx, yy, bz)] || w.getBlock(bx, yy, bz) === B.WATER) return yy + 1; }
     return null;
+  }
+  // Backstop for a trial mob that wall-following could not free: after
+  // 8 s with no progress toward the player it mist-steps to a clear,
+  // walkable spot 4–5 blocks from the player, with a burst of frost at
+  // both ends so the move reads as a creature ability, not a glitch.
+  // The mob arrives with its windup cleared and a short cooldown, so it
+  // still has to wind up its first swing like any other approach.
+  mistStepToPlayer() {
+    const g = this.game, w = g.world, p = g.player;
+    if (!w || !p) return;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + (this.mistStepSeed || 0);
+      const x = p.x + Math.cos(a) * 4.5, z = p.z + Math.sin(a) * 4.5;
+      const bx = Math.floor(x), bz = Math.floor(z);
+      let ground = null;
+      for (let y = Math.floor(p.y) + 2; y > p.y - 5; y--) {
+        if (B.SOLID[w.getBlock(bx, y, bz)]) { ground = y + 1; break; }
+      }
+      if (ground === null) continue;
+      if (w.getBlock(bx, ground, bz) !== B.AIR || w.getBlock(bx, ground + 1, bz) !== B.AIR) continue;
+      if (Math.hypot(x - p.x, z - p.z) < 3) continue;
+      // The destination must have a clear swing line to the player: a
+      // spot 4.5 blocks away on the far side of the dungeon's edge wall
+      // has solid ground and headroom but is unreachable — the mob
+      // would press against the outside of the wall forever, 1.8
+      // blocks from the player with no line of sight. Only step to a
+      // spot the mob can actually fight from.
+      const dx = p.x - x, dy = (p.y + 1.1) - (ground + 0.85), dz = p.z - z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d > 1e-6 && w.raycast(x, ground + 0.85, z, dx / d, dy / d, dz / d, d)) continue;
+      g.particles?.burst?.(this.x, this.y + 0.5, this.z, [150, 220, 255], 14, 2);
+      this.x = x; this.z = z; this.y = ground; this.vx = 0; this.vz = 0; this.vy = 0;
+      this.windup = 0; this.cool = Math.max(this.cool || 0, 0.5);
+      this.chaseBest = Math.hypot(this.x - p.x, this.z - p.z);
+      this.chaseStaleT = 0; this.wallFollowT = 0;
+      this.mistStepSeed = (this.mistStepSeed || 0) + 0.7;
+      g.particles?.burst?.(this.x, this.y + 0.5, this.z, [150, 220, 255], 14, 2);
+      return;
+    }
+    // No clear spot near the player: keep wall-following rather than
+    // stranding the mob, and retry the step in a few seconds.
+    this.chaseStaleT = 4;
   }
   hasLOS(p) {
     const w = this.game.world, ex = this.x, ey = this.y + 1.6, ez = this.z, tx = p.x, ty = p.y + 1.4, tz = p.z;

@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=13';
-import { World, CH, SEA } from './world.js?v=13';
-import { BIOME_NAMES } from './worldgen.js?v=13';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=13';
-import { Sound } from './audio.js?v=13';
-import { Player } from './player.js?v=13';
-import { UI } from './ui.js?v=13';
-import { Mob } from './mobs.js?v=13';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=13';
-import { Weather } from './weather.js?v=13';
-import { initTouch } from './touch.js?v=13';
-import { initFlurry } from './flurry.js?v=13';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=13';
-import { migratePlayerHealth } from './combat-progression.js?v=13';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=13';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=13';
-import { createTitleLens } from './title-lens.js?v=13';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=13';
-import { pickMobByRay } from './combat-targeting.js?v=13';
-import { cycleHotbarSelection } from './hotbar-select.js?v=13';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=13';
-import { tourResumeStep } from './judge-tour-core.js?v=13';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=13';
+import * as B from './blocks.js?v=14';
+import { World, CH, SEA } from './world.js?v=14';
+import { BIOME_NAMES } from './worldgen.js?v=14';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=14';
+import { Sound } from './audio.js?v=14';
+import { Player } from './player.js?v=14';
+import { UI } from './ui.js?v=14';
+import { Mob } from './mobs.js?v=14';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=14';
+import { Weather } from './weather.js?v=14';
+import { initTouch } from './touch.js?v=14';
+import { initFlurry } from './flurry.js?v=14';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=14';
+import { migratePlayerHealth } from './combat-progression.js?v=14';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=14';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=14';
+import { createTitleLens } from './title-lens.js?v=14';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=14';
+import { pickMobByRay } from './combat-targeting.js?v=14';
+import { cycleHotbarSelection } from './hotbar-select.js?v=14';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=14';
+import { tourResumeStep } from './judge-tour-core.js?v=14';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=14';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -313,7 +313,14 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') { if (ui.isOpen) ui.close(); else ui.openInventory(); e.preventDefault(); return; }
   if (ui.isOpen) return;
   if (/^Digit[1-9]$/.test(e.code)) player.sel = +e.code[5] - 1;
-  if (e.code === 'KeyQ') { const s = player.held(); if (s) { const n = e.ctrlKey ? s.n : 1; const p = player, cp = Math.cos(p.pitch); game.spawnItem(s.id, n, p.x, p.eyeY - 0.3, p.z, s.d, [-Math.sin(p.yaw) * cp * 5, Math.sin(p.pitch) * 5 + 1.5, -Math.cos(p.yaw) * cp * 5]); s.n -= n; if (s.n <= 0) p.inv[p.sel] = null; ui.dirtyInv = true; } }
+  if (e.code === 'KeyQ') { const s = player.held(); if (s) {
+    // A bare Q never drops the equipped sword: a judge can lose their
+    // only weapon with one accidental tap (round-13 live: Q dropped
+    // the Wooden Sword mid-fight), and the sword is re-granted on
+    // respawn only, not on pickup. Other items drop as before; a sword
+    // is dropped deliberately with Ctrl+Q.
+    if (B.ITEMS[s.id]?.tool?.type === 'sword' && !e.ctrlKey) { ui.toast?.('Hold Ctrl+Q to drop your sword'); return; }
+    const n = e.ctrlKey ? s.n : 1; const p = player, cp = Math.cos(p.pitch); game.spawnItem(s.id, n, p.x, p.eyeY - 0.3, p.z, s.d, [-Math.sin(p.yaw) * cp * 5, Math.sin(p.pitch) * 5 + 1.5, -Math.cos(p.yaw) * cp * 5]); s.n -= n; if (s.n <= 0) p.inv[p.sel] = null; ui.dirtyInv = true; } }
   if (e.code === 'Space') {
     e.preventDefault(); const now = performance.now();
     // Double-tap Space toggles flight in Survival too (the More menu

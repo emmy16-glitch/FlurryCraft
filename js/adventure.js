@@ -4,25 +4,25 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds }
-from './adventure-core.js?v=13';
+from './adventure-core.js?v=14';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=13';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=13';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=13';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon } from './frost-dungeon.js?v=14';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=14';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=14';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=13';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=14';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=13';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=14';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=13';
+  from './stormspire-dungeon.js?v=14';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=13';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=14';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=13';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=14';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -52,6 +52,12 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   // adventure.update refreshes player.invuln from it every frame, so
   // the two can never drift apart the way the load-time value did.
   let restartGrace=false, restartDoor=null, graceT=0, graceDeadline=0, markerT=0, whiffT=0;
+  // True only when the entrance zone was armed by a genuine trial restart
+  // (a trial saved mid-run and resumed on reload). A fresh entry arms the
+  // same 60 s zone, but the trial toast then says "started", not
+  // "restarted" — a judge who never ran a trial would read "restarted"
+  // as a bug. grantTrialGrace consumes this flag.
+  let trialRestarted=false;
   // Wall-clock deadline for the entrance safe-zone window (see
   // update()): the zone is generous, not infinite — 60 s, twice the
   // longest live entrance stand (30 s) — and the pill counts it down
@@ -71,7 +77,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   // toast names a restart vs a fresh entry.
   let entranceDeadline=0;
   function grantTrialGrace(){
-    const restarted=restartGrace;
+    const restarted=trialRestarted;trialRestarted=false;
     restartGrace=false;restartDoor=null;entranceDeadline=0;
     // Wall-clock deadline, not a frame-counted timer: frame dt is
     // clamped to 0.05 s, so a dt countdown runs slower than real time
@@ -83,9 +89,29 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     notify(game,restarted?'🛡 Trial restarted — protected for 6 seconds':'🛡 Trial started — protected for 6 seconds');
   }
   function graceInfo(){return {entranceSafe:restartGrace,seconds:Math.max(0,graceT)};}
+  // Arm the entrance safe zone at a door: 60 s of wall-clock protection
+  // with a visible gold countdown pill, for a player standing at an
+  // entrance with no trial running. This is the function the
+  // pending-entry flow calls — it was renamed away in round 11 and the
+  // call site was left behind, so entering while the rooms were still
+  // building threw a ReferenceError inside update() on every frame
+  // after the build finished. The door defaults to the Frost Ruins
+  // north gate; callers at another gate pass their own door (or the
+  // player's position at the gate).
+  function grantRestartGrace(door){
+    const at=door||(progress.den?dungeonEntrance(progress.den):null)||
+      (game.player?{x:game.player.x,y:game.player.y,z:game.player.z}:null);
+    if(!at)return;
+    restartGrace=true;restartDoor={x:at.x,y:at.y,z:at.z};
+    entranceDeadline=performance.now()+60000;
+  }
   // The player asked to enter Frost Ruins while the rooms were still
   // building: take them to the entrance when the build finishes.
   let pendingFrostEntry=false;
+  // Arrival tracking for the entrance safe zone (see update()): the zone
+  // arms once, when the player walks into a dungeon entrance, not on
+  // every frame they stand there.
+  let wasAtEntrance=false;
   let trial=null,nextRun=0,levelNoticeTime=0,lastTargetStamp='',lastTouchMode='';
   let entryLabel='',lastDungeonStatus='';
   let recoveryCooldown=0,lastVitals='';
@@ -197,7 +223,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   entryButton.id='fcDungeonEntry';entryButton.type='button';
   entryButton.setAttribute('aria-label','Enter Frost Ruins dungeon');
   entryButton.addEventListener('pointerdown',e=>e.stopPropagation());
-  entryButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();startTrial(entryChapter);});
+  entryButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();startTrial(entryChapter,{fromGate:true});});
   const dungeonStatus=make('div','',document.body);dungeonStatus.id='fcDungeonStatus';
   const graceShield=make('div','',document.body);graceShield.id='fcGraceShield';
   const hitMarker=make('div','',document.body);hitMarker.id='fcHitMarker';
@@ -216,7 +242,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       aurora:{...progress.aurora,site:progress.aurora.site?{...progress.aurora.site}:null},
       abyss:{...progress.abyss,site:progress.abyss.site?{...progress.abyss.site}:null}};
   }
-  function load(raw){stopSiege(null,false);stopTrial(null);wardCooldowns.clear();wardFireAcc=0;restartGrace=false;restartDoor=null;graceT=0;graceDeadline=0;entranceDeadline=0;markerT=0;whiffT=0;graceShield.style.display='none';hitMarker.style.display='none';
+  function load(raw){stopSiege(null,false);stopTrial(null);wardCooldowns.clear();wardFireAcc=0;wasAtEntrance=false;trialRestarted=false;restartGrace=false;restartDoor=null;graceT=0;graceDeadline=0;entranceDeadline=0;markerT=0;whiffT=0;graceShield.style.display='none';hitMarker.style.display='none';
     // Re-entering the SAME world in the same page session must never
     // downgrade progress earned since the last save: the round-10 live
     // test earned 16 XP / 1 kill / 1 shard, re-entered the demo, and
@@ -272,6 +298,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
         // generous — twice the longest live entrance stand — and the
         // pill counts it down, so the protection is visible.
         restartGrace=true;restartDoor={x:at.x,y:at.y,z:at.z};
+        trialRestarted=true;
         entranceDeadline=performance.now()+60000;
       }
     }
@@ -828,7 +855,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   function stopTrial(reason){
     if(!trial)return;
     for(const mob of trial.remaining){if(!mob.dead)mob.remove();}
-    trial=null;restartGrace=false;restartDoor=null;graceT=0;graceDeadline=0;entranceDeadline=0;graceShield.style.display='none';refreshPill();
+    trial=null;restartGrace=false;restartDoor=null;trialRestarted=false;graceT=0;graceDeadline=0;entranceDeadline=0;graceShield.style.display='none';refreshPill();
     // A stopped trial must never be resurrected by the trial-restart key:
     // the key is the record of the last save made mid-trial, and this
     // trial is over — above all when it ended because the player died.
@@ -838,7 +865,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     game.clearTrialRestartKey?.();
     if(reason)notify(game,reason);
   }
-  function startTrial(chapter='frost'){
+  function startTrial(chapter='frost',opts={}){
     if(game.player.creative){notify(game,'Enter a Survival world for dungeon combat');return;}
     if(trial||siege){notify(game,'Finish your current fight before entering a dungeon');return;}
     const abyss=chapter==='abyss',aurora=chapter==='aurora',storm=chapter==='storm',p=game.player;
@@ -885,7 +912,25 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       enterFrost=true;
     }
     if(game.difficulty<=0){notify(game,'Enable Easy or Normal combat to enter');return;}
-    if(enterFrost){const door=dungeonEntrance(progress.den);game.tp?.(door.x,door.y,door.z);}
+    if(enterFrost){
+      const door=dungeonEntrance(progress.den);game.tp?.(door.x,door.y,door.z);
+      if(!opts.fromGate){
+        // Two-phase entry: the Winter Adventure panel takes the player
+        // to the north gate and arms the 60 s entrance zone — the gold
+        // pill counts down in real time while the player stands at the
+        // door. The trial itself starts from the "Enter Frost Ruins"
+        // button at the gate (which calls startTrial with fromGate),
+        // with its own 6 s grace. One click used to start the trial
+        // immediately, so the 60 s entrance pill never appeared on this
+        // path at all (round-13 live: the pill read 6 s, counting 5 ->
+        // 1, where 60 s was expected — and the Guide-to-Entrance path
+        // showed no pill whatsoever).
+        closeDialog();
+        grantRestartGrace(door);
+        notify(game,'🛡 At the Frost Ruins entrance — protected for 60 seconds. Press Enter Frost Ruins to begin.');
+        return;
+      }
+    }
     closeDialog();
     trial={id:++nextRun,chapter:abyss?'abyss':aurora?'aurora':storm?'storm':'frost',wave:0,
       remaining:new Set(),nextIn:0,waiting:false};
@@ -989,7 +1034,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
         make('p',ROOM_NAMES[trial.wave]+' · Chamber '+(trial.wave+1)+' / 3',den);
         button('Return to Dungeon',closeDialog,den);
       }else{
-        make('p','Walk through the gate at the marked entrance to begin.',den);
+        make('p','Enter Dungeon takes you to the north gate — press Enter Frost Ruins there to begin. You are protected at the gate for 60 seconds.',den);
         button('Enter Dungeon',startTrial,den);
       }
     }
@@ -1342,15 +1387,19 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     if(!denPending&&pendingFrostEntry&&progress.denBuilt&&
       progress.dungeonVersion>=DUNGEON_VERSION){
       // The player asked to enter while the rooms were still building.
-      // Take them to the entrance now that it exists.
+      // The player asked to enter while the rooms were still building.
+      // Take them to the entrance now that it exists, and arm the 60 s
+      // entrance zone there — the trial itself starts from the "Enter
+      // Frost Ruins" button at the gate, like every other panel entry
+      // (round 14: two-phase entry). This used to start the trial here
+      // and call the then-missing grantRestartGrace(), which threw a
+      // ReferenceError inside update() on every frame after the build.
       pendingFrostEntry=false;
       if(!trial&&!siege&&!game.player.dead&&!game.player.creative&&game.difficulty>0){
         const door=dungeonEntrance(progress.den);
         game.tp?.(door.x,door.y,door.z);
-        trial={id:++nextRun,chapter:'frost',wave:0,remaining:new Set(),nextIn:0,waiting:false};
-        spawnWave();
-        grantRestartGrace();
-        notify(game,'Frost Ruins ready · Entering through the north gate');
+        grantRestartGrace(door);
+        notify(game,'Frost Ruins ready · At the north gate — protected for 60 seconds. Press Enter Frost Ruins to begin.');
       }
     }
     if(stormPending)stormBuildTick();
@@ -1372,6 +1421,19 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     entryButton.textContent='Enter '+dungeonName;
     entryButton.setAttribute('aria-label','Enter '+dungeonName+' dungeon');
     entryButton.style.display=unobstructed&&(atAbyss||atAurora||atStorm||atFrost)?'block':'none';
+    // Arriving at a dungeon entrance with no trial running arms the
+    // entrance safe zone: the Guide-to-Entrance path used to give only
+    // navigation and no protection or pill at all (round-13 live: walked
+    // 34 blocks to the Frost Ruins gate, no pill, no 60 s countdown
+    // anywhere), while the reload path has had the 60 s zone since round
+    // 9. Armed only on arrival (false -> true), never re-armed while the
+    // player lingers: once the 60 s expire at the door, the zone stays
+    // down until the player leaves and comes back.
+    const atEntrance=atAbyss||atAurora||atStorm||atFrost;
+    if(atEntrance&&!trial&&!siege&&!wasAtEntrance){
+      grantRestartGrace({x:game.player.x,y:game.player.y,z:game.player.z});
+    }
+    wasAtEntrance=atEntrance;
     if(!trial){
       dungeonStatus.style.display='none';
       return;

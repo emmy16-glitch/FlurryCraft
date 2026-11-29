@@ -4,8 +4,8 @@ import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
  markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress,
  clusterMapLabels,planMapLabels,navDirection
-} from './explorer-map-core.js?v=13';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=13';
+} from './explorer-map-core.js?v=14';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=14';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
@@ -26,6 +26,7 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
   const monsterPins=()=>nearbyMonsterMarkers(game.mobs,game.player);
   const MINI_SIZE=120, MINI_SAMPLES=48, MINI_STEP=2, MINI_RADIUS=MINI_SAMPLES*4;
   let miniTerrain=null,miniCenter=null,miniTimer=0,miniJob=0,miniDrawing=null;
+  let miniJobStartedAt=0;
   let miniFirstDraw=true;
   const $=(tag,text,parent)=>{
     const e=document.createElement(tag);
@@ -46,6 +47,9 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     loadedWorld=game.world;
     active=null;
     miniCenter=null;miniTerrain=null;miniJob++;miniDrawing=false;miniFirstDraw=true;miniTimer=0;
+    // A minimap with no terrain yet shows its base sea colour, never
+    // black: the round-13 live test caught one black after a reload.
+    if(miniCtx) { miniCtx.fillStyle='#254e61'; miniCtx.fillRect(0,0,MINI_SIZE,MINI_SIZE); }
   }
   function persist(next){
     const cleaned=sanitizePlaces(next);
@@ -336,11 +340,16 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     }
     miniCtx.font='bold 10px system-ui';miniCtx.fillStyle='#effcff';miniCtx.fillText('N',6,12);
     if(active){
-      // The minimap label reuses the pill's bearing (computed every
-      // frame in updateNavigation), never a second measurement taken
-      // 0.22 s later while the player walks — the two can never
-      // disagree by a block again.
-      const b=lastBearing||directionTo(game.player.x,game.player.z,active.x,active.z,game.player.yaw);
+      // The minimap label is measured from the LIVE target, never the
+      // pin snapshot and never a bearing left over from before a dialog
+      // opened: updateNavigation() stops refreshing lastBearing while a
+      // dialog is open, and a monster pin is where the creature WAS
+      // (round-13 live: the map said 39 blocks while the pill and the
+      // minimap agreed on 19). The pill reads the same liveTarget()
+      // every frame, so the two can never disagree again.
+      const live=liveTarget();
+      const b=live?directionTo(game.player.x,game.player.z,live.x,live.z,game.player.yaw)
+        :directionTo(game.player.x,game.player.z,active.x,active.z,game.player.yaw);
       const dir=navDirection(b.angle);
       miniLabel.textContent=active.name+' · '+dir.arrow+' '+b.distance+'b';
       miniLabel.title='Guiding to '+active.name+' · '+dir.turn;
@@ -354,14 +363,20 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
   }
   function scheduleMiniTerrain(){
     if(!game.world||!miniCacheCtx||!miniCtx||!miniWorkCtx||miniDrawing)return;
-    miniDrawing=true;
+    miniDrawing=true;miniJobStartedAt=performance.now();
     const token=++miniJob;
     const c=pos(),world=game.world;
     let index=0;
     miniWorkCtx.fillStyle='#254e61';miniWorkCtx.fillRect(0,0,MINI_SIZE,MINI_SIZE);
     const columnHeights=new Int16Array(MINI_SAMPLES);
     function frame(){
-      if(token!==miniJob||game.world!==world||game.state!=='play')return;
+      // An aborted job must release the slot: the old code returned here
+      // without resetting miniDrawing, so a job that died mid-render —
+      // tab hidden, state leaving 'play', world swapped — left the
+      // minimap with no terrain and no way to ever schedule another job
+      // (round-13 live: minimap black once on a resumed demo after
+      // reload). The canvas stays on its base fill until a job lands.
+      if(token!==miniJob||game.world!==world||game.state!=='play'){miniDrawing=false;return;}
       const end=Math.min(MINI_SAMPLES*MINI_SAMPLES,index+280);
       for(;index<end;index++){
         const row=Math.floor(index/MINI_SAMPLES),col=index%MINI_SAMPLES;
@@ -684,6 +699,11 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
         const main=$('div',undefined,row);main.className='fc-map-pin-main';
         $('strong',name,main);
         $('small',(where.detail?where.detail+' · ':'')+'X '+where.x+' · Z '+where.z,main);
+        // Monster rows are tagged so the map's 1 s tick can refresh
+        // their distance in place (see refreshMonsterDistances): the
+        // list is built once when the map opens, and a monster's
+        // "Nearby · N blocks" line used to freeze at open time.
+        if(kind==='monster'&&where.id)row.dataset.markerId=where.id;
         const go=button(row,'Guide',()=>startNavigation(where));
         go.setAttribute('aria-label','Navigate to '+name);
         if(['monster','dungeon','landmark','cave','crypt','treasure','territory'].includes(kind)){
@@ -866,10 +886,26 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     });
     refreshList();renderTerrain();
     // Keep the action buttons stable on touch devices: gameplay is paused
-    // behind the world-map dialog, so its marker list is a stable snapshot.
-    // The terrain/map overlay may redraw, but never replace a button mid-tap.
-    // Reopening the map refreshes the nearby monster roster.
-    refreshOpenMap=()=>{drawOverlay();};mapRefreshTick=1;
+    // behind the world-map dialog, so the marker list is never rebuilt
+    // while open — its buttons are never replaced mid-tap. Only the
+    // monster rows' distance text refreshes in place (see below), and
+    // reopening the map refreshes the nearby monster roster.
+    function refreshMonsterDistances(){
+      // The pin list is built once when the map opens; a monster's
+      // "Nearby · N blocks" line froze at open time while the pill and
+      // the minimap kept tracking it live (round-13 live: the map row
+      // said 39 blocks while the pill and minimap agreed on 19).
+      // Refresh the monster rows' distances in place on the map's 1 s
+      // tick, without rebuilding the list under the player's finger.
+      if(!list||typeof list.querySelector!=='function')return;
+      for(const marker of monsterPins()){
+        const row=list.querySelector('[data-marker-id="'+marker.id+'"]');
+        if(!row)continue;
+        const small=row.querySelector('small');
+        if(small)small.textContent=(marker.detail?marker.detail+' · ':'')+'X '+marker.x+' · Z '+marker.z;
+      }
+    }
+    refreshOpenMap=()=>{drawOverlay();refreshMonsterDistances();};mapRefreshTick=1;
   }
   function reset(){
     renderToken++;mapOpened=false;refreshOpenMap=null;load();
@@ -894,6 +930,11 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     miniTimer-=dt;
     const me=pos();
     const move=miniCenter?Math.hypot(me.x-miniCenter.x,me.z-miniCenter.z):Infinity;
+    // Watchdog: a terrain job "drawing" for more than 3 s without
+    // publishing is dead (aborted without releasing the slot, or starved
+    // by a throttled tab) — release it and invalidate its token so its
+    // late frames cannot publish over a fresh job.
+    if(miniDrawing&&performance.now()-miniJobStartedAt>3000){miniDrawing=false;miniJob++;}
     if(visible&&miniTimer<=0){
       miniTimer=.22;
       if(!miniDrawing&&(!miniTerrain||!miniCenter||move>13)){

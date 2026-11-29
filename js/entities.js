@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=13';
-import { makeItemMesh, setItemLight, blockMaterials } from './render.js?v=13';
+import * as B from './blocks.js?v=14';
+import { makeItemMesh, setItemLight, blockMaterials } from './render.js?v=14';
 
 const GRAV = 26;
 

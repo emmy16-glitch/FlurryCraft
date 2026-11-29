@@ -273,8 +273,16 @@ test('Enter Dungeon teleports the player to the Frost Ruins entrance (and prepar
     'entering an unbuilt dungeon starts the build and remembers the request');
   assert.match(adventure, /if\(!denPending&&pendingFrostEntry&&progress\.denBuilt/,
     'the build finishing takes the player to the entrance');
-  assert.match(adventure, /if\(enterFrost\)\{const door=dungeonEntrance\(progress\.den\);game\.tp\?\.?\(door\.x,door\.y,door\.z\);\}/,
+  assert.match(adventure, /if\(enterFrost\)\{\s*\n?\s*const door=dungeonEntrance\(progress\.den\);game\.tp\?\.?\(door\.x,door\.y,door\.z\);/,
     'entering a built dungeon teleports to the north gate');
+  // Round 14: two-phase entry — the panel click arms the 60 s entrance
+  // zone and returns WITHOUT starting the trial; the gate button starts
+  // it. One click used to start the trial immediately, so the 60 s
+  // entrance pill never appeared on this path (round-13 live).
+  assert.match(adventure, /if\(!opts\.fromGate\)\{[\s\S]{0,1500}grantRestartGrace\(door\);[\s\S]{0,500}return;/,
+    'the panel click arms the entrance zone and returns without starting the trial');
+  assert.match(adventure, /startTrial\(entryChapter,\{fromGate:true\}\)/,
+    'the gate button starts the trial from the entrance');
   assert.doesNotMatch(adventure, /if\(!withinDungeonEntry\(p,progress\.den\)\)\{\s*\n?\s*notify\(game,'Go to the Frost Ruins entrance to begin'\);return;\s*\n?\s*\}/,
     'the silent near-entrance guard that only showed a hidden toast is gone');
 });
@@ -354,8 +362,8 @@ test('a flying player holding Space climbs instead of hovering', () => {
 });
 
 // --- Cache-bust ---
-test('game modules are cache-busted with ?v=13', () => {
-  assert.match(html, /js\/main\.js\?v=13/);
-  assert.match(main, /from '\.\/flurry\.js\?v=13'/);
-  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=13'/);
+test('game modules are cache-busted with ?v=14', () => {
+  assert.match(html, /js\/main\.js\?v=14/);
+  assert.match(main, /from '\.\/flurry\.js\?v=14'/);
+  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=14'/);
 });
