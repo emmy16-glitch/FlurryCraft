@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=11';
-import { Arrow } from './entities.js?v=11';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=11';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=11';
-import { borealPulse } from './aurora-citadel.js?v=11';
-import { abyssPulse } from './frostbound-abyss.js?v=11';
-import { monsterMaxHealth } from './combat-progression.js?v=11';
+import * as B from './blocks.js?v=12';
+import { Arrow } from './entities.js?v=12';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=12';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=12';
+import { borealPulse } from './aurora-citadel.js?v=12';
+import { abyssPulse } from './frostbound-abyss.js?v=12';
+import { monsterMaxHealth } from './combat-progression.js?v=12';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -566,38 +566,44 @@ export class Mob {
           // all three needed: (a) shared spacing — no trial mob
           // starts a windup within 4 s of a MATE's hit, so the pair
           // lands at most one hit per ~4.5 s combined; (b) turn
-          // taking — a mob that hit more recently than a mate in
-          // reach waits for the mate's turn (without this, the mob
-          // that hits first re-hits every 1.6 s forever while its
-          // mate, which never hit, never blocks it — the first
-          // version of this gate measured exactly that: a stationary
-          // player still died in ~25 s); (c) no two mates wind up
-          // at once. A lone trial mob has no mates, so it still
-          // attacks on its own 1.6 s cycle, and Frostling HP/damage
-          // are unchanged — the trial is staggered, not trivial.
-          // The clock is the shared game.time (per-mob age as a
-          // fallback): lastHitAt values must be comparable across
-          // mobs, and ages skew when mobs spawn seconds apart.
+          // taking — a mob that hit more recently than a mate that
+          // can actually fight waits for the mate's turn (without
+          // this, the mob that hits first re-hits every 1.6 s
+          // forever while its mate, which never hit, never blocks
+          // it — the first version of this gate measured exactly
+          // that: a stationary player still died in ~25 s); (c) no
+          // two mates wind up at once. A lone trial mob has no
+          // mates, so it still attacks on its own 1.6 s cycle, and
+          // Frostling HP/damage are unchanged — the trial is
+          // staggered, not trivial. The clock is the shared
+          // game.time (per-mob age as a fallback): lastHitAt values
+          // must be comparable across mobs, and ages skew when mobs
+          // spawn seconds apart.
+          // ROUND 12 — the gate DEADLOCKED live. A windup only
+          // accumulated while the gate was open, but it was never
+          // reset when the gate closed: a mob that started a windup
+          // and then became turn-blocked kept a frozen windup > 0
+          // forever, and rule (c) treated that frozen windup as an
+          // active attack — so the mate it was waiting for waited
+          // on IT, and both mobs stood at 1.4 blocks in silence
+          // after the first hit (reproduced in Node with the real
+          // dungeon walls applied: 1 hit in 30 s, both windups
+          // frozen). Two invariants fix it: a windup only exists
+          // while the gate is open — the moment the gate closes it
+          // resets to 0, so a frozen windup can never veto the
+          // fight; and a mate only holds the turn if it can
+          // actually take it (in reach, clear swing, off
+          // cooldown), so a mate wedged behind dungeon geometry
+          // does not silence the trial either.
           const trialNow = (typeof g.time === 'number' ? g.time : this.age);
           const trialMates = this.trialId ? g.mobs.filter(m => m !== this && !m.dead &&
             m.trialId === this.trialId && Math.hypot(m.x - p.x, m.z - p.z) < 12) : [];
-          // A mate only holds the turn if it can actually take it —
-          // i.e. it is in melee reach of the player right now. The old
-          // rule waited on ANY mate with an older lastHitAt, so one
-          // mate wedged behind dungeon geometry (or still walking in
-          // from the arena edge, lastHitAt never set) silenced the
-          // whole trial: the round-10 live test watched one Frostling
-          // stand ~15 blocks away at the arena edge while its mate,
-          // in reach, hit once in 30 s and then never again, and hits
-          // came every 10–20 s only when the stuck mate drifted out
-          // of the 12-block mate radius. A stuck mate must not veto
-          // the fight; a mate in reach still alternates normally.
-          const mateInReach = (m) => Math.hypot(m.x - p.x, m.z - p.z) < winterMeleeSpacing(m.kind).attack &&
-            Math.abs(m.y - p.y) < 1.7;
+          const mateCanFight = (m) => Math.hypot(m.x - p.x, m.z - p.z) < winterMeleeSpacing(m.kind).attack &&
+            Math.abs(m.y - p.y) < 1.7 && (m.cool || 0) <= 0 && m.hasMeleeLOS(p);
           const trialBusy = this.trialId && trialMates.some(m =>
             ((m.windup || 0) > 0 || (m.cool || 0) > 0) ||
             (trialNow - (m.lastHitAt ?? -1e9)) < 4 ||
-            ((m.lastHitAt ?? -1e9) < (this.lastHitAt ?? -1e9) && mateInReach(m)));
+            ((m.lastHitAt ?? -1e9) < (this.lastHitAt ?? -1e9) && mateCanFight(m)));
           if (inReach && los && this.cool <= 0 && !trialBusy) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.cool = 1.1; this.lastHitAt = (typeof g.time === 'number' ? g.time : this.age); if(raidTarget){
               g.adventure?.siegeWardHit?.(this,sp.dmg*this.attackScale*g.difficulty);
             }else{
@@ -624,7 +630,7 @@ export class Mob {
               }
             }
             this.armSwing = 0.3; } }
-          else if (!inReach || !los) this.windup = 0;
+          else this.windup = 0;
         }
       } else if (leashOut || mobOut) {
         // Walk home to the leash post; never attack while out of range.

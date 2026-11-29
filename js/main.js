@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=11';
-import { World, CH, SEA } from './world.js?v=11';
-import { BIOME_NAMES } from './worldgen.js?v=11';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=11';
-import { Sound } from './audio.js?v=11';
-import { Player } from './player.js?v=11';
-import { UI } from './ui.js?v=11';
-import { Mob } from './mobs.js?v=11';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=11';
-import { Weather } from './weather.js?v=11';
-import { initTouch } from './touch.js?v=11';
-import { initFlurry } from './flurry.js?v=11';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=11';
-import { migratePlayerHealth } from './combat-progression.js?v=11';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=11';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=11';
-import { createTitleLens } from './title-lens.js?v=11';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=11';
-import { pickMobByRay } from './combat-targeting.js?v=11';
-import { cycleHotbarSelection } from './hotbar-select.js?v=11';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=11';
-import { tourResumeStep } from './judge-tour-core.js?v=11';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=11';
+import * as B from './blocks.js?v=12';
+import { World, CH, SEA } from './world.js?v=12';
+import { BIOME_NAMES } from './worldgen.js?v=12';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=12';
+import { Sound } from './audio.js?v=12';
+import { Player } from './player.js?v=12';
+import { UI } from './ui.js?v=12';
+import { Mob } from './mobs.js?v=12';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=12';
+import { Weather } from './weather.js?v=12';
+import { initTouch } from './touch.js?v=12';
+import { initFlurry } from './flurry.js?v=12';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=12';
+import { migratePlayerHealth } from './combat-progression.js?v=12';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=12';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=12';
+import { createTitleLens } from './title-lens.js?v=12';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=12';
+import { pickMobByRay } from './combat-targeting.js?v=12';
+import { cycleHotbarSelection } from './hotbar-select.js?v=12';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=12';
+import { tourResumeStep } from './judge-tour-core.js?v=12';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=12';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -1005,7 +1005,14 @@ function frame(now) {
   const guardReady=!player.creative&&!player.dead&&isSwordEquipped(player.held(),B.ITEMS);
   const guardUI=$('guardMeter'), guardButton=$('tbGuard');
   if(guardUI){
-    guardUI.style.display=guardReady&&!ui.isOpen&&!game.paused?'block':'none';
+    // The meter is a live guard state, not a permanent hint: it used
+    // to show whenever a sword was equipped, so the live test read
+    // "Sword Guard · G / hold · 100%" as stuck on screen after every
+    // camera drag. It now shows only while actually guarding, or
+    // while the guard is recovering from a break — and clears the
+    // moment the key is released or the camera is dragged (both end
+    // the guarding state in Player.update).
+    guardUI.style.display=guardReady&&(player.guarding||player.guardCooldown>0)&&!ui.isOpen&&!game.paused?'block':'none';
     if(guardReady){
       const label=player.guardCooldown>0?'Guard recovering':player.guarding?'Sword Guard':'Sword Guard · G / hold';
       const next=label+' · '+Math.round(player.guardStamina/GUARD_MAX_STAMINA*100)+'%';

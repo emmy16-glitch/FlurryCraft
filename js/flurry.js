@@ -2,26 +2,26 @@
 // This module intentionally contains NO wallet calls or real-money listings.
 // NFT mint/list/buy requires audited Move contracts and an ownership-aware backend.
 import * as THREE from 'three';
-import * as B from './blocks.js?v=11';
-import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=11';
-import { normalizeBlueprint } from './creator-studio.js?v=11';
-import { initCreatorStudioUI } from './creator-studio-ui.js?v=11';
-import { initSuiMarketUI } from './sui-market-ui.js?v=11';
-import { EditHistory } from './edit-history.js?v=11';
-import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=11';
-import { initExplorerMap } from './explorer-map.js?v=11';
-import { initExplorerJournal } from './explorer-journal.js?v=11';
-import { initWinterLandmarks } from './winter-landmarks.js?v=11';
-import { initWorldExploration } from './world-exploration.js?v=11';
-import { initAdventure } from './adventure.js?v=11';
-import { initJudgeTour } from './judge-tour.js?v=11';
-import { writeTourProgress } from './tour-progress.js?v=11';
-import { normalizeHotbarSelection } from './hotbar-select.js?v=11';
-import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=11';
-import { chooseLofiSpot, aimYawAt } from './lofi-spot.js?v=11';
-import { initRewardsHub } from './rewards-ui.js?v=11';
-import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=11';
-import { makeSwordMesh,setItemLight } from './render.js?v=11';
+import * as B from './blocks.js?v=12';
+import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=12';
+import { normalizeBlueprint } from './creator-studio.js?v=12';
+import { initCreatorStudioUI } from './creator-studio-ui.js?v=12';
+import { initSuiMarketUI } from './sui-market-ui.js?v=12';
+import { EditHistory } from './edit-history.js?v=12';
+import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=12';
+import { initExplorerMap } from './explorer-map.js?v=12';
+import { initExplorerJournal } from './explorer-journal.js?v=12';
+import { initWinterLandmarks } from './winter-landmarks.js?v=12';
+import { initWorldExploration } from './world-exploration.js?v=12';
+import { initAdventure } from './adventure.js?v=12';
+import { initJudgeTour } from './judge-tour.js?v=12';
+import { writeTourProgress } from './tour-progress.js?v=12';
+import { normalizeHotbarSelection } from './hotbar-select.js?v=12';
+import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=12';
+import { chooseLofiSpot, aimYawAt } from './lofi-spot.js?v=12';
+import { initRewardsHub } from './rewards-ui.js?v=12';
+import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=12';
+import { makeSwordMesh,setItemLight } from './render.js?v=12';
 
 const PREFERENCES = 'flurrycraft_yeti_v1';
 const BLUEPRINTS = 'flurrycraft_blueprints_v1';
@@ -1394,8 +1394,14 @@ export function initFlurry(game) {
     }
     if(npcPosition&&lofi.group.visible){
       // The guide should look at the player during the official demo,
-      // rather than presenting its back to the judge.
-      lofi.group.rotation.y=game.isJudgeDemo
+      // rather than presenting its back to the judge. The demo world
+      // is recognised by NAME, not by isJudgeDemo alone: on a resumed
+      // demo isJudgeDemo is false, so the old condition let Lofi
+      // slowly spin (0.28 rad/s — a full turn every ~22 s) while the
+      // judge watched him idle for 3 minutes, and the tester read
+      // "seen from behind, then turned to face me" as the camera
+      // moving. Same recognition as faceLofiIfAtSpawn above.
+      lofi.group.rotation.y=(game.isJudgeDemo||game.worldName==='Guided Adventure')
         ?Math.atan2(-(p.x-npcPosition.x),-(p.z-npcPosition.z))
         :lofi.group.rotation.y+dt*.28;
       const d=Math.hypot(p.x-npcPosition.x,p.z-npcPosition.z);

@@ -531,7 +531,7 @@ test('the round-8 Lofi spot was actually hidden behind the shack wall', () => {
   // The new spot replaces it in flurry.js, not a hardcoded coordinate.
   assert.match(flurry, /chooseLofiSpot\(\{world:w,spawn:p\.spawn,shack:\{x:baseX,z:baseZ\}\}\)/,
     'onWorldReady places Lofi via chooseLofiSpot');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=11'/, 'flurry imports the Lofi spot module');
+  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=12'/, 'flurry imports the Lofi spot module');
 });
 
 test('the demo Frostling still finds a spot with the new Lofi position', () => {
@@ -546,12 +546,12 @@ test('the demo Frostling still finds a spot with the new Lofi position', () => {
 });
 
 // --- Cache-bust + regressions ---
-test('round-9 imports are cache-busted at ?v=11', () => {
+test('round-9 imports are cache-busted at ?v=12', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=11/, 'the entry module is ?v=11');
+  assert.match(html, /js\/main\.js\?v=12/, 'the entry module is ?v=12');
   assert.doesNotMatch(html, /\?v=9/, 'no ?v=9 left in the page');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=11'/, 'the new Lofi spot import is ?v=11');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=11'/, 'the trial-restart import is ?v=11');
+  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=12'/, 'the new Lofi spot import is ?v=12');
+  assert.match(main, /from '\.\/trial-restart\.js\?v=12'/, 'the trial-restart import is ?v=12');
   assert.doesNotMatch(main, /\?v=9/, 'main.js has no stale ?v=9 import');
   assert.doesNotMatch(flurry, /\?v=9/, 'flurry.js has no stale ?v=9 import');
   assert.doesNotMatch(adventureSrc, /\?v=9/, 'adventure.js has no stale ?v=9 import');

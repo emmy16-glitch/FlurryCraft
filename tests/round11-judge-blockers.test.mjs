@@ -710,17 +710,17 @@ test('issue 6 — the pill, text and minimap label agree live (DOM)', () => {
   } finally { globalThis.document = priorDoc; }
 });
 
-// --- Cache-bust ?v=11 ---
-test('round-11 imports are cache-busted at ?v=11', () => {
+// --- Cache-bust ?v=12 ---
+test('round-11 imports are cache-busted at ?v=12', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=11/, 'the entry module is ?v=11');
-  assert.doesNotMatch(html, /\?v=10/, 'no ?v=10 left in the page');
-  assert.doesNotMatch(main, /\?v=10/, 'main.js has no stale ?v=10 import');
-  assert.doesNotMatch(flurry, /\?v=10/, 'flurry.js has no stale ?v=10 import');
-  assert.doesNotMatch(adventureSrc, /\?v=10/, 'adventure.js has no stale ?v=10 import');
-  assert.doesNotMatch(mobsSrc, /\?v=10/, 'mobs.js has no stale ?v=10 import');
-  assert.doesNotMatch(playerSrc, /\?v=10/, 'player.js has no stale ?v=10 import');
-  assert.doesNotMatch(mapSrc, /\?v=10/, 'explorer-map.js has no stale ?v=10 import');
+  assert.match(html, /js\/main\.js\?v=12/, 'the entry module is ?v=12');
+  assert.doesNotMatch(html, /\?v=11/, 'no ?v=11 left in the page');
+  assert.doesNotMatch(main, /\?v=11/, 'main.js has no stale ?v=11 import');
+  assert.doesNotMatch(flurry, /\?v=11/, 'flurry.js has no stale ?v=11 import');
+  assert.doesNotMatch(adventureSrc, /\?v=11/, 'adventure.js has no stale ?v=11 import');
+  assert.doesNotMatch(mobsSrc, /\?v=11/, 'mobs.js has no stale ?v=11 import');
+  assert.doesNotMatch(playerSrc, /\?v=11/, 'player.js has no stale ?v=11 import');
+  assert.doesNotMatch(mapSrc, /\?v=11/, 'explorer-map.js has no stale ?v=11 import');
 });
 
 // --- Regression screen: round 9/10 passes must hold ---

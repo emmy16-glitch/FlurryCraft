@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=11';
-import { Arrow } from './entities.js?v=11';
-import { assistedMeleeTarget } from './combat-targeting.js?v=11';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=11';
+import * as B from './blocks.js?v=12';
+import { Arrow } from './entities.js?v=12';
+import { assistedMeleeTarget } from './combat-targeting.js?v=12';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=12';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=11';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=12';
 
 const REACH = 5.0;
 export class Player {

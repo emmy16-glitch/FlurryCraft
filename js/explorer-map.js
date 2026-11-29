@@ -4,11 +4,16 @@ import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
  markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress,
  clusterMapLabels,planMapLabels,navDirection
-} from './explorer-map-core.js?v=11';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=11';
+} from './explorer-map-core.js?v=12';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=12';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
+  // A guided monster is tracked LIVE (see resolveLiveMob below); the
+  // last bearing the pill computed, so the minimap label — drawn on a
+  // slower 0.22 s cadence — can never disagree with the pill by a
+  // block while the player walks between its redraws.
+  let activeMob=null,lastBearing=null;
   let zoom=2,renderToken=0,mapOpened=false,renderClock=0;
   let mapRefreshTick=0,refreshOpenMap=null;
   const dungeonPins=()=>discoveredDungeons(game.adventure?.serialize?.());
@@ -59,18 +64,54 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     const clean=cleanPlace(place);
     if(!clean)return;
     active=clean;
+    activeMob=resolveLiveMob(place);
     closeDialog();mapOpened=false;refreshOpenMap=null;renderToken++;
     notify(game,'Following '+clean.name);
     updateNavigation();drawMini();
   }
   function stopNavigation(){
-    active=null;nav.hidden=true;drawMini();
+    active=null;activeMob=null;lastBearing=null;nav.hidden=true;drawMini();
+  }
+  // A guided monster is a MOVING target: the map pin is a snapshot of
+  // where it was when the list was built (floored ints). The round-11
+  // live test watched the pill say 19–20 blocks while the Frostling
+  // stood ~8–12 away — the creature had walked closer since the pin
+  // was taken, and the pill kept pointing at the stale spot (47
+  // blocks for one that had wandered off entirely). So a monster
+  // target is tracked LIVE: the mob object is resolved at guide time
+  // (nearest live mob of that kind near the pin) and its current
+  // position is read every frame. Static places (Lofi, dungeons,
+  // pins) do not move, so the snapshot is exact for them.
+  function resolveLiveMob(place){
+    const kind=place&&typeof place.mobKind==='string'?place.mobKind:null;
+    if(!kind||!Array.isArray(game.mobs))return null;
+    let best=null,bestD=6;
+    for(const m of game.mobs){
+      if(!m||m.dead||m.deadT>0||m.kind!==kind)continue;
+      const d=Math.hypot(m.x-place.x,m.z-place.z);
+      if(d<bestD){bestD=d;best=m;}
+    }
+    return best;
+  }
+  function liveTarget(){
+    if(!active)return null;
+    if(!activeMob)return {x:active.x,z:active.z};
+    if(activeMob.dead||activeMob.deadT>0)return null;
+    return {x:activeMob.x,z:activeMob.z};
   }
   function updateNavigation(){
     if(!active||game.state!=='play'||game.paused||dialogOpen()||isBlocked()||game.ui?.isOpen){
       nav.hidden=true;return;
     }
-    const bearing=directionTo(game.player.x,game.player.z,active.x,active.z,game.player.yaw);
+    // A defeated target ends the guide instead of pointing at a corpse.
+    const target=liveTarget();
+    if(!target){stopNavigation();return;}
+    const bearing=directionTo(game.player.x,game.player.z,target.x,target.z,game.player.yaw);
+    // The minimap label reuses this exact bearing (see drawMini):
+    // the pill updates every frame while the minimap redraws every
+    // 0.22 s, and the round-11 live test caught them 1 block apart
+    // (17 vs 18) while the player walked between redraws.
+    lastBearing=bearing;
     const dir=navDirection(bearing.angle);
     // The pill glyph IS the shared arrow character (→ for Right), not
     // a rotated '↑': the round-10 live test read the pill as diagonal
@@ -194,8 +235,9 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     // Clamped destination point, shared by the dashed guide line above
     // and the distinct target ring drawn last below.
     let destRing=null;
-    if(active){
-      const dest=coord(active.x,active.z);
+    const liveDest=liveTarget();
+    if(liveDest){
+      const dest=coord(liveDest.x,liveDest.z);
       const dx=dest.x-player.x,dz=dest.y-player.y;
       const magnitude=Math.hypot(dx,dz)||1;
       const maxDist=(side*.5)-8;
@@ -294,7 +336,11 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     }
     miniCtx.font='bold 10px system-ui';miniCtx.fillStyle='#effcff';miniCtx.fillText('N',6,12);
     if(active){
-      const b=directionTo(game.player.x,game.player.z,active.x,active.z,game.player.yaw);
+      // The minimap label reuses the pill's bearing (computed every
+      // frame in updateNavigation), never a second measurement taken
+      // 0.22 s later while the player walks — the two can never
+      // disagree by a block again.
+      const b=lastBearing||directionTo(game.player.x,game.player.z,active.x,active.z,game.player.yaw);
       const dir=navDirection(b.angle);
       miniLabel.textContent=active.name+' · '+dir.arrow+' '+b.distance+'b';
       miniLabel.title='Guiding to '+active.name+' · '+dir.turn;
@@ -808,7 +854,11 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       const hit=mapMarkerAt(candidates,px,py,center,step(),canvas.width);
       selected=hit?{x:hit.x,z:hit.z}:mapToWorld(px,py,center.x,center.z,step(),canvas.width);
       // Tapping a known marker navigates to its current/last-seen coordinates.
+      // A tapped monster is tracked live from here on (see resolveLiveMob),
+      // not left pointing at the pin's snapshot position.
       active=cleanPlace({id:'destination',name:hit?.name||'Destination',...selected});
+      activeMob=hit&&hit.kind==='monster'?resolveLiveMob(hit):null;
+      lastBearing=null;
       nameInput.value=hit?(hit.kind==='monster'?hit.name+' sighting':hit.name):'My Place';
       pickTitle.textContent=(hit?hit.name+' · ':'')+'Guiding to X '+selected.x+' · Z '+selected.z;
       composer.classList.add('is-visible');
@@ -854,7 +904,9 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       if(miniTerrain)drawMini();
     }
     if(active){
-      const b=directionTo(game.player.x,game.player.z,active.x,active.z,game.player.yaw);
+      const target=liveTarget();
+      if(!target){stopNavigation();return;}
+      const b=directionTo(game.player.x,game.player.z,target.x,target.z,game.player.yaw);
       if(b.distance<3){
         notify(game,'Reached '+active.name);
         stopNavigation();

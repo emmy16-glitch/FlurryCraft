@@ -1,7 +1,7 @@
 // FlurryCraft world-map discoveries. No network, geolocation or fabricated
 // monster locations: only saved/scouted dungeon sites and currently loaded mobs.
-import {worldToMap} from './explorer-map-core.js?v=11';
-import {ENTRANCE_OFFSET} from './frost-dungeon.js?v=11';
+import {worldToMap} from './explorer-map-core.js?v=12';
+import {ENTRANCE_OFFSET} from './frost-dungeon.js?v=12';
 export const MAX_MAP_MONSTERS=12;
 export const MONSTER_REVEAL_RADIUS=96; // chunks in actual memory, not a world radar
 const safe=o=>o&&typeof o==='object'&&!Array.isArray(o)?o:{};
@@ -53,7 +53,7 @@ export function nearbyMonsterMarkers(mobs,player,radius=MONSTER_REVEAL_RADIUS,li
     if(!name)continue;
     const distance=Math.hypot(m.x-player.x,m.z-player.z);
     if(distance>maxRadius)continue;
-    matches.push({id:'live-monster-'+i,name,x,z,kind:'monster',
+    matches.push({id:'live-monster-'+i,name,x,z,kind:'monster',mobKind:m.kind,
       detail:'Nearby · '+Math.round(distance)+' blocks',distance});
   }
   matches.sort((a,b)=>a.distance-b.distance);
