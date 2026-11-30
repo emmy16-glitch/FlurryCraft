@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=19';
-import { Arrow } from './entities.js?v=19';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=19';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=19';
-import { borealPulse } from './aurora-citadel.js?v=19';
-import { abyssPulse } from './frostbound-abyss.js?v=19';
-import { monsterMaxHealth } from './combat-progression.js?v=19';
+import * as B from './blocks.js?v=20';
+import { Arrow } from './entities.js?v=20';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=20';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=20';
+import { borealPulse } from './aurora-citadel.js?v=20';
+import { abyssPulse } from './frostbound-abyss.js?v=20';
+import { monsterMaxHealth } from './combat-progression.js?v=20';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -901,6 +901,9 @@ export class Mob {
           // time). The wall-follow flips sides every 2 s, so it finds
           // the open side; the orbit resumes once the mob is free.
           const orbitLos = los || dist <= spacing.stop;
+          // Whether the orbit steered this frame (round 20): the mate
+          // separation below must not cancel it — see there.
+          this._orbited = false;
           if (this.trialId && inReach && orbitLos && !stepOnly && !(wallStuck || blockedStuck) && dist > 0.5 && Number.isFinite(p.yaw)) {
             const fwdX = -Math.sin(p.yaw), fwdZ = -Math.cos(p.yaw);
             const dot = ((this.x - p.x) * fwdX + (this.z - p.z) * fwdZ) / dist;
@@ -946,6 +949,7 @@ export class Mob {
               const ol = Math.hypot(ox, oz) || 1;
               wantX = ox / ol; wantZ = oz / ol;
               speed = sp.spd * 0.6;
+              this._orbited = true;
               }
             }
           }
@@ -988,6 +992,27 @@ export class Mob {
               // perpendicular to the chase; when the mate is dead
               // ahead, step sideways on a fixed per-mob side so the
               // pair splits deterministically instead of oscillating.
+              // The orbit owns the tangential direction (round 20):
+              // when it steered this frame, the separation is a nudge,
+              // not a full unit vector. The separation's perpendicular
+              // is collinear with the orbit tangent — both are
+              // perpendicular to the player->mob radius — so at full
+              // weight it cancels the orbit exactly when the mate sits
+              // on the orbit's target side, and the mob jitters in
+              // place at the attack edge instead of walking into view
+              // (reproduced in Node at dt=1/60: the orbiting mob moved
+              // 0.00 blocks east in 5 s with its mate 1 block east of
+              // it). At 0.6 the orbit always wins (net steering at
+              // least 0.4 in the orbit direction) while the pair
+              // still drifts apart; with the orbit inactive the
+              // separation keeps its full weight. The weight is 0.6,
+              // not 0.35: at 0.35 the pair converged during the
+              // approach and stacked on the player, which broke the
+              // round-17 chamber-1 wall test (mob1 ended at dot 0.05
+              // after the side-step pushed it out of the front); at
+              // 0.9 the wall test fails the other way. 0.6 sits in
+              // the middle of the 0.4–0.7 window where both the
+              // door-fight orbit test and the wall test pass.
               const sl = Math.hypot(sepX, sepZ);
               const cl = Math.hypot(wantX, wantZ) || 1;
               const cx = wantX / cl, cz = wantZ / cl;
@@ -999,7 +1024,8 @@ export class Mob {
                 const side = (g.mobs.indexOf(this) % 2 === 0) ? 1 : -1;
                 px = -cz * side; pz = cx * side;
               } else { px /= pl; pz /= pl; }
-              wantX += px; wantZ += pz;
+              const sepW = this._orbited ? 0.6 : 1;
+              wantX += px * sepW; wantZ += pz * sepW;
               const wl = Math.hypot(wantX, wantZ);
               if (wl > 1e-6) { wantX /= wl; wantZ /= wl; }
               if (sepClose && speed <= 0) speed = sp.spd * 0.6;
@@ -1065,11 +1091,30 @@ export class Mob {
           // landings, because the moment the first one lands the
           // other's gate closes and its windup resets (round-12
           // invariant, kept below).
-          const trialBusy = this.trialId && (sharedHitHot || trialMates.some(m =>
+          // Turn-wait cap (round 20): the "mate hit less recently"
+          // rule has no timeout, so a mob that has landed once waits
+          // forever for a mate that hit less recently but NEVER lands
+          // — the mate CAN fight by the check (in reach, clear swing)
+          // yet its windup keeps dying at the attack edge, so the
+          // waiting mob's windup stays 0.00 for 55 s while its mate
+          // jitters at the edge (reproduced in Node at dt=1/60; the
+          // round-19 live deadlock). If I have been blocked by that
+          // rule ALONE for more than 8 continuous seconds, I take my
+          // turn anyway: normal alternation waits ~4–5 s (the shared
+          // clock), so the cap never fires in the healthy case, and
+          // the shared 4 s clock still spaces the landings once both
+          // mobs are landing. The wait resets the moment I land a hit
+          // or the mate lands one.
+          const busyShared = this.trialId && sharedHitHot;
+          const busyCommitted = this.trialId && trialMates.some(m =>
             (((m.windup || 0) > 0.3 && mateCanFight(m)) || (m.cool || 0) > 0) ||
-            (trialNow - (m.lastHitAt ?? -1e9)) < 4 ||
-            ((m.lastHitAt ?? -1e9) < (this.lastHitAt ?? -1e9) && mateCanFight(m))));
-          if (inReach && los && this.cool <= 0 && !trialBusy) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.windupResets = 0; this.cool = 1.1; this.lastHitAt = (typeof g.time === 'number' ? g.time : this.age); if (this.trialId) g.lastTrialHitAt = trialNow; if(raidTarget){
+            (trialNow - (m.lastHitAt ?? -1e9)) < 4);
+          const busyTurn = this.trialId && trialMates.some(m =>
+            (m.lastHitAt ?? -1e9) < (this.lastHitAt ?? -1e9) && mateCanFight(m));
+          if (busyTurn && !busyShared && !busyCommitted) this.turnWaitT = (this.turnWaitT || 0) + dt;
+          else this.turnWaitT = 0;
+          const trialBusy = busyShared || busyCommitted || (busyTurn && (this.turnWaitT || 0) <= 8);
+          if (inReach && los && this.cool <= 0 && !trialBusy) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.windupResets = 0; this.turnWaitT = 0; this.cool = 1.1; this.lastHitAt = (typeof g.time === 'number' ? g.time : this.age); if (this.trialId) g.lastTrialHitAt = trialNow; if(raidTarget){
               g.adventure?.siegeWardHit?.(this,sp.dmg*this.attackScale*g.difficulty);
             }else{
               p.hurt(sp.dmg * this.attackScale * g.difficulty, this.x, this.z, 'melee');
@@ -1111,35 +1156,44 @@ export class Mob {
             this.windup = Math.max(0, (this.windup || 0) - dt * 2);
           }
           else if ((this.windup || 0) > 0 && !inReach && dist < spacing.attack + 0.25 && losClose && this.cool <= 0 && !trialBusy) {
-            // Reach edge (round 19): a windup that started in reach
-            // is not lost the instant the mob steps 0.01 blocks past
-            // the attack edge. The door sim had a Frostling bobbing
-            // 1.86–1.91 across the 1.9 edge, losing its whole windup
-            // on every step out, so it wound up for 90 s and never
-            // landed — and a mob that never lands crawls at 0.3x
-            // forever, so it never orbited into the front either.
-            // The windup DECAYS (1/s, the same rate it accumulates)
-            // across the edge instead of zeroing, so a mob bobbing
-            // at the edge keeps its swing and lands it when it
-            // closes back in. The decay is gated on the mob being
-            // demonstrably STUCK in the reset loop: its windup has
-            // been thrown away mid-swing (past 0.2 of 0.5) at least
-            // three times since its last landed hit. A healthy trial
-            // mob lands every ~9 s (the two mates alternate on the
-            // shared 4 s clock) and its windup rarely resets at all,
-            // so the decay never fires for one that is fighting
-            // normally and cannot change its movement; it only
-            // rescues a mob whose swing keeps dying on the boundary.
-            // A mob approaching from farther out never starts a
-            // windup early (a full windup band let mobs wind up from
-            // 2.4 blocks and broke the round-17 wall test), and a
-            // mob that genuinely leaves the fight still loses its
-            // windup within ~0.5 s. A turn-blocked mob still resets
-            // instantly (round-12 invariant).
+            // Reach edge (round 19, threshold round 20): a windup that
+            // started in reach is not lost the instant the mob steps
+            // 0.01 blocks past the attack edge. The door sim had a
+            // Frostling bobbing 1.86–1.91 across the 1.9 edge, losing
+            // its whole windup on every step out, so it wound up for
+            // 90 s and never landed — and a mob that never lands
+            // crawls at 0.3x forever, so it never orbited into the
+            // front either. The windup DECAYS (1/s, the same rate it
+            // accumulates) across the edge instead of zeroing, so a
+            // mob bobbing at the edge keeps its swing and lands it
+            // when it closes back in. The decay is gated on the mob
+            // being demonstrably STUCK in the reset loop: its windup
+            // has been thrown away mid-swing at least three times
+            // since its last landed hit. A healthy trial mob lands
+            // every ~9 s (the two mates alternate on the shared 4 s
+            // clock) and its windup rarely resets at all, so the
+            // decay never fires for one that is fighting normally and
+            // cannot change its movement; it only rescues a mob whose
+            // swing keeps dying on the boundary. A mob approaching
+            // from farther out never starts a windup early (a full
+            // windup band let mobs wind up from 2.4 blocks and broke
+            // the round-17 wall test), and a mob that genuinely
+            // leaves the fight still loses its windup within ~0.5 s.
+            // A turn-blocked mob still resets instantly (round-12
+            // invariant). The counting threshold is 0.05, not 0.2
+            // (round 20): at the live frame rate (dt=1/60) the
+            // deadlocked mob's windup only ever reached ~0.18 before
+            // resetting — below the old 0.2 — so the reset was never
+            // counted, the gate never opened, and the mob wound up
+            // forever without landing (reproduced in Node at dt=1/60:
+            // windup oscillating 0.00–0.18, windupResets stuck at 1).
+            // A windup under 0.05 is under three frames of
+            // accumulation — noise, not a swing — so it still does
+            // not count.
             if ((this.windupResets || 0) >= 3) {
               this.windup = Math.max(0, (this.windup || 0) - dt);
             } else {
-              if ((this.windup || 0) > 0.2) this.windupResets = (this.windupResets || 0) + 1;
+              if ((this.windup || 0) > 0.05) this.windupResets = (this.windupResets || 0) + 1;
               this.windup = 0;
             }
           }

@@ -673,13 +673,13 @@ test('issue 5 — regen still pauses inside the dungeon with a trial mob within 
   assert.equal(p.health, 15, 'inside the dungeon, HP does not regenerate with a trial mob within 6 blocks');
 });
 
-// --- Cache-bust ?v=19 ---
-test('cache bust — every ?v pin is ?v=19 after round 19', () => {
-  assert.match(html, /js\/main\.js\?v=19/, 'index.html carries ?v=19 pins');
+// --- Cache-bust ?v=20 ---
+test('cache bust — every ?v pin is ?v=20 after round 19', () => {
+  assert.match(html, /js\/main\.js\?v=20/, 'index.html carries ?v=20 pins');
   let jsSrc = '';
   for (const f of readdirSync('js')) if (f.endsWith('.js')) jsSrc += readFileSync('js/' + f, 'utf8');
-  assert.ok((jsSrc.match(/\?v=19/g) || []).length >= 100, 'js/*.js carries ?v=19 pins');
+  assert.ok((jsSrc.match(/\?v=20/g) || []).length >= 100, 'js/*.js carries ?v=20 pins');
   assert.ok(!(jsSrc.match(/\?v=18/g) || []).length, 'no stale ?v=18 pins remain');
-  assert.match(mainSrc, /progress-receipt\.js\?v=19/,
-    'main.js imports the progress receipt at ?v=19');
+  assert.match(mainSrc, /progress-receipt\.js\?v=20/,
+    'main.js imports the progress receipt at ?v=20');
 });
