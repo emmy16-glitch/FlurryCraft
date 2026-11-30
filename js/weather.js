@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { weatherProfile, stormIntensity, snowParticleBudget, isShelteredSurface } from './winter-weather.js?v=28';
+import { weatherProfile, stormIntensity, snowParticleBudget, isShelteredSurface } from './winter-weather.js?v=29';
 
 // Winter World 2.0: permanent snow, wind-driven whiteouts, and a tiny GPU footprint.
 // Snow rendering uses two reusable geometry buffers and two draw calls; no new

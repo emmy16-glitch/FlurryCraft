@@ -2,26 +2,26 @@
 // This module intentionally contains NO wallet calls or real-money listings.
 // NFT mint/list/buy requires audited Move contracts and an ownership-aware backend.
 import * as THREE from 'three';
-import * as B from './blocks.js?v=28';
-import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=28';
-import { normalizeBlueprint } from './creator-studio.js?v=28';
-import { initCreatorStudioUI } from './creator-studio-ui.js?v=28';
-import { initSuiMarketUI } from './sui-market-ui.js?v=28';
-import { EditHistory } from './edit-history.js?v=28';
-import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=28';
-import { initExplorerMap } from './explorer-map.js?v=28';
-import { initExplorerJournal } from './explorer-journal.js?v=28';
-import { initWinterLandmarks } from './winter-landmarks.js?v=28';
-import { initWorldExploration } from './world-exploration.js?v=28';
-import { initAdventure } from './adventure.js?v=28';
-import { initJudgeTour } from './judge-tour.js?v=28';
-import { writeTourProgress } from './tour-progress.js?v=28';
-import { normalizeHotbarSelection } from './hotbar-select.js?v=28';
-import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=28';
-import { chooseLofiSpot, aimYawAt } from './lofi-spot.js?v=28';
-import { initRewardsHub } from './rewards-ui.js?v=28';
-import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=28';
-import { makeSwordMesh,setItemLight } from './render.js?v=28';
+import * as B from './blocks.js?v=29';
+import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=29';
+import { normalizeBlueprint } from './creator-studio.js?v=29';
+import { initCreatorStudioUI } from './creator-studio-ui.js?v=29';
+import { initSuiMarketUI } from './sui-market-ui.js?v=29';
+import { EditHistory } from './edit-history.js?v=29';
+import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=29';
+import { initExplorerMap } from './explorer-map.js?v=29';
+import { initExplorerJournal } from './explorer-journal.js?v=29';
+import { initWinterLandmarks } from './winter-landmarks.js?v=29';
+import { initWorldExploration } from './world-exploration.js?v=29';
+import { initAdventure } from './adventure.js?v=29';
+import { initJudgeTour } from './judge-tour.js?v=29';
+import { writeTourProgress } from './tour-progress.js?v=29';
+import { normalizeHotbarSelection } from './hotbar-select.js?v=29';
+import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=29';
+import { chooseLofiSpot, aimYawAt } from './lofi-spot.js?v=29';
+import { initRewardsHub } from './rewards-ui.js?v=29';
+import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=29';
+import { makeSwordMesh,setItemLight } from './render.js?v=29';
 
 const PREFERENCES = 'flurrycraft_yeti_v1';
 const BLUEPRINTS = 'flurrycraft_blueprints_v1';
@@ -30,7 +30,7 @@ const MAX_BLOCKS = 6000;
 const $ = id => document.getElementById(id);
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch { return fallback; } };
 const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
-const notify = (game, message) => game.ui ? game.ui.toast(message) : alert(message);
+const notify = (game, message, ms) => game.ui ? game.ui.toast(message, ms) : alert(message);
 
 function createYeti(colors, isLofi = false) {
   // An original 3D character with the same winter-cartoon design language as
@@ -391,7 +391,7 @@ export function initFlurry(game) {
   menuItem('Undo',()=>undoSmartBuild());
   menuItem('Redo',()=>redoLastEdit());
   menuSection('WORLD');
-  menuItem('💾 Save World',()=>{if(game.saveGame?.(true))notify(game,'World saved');else notify(game,'Nothing to save yet — enter a world first.');});
+  menuItem('💾 Save World',()=>{if(game.saveGame?.(true))notify(game,'World saved',8000);else notify(game,'Nothing to save yet — enter a world first.');});
   menuItem('World Map · M',()=>explorer.open());
   menuItem('📖 Explorer Journal',()=>game.journal.open());
   menuItem('Switch Camera',()=>{third=!third;notify(game,third?'Third person':'First person');});

@@ -1,6 +1,6 @@
-import * as B from './blocks.js?v=28';
-import { displayHealth } from './winter-survival-core.js?v=28';
-import { normalizeHotbarSelection } from './hotbar-select.js?v=28';
+import * as B from './blocks.js?v=29';
+import { displayHealth } from './winter-survival-core.js?v=29';
+import { normalizeHotbarSelection } from './hotbar-select.js?v=29';
 
 const $ = (id) => document.getElementById(id);
 function patURL(rows, pal, outline = true) {
@@ -55,14 +55,26 @@ export class UI {
   }
   dirVel() { const p = this.game.player, cp = Math.cos(p.pitch); return [-Math.sin(p.yaw) * cp * 4, Math.sin(p.pitch) * 4 + 1.5, -Math.cos(p.yaw) * cp * 4]; }
   get isOpen() { return !!this.scr; }
-  toast(msg) {
+  toast(msg, ms=3200) {
     const root=$('toasts'),message=String(msg);
     if(root.lastElementChild?.textContent===message)return;
-    const d=document.createElement('div');d.textContent=message;root.appendChild(d);
+    const d=document.createElement('div');d.textContent=message;
+    // Test-critical toasts outlive the default 3.2 s (round 29): the
+    // live tester's first post-click read lands after a screenshot
+    // capture, and a fresh world's chunk meshing alone takes ~7 s —
+    // the round-28 New Demo toast fired at click time and expired
+    // mid-generation, never seen, while the welcome toasts fired at
+    // world-ready WERE seen. The fade animation is percentage-based,
+    // so scaling its duration scales the whole fade; removal stays
+    // 300 ms before the fade ends, exactly as before (default:
+    // 3.5 s animation, removed at 3.2 s — unchanged).
+    const life=Math.max(500, Number(ms)||3200);
+    d.style.animationDuration=((life+300)/1000)+'s';
+    root.appendChild(d);
     // Large stacks used to hide both Lofi and the attack target on phones.
     const limit=this.game.touchMode?2:3;
     while(root.children.length>limit)root.firstElementChild.remove();
-    setTimeout(()=>d.remove(),3200);
+    setTimeout(()=>d.remove(),life);
   }
 
   // -------------------------------------------------------------- HUD

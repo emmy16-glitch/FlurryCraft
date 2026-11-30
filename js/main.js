@@ -1,30 +1,30 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=28';
-import { World, CH, SEA } from './world.js?v=28';
-import { BIOME_NAMES } from './worldgen.js?v=28';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=28';
-import { Sound } from './audio.js?v=28';
-import { Player } from './player.js?v=28';
-import { UI } from './ui.js?v=28';
-import { Mob } from './mobs.js?v=28';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=28';
-import { Weather } from './weather.js?v=28';
-import { initTouch } from './touch.js?v=28';
-import { initFlurry } from './flurry.js?v=28';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=28';
-import { migratePlayerHealth } from './combat-progression.js?v=28';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=28';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=28';
-import { createTitleLens } from './title-lens.js?v=28';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=28';
-import { pickMobByRay } from './combat-targeting.js?v=28';
-import { cycleHotbarSelection } from './hotbar-select.js?v=28';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=28';
-import { writeProgressReceipt, readProgressReceipt, readProgressReceiptDate, clearProgressReceipt, writeLastPlayed, readLastPlayed, claimWorldOwner, ownsWorld, receiptAppliesToSave, claimActiveTab, isActiveTab } from './progress-receipt.js?v=28';
-import { simStepsFor } from './fixed-timestep.js?v=28';
-import { tourResumeStep } from './judge-tour-core.js?v=28';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=28';
-import { resolveResumeWorld } from './resume-world.js?v=28';
+import * as B from './blocks.js?v=29';
+import { World, CH, SEA } from './world.js?v=29';
+import { BIOME_NAMES } from './worldgen.js?v=29';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=29';
+import { Sound } from './audio.js?v=29';
+import { Player } from './player.js?v=29';
+import { UI } from './ui.js?v=29';
+import { Mob } from './mobs.js?v=29';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=29';
+import { Weather } from './weather.js?v=29';
+import { initTouch } from './touch.js?v=29';
+import { initFlurry } from './flurry.js?v=29';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=29';
+import { migratePlayerHealth } from './combat-progression.js?v=29';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=29';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=29';
+import { createTitleLens } from './title-lens.js?v=29';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=29';
+import { pickMobByRay } from './combat-targeting.js?v=29';
+import { cycleHotbarSelection } from './hotbar-select.js?v=29';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=29';
+import { writeProgressReceipt, readProgressReceipt, readProgressReceiptDate, clearProgressReceipt, writeLastPlayed, readLastPlayed, claimWorldOwner, ownsWorld, receiptAppliesToSave, claimActiveTab, isActiveTab } from './progress-receipt.js?v=29';
+import { simStepsFor } from './fixed-timestep.js?v=29';
+import { tourResumeStep } from './judge-tour-core.js?v=29';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=29';
+import { resolveResumeWorld } from './resume-world.js?v=29';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -453,7 +453,7 @@ $('pVol').value = settings.vol; $('pVol').oninput = (e) => { settings.vol = +e.t
 $('pSens').value = settings.sens; $('pSens').oninput = (e) => { settings.sens = +e.target.value; saveSettings(); };
 sound.volume = settings.vol / 100;
 $('bResume').onclick = () => { showPause(false); game.requestPointer(); };
-$('bSave').onclick = () => { if(saveGame(true))ui.toast('World saved'); };
+$('bSave').onclick = () => { if(saveGame(true))ui.toast('World saved', 8000); };
 // A direct pause-menu export saves first so the backup includes the most
 // recent castle and dungeon changes, not only the last autosave.
 const inGameBackup=document.createElement('button');
@@ -617,7 +617,10 @@ function reportResume(label, resolvedId, index, lastPlayedId) {
   const msg = resolvedId
     ? label + ': resuming "' + (entry?.name || 'world') + '" …' + short(resolvedId) + ' (' + markerPart + ', ' + fallback + ')'
     : label + ': no saved world found (marker …' + short(lastPlayedId) + ') — starting fresh';
-  try { ui.toast(msg); } catch {}
+  // The toast stays up 8 s, not the default 3.2 s (round 29): the
+  // live tester's first post-click read lands after a screenshot
+  // capture, and a 3.2 s toast is a coin flip at that timing.
+  try { ui.toast(msg, 8000); } catch {}
   try {
     console.info('[resume] ' + label, {resolved: resolvedId, resolvedName: entry?.name || null,
       marker: lastPlayedId, fallback,
@@ -695,16 +698,12 @@ $('bNewDemo').onclick=()=>{
   $('mSeed').value='CLAY-LOFI-ADVENTURE';
   judgeDemoRequested=true;
   sound.init();startGame(false);
-  // New Demo toasts its new world id SYNCHRONOUSLY (round 28): the
-  // round-27 toast fired in prime() after async world-gen, so it
-  // appeared after the tester's immediate post-click view and faded
-  // in 3.5 s before the next screenshot — never observed in two fresh
-  // starts. startGame sets currentId and writes the marker
-  // synchronously, so the toast here shows the same ids Continue
-  // will resolve, in the same shape as reportResume (with a match /
-  // DIFFERENT note, so the next re-test can compare them directly).
-  const newMarker = readLastPlayed(localStorage) || '';
-  ui.toast('New demo world "Guided Adventure" …' + String(currentId).slice(-6) + ' (marker …' + String(newMarker).slice(-6) + (newMarker === currentId ? ' — match)' : ' — DIFFERENT)'));
+  // No toast here (round 29): the round-28 synchronous toast fired
+  // at click time and expired during the ~7 s world-gen (toasts live
+  // 3.2 s), so the tester's first post-load view never saw it — the
+  // welcome toasts fired at world-ready WERE seen. The New Demo toast
+  // fires in prime()'s tail instead, at world-ready, where it shares
+  // the welcome toasts' visibility window (see below).
 };
 
 // ---------------------------------------------------------------- save / load
@@ -1223,7 +1222,25 @@ function startGame(cont, id) {
     // The judge's guided tour starts with a visible cursor, not a captured
     // mouse that makes its on-screen Next buttons unclickable.
     if(!judgeDemoRequested)game.requestPointer();
-    if (!save) ui.toast(player.creative ? 'Welcome to FlurryCraft (Creative)' : 'Welcome to FlurryCraft! Meet Lofi, then build your dream.');
+    if (!save) {
+      if (judgeDemoRequested) {
+        // New Demo toast fires HERE, at world-ready (round 29): the
+        // round-28 synchronous click-time toast expired during the
+        // ~7 s world-gen (toasts live 3.2 s) and was never seen in
+        // the tester's first post-load view, while the welcome toasts
+        // fired at world-ready WERE seen. It replaces the generic
+        // welcome line for demo worlds — the flurry welcome toast
+        // above still shows — so the 3-toast stack is not evicted
+        // and the id stays readable for 8 s. It carries the same
+        // match note as Continue's toast, so the next re-test can
+        // compare the ids directly. judgeDemoRequested is still true
+        // here; it is reset in the block just below.
+        const newMarker = readLastPlayed(localStorage) || '';
+        ui.toast('New demo world "Guided Adventure" …' + String(currentId).slice(-6) + ' (marker …' + String(newMarker).slice(-6) + (newMarker === currentId ? ' — match)' : ' — DIFFERENT)'), 8000);
+      } else {
+        ui.toast(player.creative ? 'Welcome to FlurryCraft (Creative)' : 'Welcome to FlurryCraft! Meet Lofi, then build your dream.');
+      }
+    }
     if (!save && !player.creative) ui.toast('Press E for inventory & crafting');
     // Re-assert the last-played marker and the active-tab token after
     // the async world-gen (round 28): startGame wrote both before
@@ -1234,9 +1251,9 @@ function startGame(cont, id) {
     try { claimActiveTab(localStorage, TAB_TOKEN); } catch {}
     try { if (!document.hidden) writeLastPlayed(localStorage, currentId); } catch {}
     if(judgeDemoRequested){
-      // The New Demo toast now fires synchronously in the bNewDemo
-      // click handler (round 28) — the round-27 toast here, after
-      // async world-gen, was never observed in two fresh starts.
+      // The New Demo toast already fired above, at world-ready
+      // (round 29) — the round-28 synchronous click-time toast
+      // expired during world-gen and was never observed.
       judgeDemoRequested=false;
       saveGame(); // Save as a new world, never overwrite the user's other saves.
       requestAnimationFrame(()=>{if(game.state==='play')game.flurry?.startJudgeTour();});

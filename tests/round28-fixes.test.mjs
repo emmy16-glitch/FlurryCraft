@@ -43,6 +43,17 @@
 // toast now says whether the resolved id and the marker id MATCH or
 // are DIFFERENT, so even a truncated quote settles it (the round-27
 // report quoted only the head `…3m2twp` for all three Continues).
+//   Round 29 (live re-test 2026-11-30 20:58-21:22 WAT, ?v=28): the
+//   synchronous click-time toast STILL never appeared in the
+//   immediate post-click view, twice — the toast lives 3.2 s and the
+//   fresh world's chunk meshing takes ~7 s, so it expired before the
+//   first post-load view, while the welcome toasts fired at
+//   world-ready WERE seen. Fix: the toast fires in prime()'s tail,
+//   at world-ready, replacing the generic welcome line for demo
+//   worlds (the flurry welcome toast still shows), and ui.toast
+//   takes a duration so test-critical toasts stay up 8 s. The
+//   startFreshDemo28 helper below models the new flow: the click
+//   fires no toast; worldReady28 fires it once.
 //
 // Bug C (trial engagement regressed on the both-mobs criterion):
 // clean stand-still run — one Frostling 1 block directly in front,
@@ -381,14 +392,23 @@ function startFreshDemo28(storage, tabToken, {saveAtStart = true} = {}) {
   const ctx = {world, game, player, adv, toasts};
   game.saveGame = (manual) => glueSaveGame28(ctx, storage, game.worldId, 'Guided Adventure', !!manual, tabToken);
   game.persistProgressReceipt = () => gluePersistReceipt28(ctx, storage, game.worldId, tabToken);
-  // New Demo toasts its new world id SYNCHRONOUSLY (round 28 — the
-  // bNewDemo click handler, not prime() after world-gen), with the
-  // same match note as Continue's toast.
+  // Round 29: the click fires NO toast. The round-28 synchronous
+  // toast expired during the ~7 s world-gen (toasts live 3.2 s) and
+  // was never seen in the tester's first post-load view. The toast
+  // fires at world-ready instead — see worldReady28 below, which
+  // models prime()'s tail.
+  if (saveAtStart) game.saveGame(false);
+  return ctx;
+}
+// prime()'s tail for a fresh demo (round 29): the New Demo toast
+// fires at world-ready, in place of the generic welcome line, with
+// the same match note as Continue's toast. The flurry welcome toast
+// (onWorldReady) still shows, so the 3-toast stack is not evicted.
+function worldReady28(ctx, storage) {
+  const {game, toasts} = ctx;
   const newMarker = readLastPlayed(storage) || '';
   toasts.push('New demo world "Guided Adventure" …' + String(game.worldId).slice(-6) +
     ' (marker …' + String(newMarker).slice(-6) + (newMarker === game.worldId ? ' — match)' : ' — DIFFERENT)'));
-  if (saveAtStart) game.saveGame(false);
-  return ctx;
 }
 // A REAL demo Frostling (leashed, level 1, demo:true) at the spawn,
 // killed the way the player kills it: sword damage through Mob.hurt.
@@ -446,7 +466,9 @@ test('round-28 bug A — the live sequence: older richer world + fresh demo + ki
   const ctx = startFreshDemo28(storage, 'tabFRESH');
   assert.equal(readLastPlayed(storage), ctx.game.worldId, 'marker points at the fresh demo after startGame');
   assert.equal(loadIndex(storage).length, 2, 'creation autosave lists the fresh demo');
-  assert.equal(ctx.toasts.length, 1, 'New Demo toasts once, synchronously');
+  assert.equal(ctx.toasts.length, 0, 'the click fires no toast (round 29: it expired during world-gen)');
+  worldReady28(ctx, storage);
+  assert.equal(ctx.toasts.length, 1, 'world-ready fires the New Demo toast once');
   assert.match(ctx.toasts[0], /New demo world "Guided Adventure"/, 'the toast names the new world');
 
   // Kill the demo Frostling: 16/1/1, demo Frostling dead.
@@ -581,34 +603,49 @@ test('round-28 bug A — source: a manual save re-claims the active tab, the ind
 });
 
 // --- Bug B: the New Demo toast was never observed ---
-test('round-28 bug B — New Demo toasts its new world id synchronously, with the marker matching', () => {
+// Round 29: the round-28 synchronous click-time toast expired during
+// the ~7 s world-gen (toasts live 3.2 s) and was never seen in the
+// tester's first post-load view, while the welcome toasts fired at
+// world-ready WERE seen. The toast now fires in prime()'s tail, at
+// world-ready, replacing the generic welcome line for demo worlds.
+test('round-28 bug B — New Demo toasts its new world id at world-ready, with the marker matching', () => {
   const storage = fakeStorage();
   seedOldWorldLite(storage, 'wOLD', {date: 1000});
   const ctx = startFreshDemo28(storage, 'tabFRESH', {saveAtStart: false});
-  assert.equal(ctx.toasts.length, 1, 'exactly one toast, emitted synchronously at start');
+  assert.equal(ctx.toasts.length, 0, 'the click fires no toast (round 29)');
+  worldReady28(ctx, storage);
+  assert.equal(ctx.toasts.length, 1, 'exactly one toast, fired at world-ready');
   const toast = ctx.toasts[0];
   const idSuffix = String(ctx.game.worldId).slice(-6);
   assert.match(toast, new RegExp('New demo world "Guided Adventure" …' + idSuffix),
     'the toast shows the NEW world’s id');
   assert.match(toast, new RegExp('\\(marker …' + idSuffix + ' — match\\)'),
     'the toast shows the marker id and that it MATCHES the new world');
-  // The toast is emitted at start, before any save: it is visible in
-  // the immediate post-click view, like Continue's toast.
+  // The toast is emitted at world-ready, when the world is on screen:
+  // it is visible in the immediate post-load view, like the welcome
+  // toasts the live tester did see.
   assert.equal(readLastPlayed(storage), ctx.game.worldId, 'the marker already points at the new world when the toast fires');
 });
 
-test('round-28 bug B — source: the New Demo toast is in the bNewDemo click handler (synchronous), not in prime()', () => {
+test('round-28 bug B — source: the New Demo toast is in prime()’s tail (at world-ready), not in the bNewDemo click handler', () => {
   const handlerAt = mainSrc.indexOf("$('bNewDemo').onclick=()=>{");
   const toastAt = mainSrc.indexOf('New demo world "Guided Adventure"');
   const saveGameAt = mainSrc.indexOf('function saveGame(manual=false)');
   const primeAt = mainSrc.indexOf('const prime = () => {');
   assert.ok(handlerAt > 0 && toastAt > 0 && saveGameAt > 0 && primeAt > 0);
-  assert.ok(toastAt > handlerAt && toastAt < saveGameAt,
-    'the toast fires in the bNewDemo click handler, synchronously after startGame returns');
+  assert.ok(toastAt > primeAt,
+    'the toast fires in prime()’s tail, at world-ready — the round-28 click-time toast expired during world-gen');
   assert.equal(mainSrc.indexOf('New demo world "Guided Adventure"', toastAt + 1), -1,
-    'the toast text occurs exactly once — the prime() copy is gone, so it cannot fire twice');
-  assert.ok(toastAt < primeAt, 'the toast is not in prime() (after async world-gen)');
+    'the toast text occurs exactly once — the click-handler copy is gone, so it cannot fire twice');
   assert.match(mainSrc, /String\(currentId\)\.slice\(-6\)/, 'the toast shows the id suffix, like reportResume does');
+  // The click handler must not toast: the handler slice (up to its
+  // closing) contains no toast call.
+  const handlerEnd = mainSrc.indexOf('};', handlerAt);
+  assert.ok(!mainSrc.slice(handlerAt, handlerEnd).includes('ui.toast'),
+    'the bNewDemo click handler fires no toast');
+  // The world-ready toast stays up 8 s, not the default 3.2 s.
+  assert.match(mainSrc, /New demo world "Guided Adventure"[^;]{0,400}, 8000\)/,
+    'the New Demo toast stays up 8 s');
 });
 
 test('round-28 bug B — source: the Continue toast says whether the resolved id and the marker id MATCH or are DIFFERENT', () => {
@@ -616,7 +653,8 @@ test('round-28 bug B — source: the Continue toast says whether the resolved id
     'reportResume builds a marker part that names the match state');
   assert.match(mainSrc, /— match/, 'a matching marker is labelled "match"');
   assert.match(mainSrc, /— DIFFERENT/, 'a different marker is labelled "DIFFERENT"');
-  // The New Demo toast carries the same note.
+  // The New Demo toast carries the same note (now fired in prime()'s
+  // tail, after the bNewDemo handler in the file).
   assert.ok(mainSrc.indexOf('— match)') > mainSrc.indexOf("$('bNewDemo').onclick"),
     'the New Demo toast also carries the match note');
 });

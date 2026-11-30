@@ -709,8 +709,8 @@ test('round-27 bug 3 — the pill writes the shared display, the minimap renders
     'the minimap ring tracks the shared display');
   assert.match(explorerMapSrc, /const live=navD\?\.target\|\|null;/,
     'the minimap label renders the shared display');
-  assert.match(explorerMapSrc, /navDisplay=null;nav\.hidden=true;drawMini\(\);/,
-    'stopNavigation clears the shared display');
+  assert.match(explorerMapSrc, /navDisplay=null;nav\.hidden=true;(\s*if\(mini\)mini\.setAttribute\('aria-label','Expand world map'\);)?\s*drawMini\(\);/,
+    'stopNavigation clears the shared display (and resets the minimap aria-label, round 29)');
 });
 
 // --- Round-27 cache-bust: every pin equals the version derived from index.html ---

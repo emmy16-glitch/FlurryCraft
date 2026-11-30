@@ -4,8 +4,8 @@ import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
  markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress,
  clusterMapLabels,planMapLabels,navDirection,chooseNavSnapshot,navDisplayFromSnapshot
-} from './explorer-map-core.js?v=28';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=28';
+} from './explorer-map-core.js?v=29';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=29';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
@@ -89,7 +89,9 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     updateNavigation();drawMini();
   }
   function stopNavigation(){
-    active=null;activeMob=null;lastBearing=null;lastTarget=null;navDisplay=null;nav.hidden=true;drawMini();
+    active=null;activeMob=null;lastBearing=null;lastTarget=null;navDisplay=null;nav.hidden=true;
+    if(mini)mini.setAttribute('aria-label','Expand world map');
+    drawMini();
   }
   // A guided monster is a MOVING target: the map pin is a snapshot of
   // where it was when the list was built (floored ints). The round-11
@@ -148,7 +150,7 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     }
     // A defeated target ends the guide instead of pointing at a corpse.
     const target=liveTarget();
-    if(!target){ if(active)stopNavigation(); else {navDisplay=null;nav.hidden=true;} return; }
+    if(!target){ if(active)stopNavigation(); else {navDisplay=null;nav.hidden=true;if(mini)mini.setAttribute('aria-label','Expand world map');} return; }
     const bearing=directionTo(game.player.x,game.player.z,target.x,target.z,game.player.yaw);
     // The minimap label reuses this exact bearing AND this exact
     // target (see drawMini): the pill updates every frame while the
@@ -184,6 +186,18 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     if(miniLabel){
       const miniText=(target.name||active?.name||'')+' · '+dir.arrow+' '+navDisplay.distance+'b';
       if(miniLabel.textContent!==miniText)miniLabel.textContent=miniText;
+    }
+    // The minimap BUTTON's accessible name refreshes from the same
+    // shared display every frame too (round 29): drawMini only runs
+    // every 0.22 s and falls back to a fresh nearest-mob measurement
+    // when navDisplay is null, so its aria-label once said '1 blocks
+    // away, Right' while the visible label and the pill said Left
+    // 2 blocks. The visible label and the accessible name now always
+    // agree, in the same frame — drawMini no longer writes the
+    // aria-label at all, so the fallback snapshot can never overwrite
+    // this per-frame value.
+    if(mini){
+      mini.setAttribute('aria-label','Open map. Guiding to '+(target.name||active?.name||'')+', '+navDisplay.distance+' blocks away, '+dir.turn);
     }
     nav.setAttribute('aria-label','Guiding to '+navTitle.textContent+', '+bearing.distance+' blocks, '+dir.turn);
     nav.hidden=false;
@@ -438,7 +452,12 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       miniLabel.textContent=labelName+' · '+dir.arrow+' '+b.distance+'b';
       miniLabel.title='Guiding to '+labelName+' · '+dir.turn;
       miniLabel.dataset.guiding='true';
-      mini.setAttribute('aria-label','Open map. Guiding to '+labelName+', '+b.distance+' blocks away, '+dir.turn);
+      // No aria-label write here (round 29): updateNavigation sets
+      // the minimap button's accessible name every frame from the
+      // shared navDisplay, and this 0.22 s draw falls back to a fresh
+      // nearest-mob measurement when navDisplay is null — that
+      // fallback once wrote '1 blocks away, Right' while the label
+      // and the pill said Left 2 blocks.
     }else{
       miniLabel.textContent='Map';
       miniLabel.dataset.guiding='false';
