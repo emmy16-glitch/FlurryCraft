@@ -1,29 +1,30 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=23';
-import { World, CH, SEA } from './world.js?v=23';
-import { BIOME_NAMES } from './worldgen.js?v=23';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=23';
-import { Sound } from './audio.js?v=23';
-import { Player } from './player.js?v=23';
-import { UI } from './ui.js?v=23';
-import { Mob } from './mobs.js?v=23';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=23';
-import { Weather } from './weather.js?v=23';
-import { initTouch } from './touch.js?v=23';
-import { initFlurry } from './flurry.js?v=23';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=23';
-import { migratePlayerHealth } from './combat-progression.js?v=23';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=23';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=23';
-import { createTitleLens } from './title-lens.js?v=23';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=23';
-import { pickMobByRay } from './combat-targeting.js?v=23';
-import { cycleHotbarSelection } from './hotbar-select.js?v=23';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=23';
-import { writeProgressReceipt, readProgressReceipt, clearProgressReceipt, writeLastPlayed, readLastPlayed } from './progress-receipt.js?v=23';
-import { simStepsFor } from './fixed-timestep.js?v=23';
-import { tourResumeStep } from './judge-tour-core.js?v=23';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=23';
+import * as B from './blocks.js?v=24';
+import { World, CH, SEA } from './world.js?v=24';
+import { BIOME_NAMES } from './worldgen.js?v=24';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=24';
+import { Sound } from './audio.js?v=24';
+import { Player } from './player.js?v=24';
+import { UI } from './ui.js?v=24';
+import { Mob } from './mobs.js?v=24';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=24';
+import { Weather } from './weather.js?v=24';
+import { initTouch } from './touch.js?v=24';
+import { initFlurry } from './flurry.js?v=24';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=24';
+import { migratePlayerHealth } from './combat-progression.js?v=24';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=24';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=24';
+import { createTitleLens } from './title-lens.js?v=24';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=24';
+import { pickMobByRay } from './combat-targeting.js?v=24';
+import { cycleHotbarSelection } from './hotbar-select.js?v=24';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=24';
+import { writeProgressReceipt, readProgressReceipt, clearProgressReceipt, writeLastPlayed, readLastPlayed } from './progress-receipt.js?v=24';
+import { simStepsFor } from './fixed-timestep.js?v=24';
+import { tourResumeStep } from './judge-tour-core.js?v=24';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=24';
+import { resolveResumeWorld } from './resume-world.js?v=24';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -579,14 +580,19 @@ function showStartPanel(which){
   if(which==='load')renderWorlds();
 }
 $('bContinue').onclick=()=>{
-  // Resume the world the player was actually in (last-played marker),
-  // not whichever save has the freshest index date: several same-seed
-  // demo worlds share a name, and a failed save stops updating the
-  // index date, so date order alone can resume an older demo.
+  // Resume the world the player was actually in (last-played marker).
+  // Never silently substitute a different world: the round-23 live
+  // test reloaded to +19 XP / +1 creature / +1 shard it never earned
+  // in the world it was playing, because the old fallback resumed
+  // the newest-date demo when the marked world was not in the index.
+  // resolveResumeWorld returns null in that case — show the world
+  // list so the player picks, instead of loading someone else's
+  // (an older demo's) progress as their own.
   const last = readLastPlayed(localStorage);
-  const latest = (last && loadIndex().find(w=>w.id===last)) || loadIndex().sort((a,b)=>b.date-a.date)[0];
-  if(!latest)return;
-  sound.init();startGame(true,latest.id);
+  const id = resolveResumeWorld({index: loadIndex(), lastPlayedId: last,
+    hasSave: (wid) => { try { return !!loadWorldSafely(localStorage, wid).world; } catch { return false; } }});
+  if(!id){ showStartPanel('load'); return; }
+  sound.init();startGame(true,id);
 };
 $('bNew').onclick=()=>showStartPanel($('fcNewChoices').hidden?'new':'');
 $('bLoad').onclick=()=>showStartPanel($('fcLoadPanel').hidden?'load':'');
@@ -611,14 +617,16 @@ $('bJudgeDemo').onclick=()=>{
   // same-seed saves could resume an older, empty demo world, which is
   // how XP, kills, loot and tour progress "reset" on reload.
   const idx=loadIndex().sort((a,b)=>b.date-a.date);
-  // Prefer the demo the player was actually in (last-played marker):
-  // a name-only lookup across several same-seed saves could resume an
-  // older, empty demo world, which is how XP, kills, loot and tour
-  // progress "reset" on reload — and a failed save stops updating the
-  // index date, so date order alone is not trustworthy either.
+  // Prefer the demo the player was actually in (last-played marker).
+  // Never silently resume a DIFFERENT demo when the marked one cannot
+  // be found: the round-23 live test reloaded to +19 XP / +1 creature
+  // / +1 shard from an older, richer demo because the old fallback
+  // picked the first demo in date order. resolveResumeWorld returns
+  // null in that case, and a fresh demo is minted below instead.
   const lastDemo = readLastPlayed(localStorage);
-  const demo=(lastDemo && idx.find(w=>w.id===lastDemo && (w.demo||w.name==='Guided Adventure'))) || idx.find(w=>w.demo||w.name==='Guided Adventure');
-  if(demo){sound.init();startGame(true,demo.id);return;}
+  const demoId = resolveResumeWorld({index: idx, lastPlayedId: lastDemo, demoOnly: true,
+    hasSave: (wid) => { try { return !!loadWorldSafely(localStorage, wid).world; } catch { return false; } }});
+  if(demoId){sound.init();startGame(true,demoId);return;}
   // This starts a REAL Survival world, with no fabricated XP or NFT awards.
   settings.mode='s';settings.diff=1;
   initSeg($('mMode'),'s');initSeg($('mDiff'),1);saveSettings();
@@ -671,6 +679,15 @@ function saveGame(manual=false) {
     writeProgressReceipt(localStorage, currentId, {level: adv.level || 1, xp: adv.xp || 0, kills: adv.kills || 0,
       shards: Number(player.countItem?.(B.FROST_SHARD) || 0)});
   } catch {}
+  // The last-played marker is written HERE, with the receipt, before
+  // the data build — not after the world write. A data-build throw
+  // returns early (below) and used to leave the marker pointing at
+  // the PREVIOUS world, so Continue / Guided Adventure Demo then
+  // resumed an older demo and showed its progress (+19 XP / +1
+  // creature / +1 shard in the round-23 live test) as the player's
+  // own. The marker and the receipt now always agree on which world
+  // was last played, even when the save itself fails.
+  try { writeLastPlayed(localStorage, currentId); } catch {}
   let data;
   try {
     const edits = {}; for (const [k, m] of game.world.edits) { const a = []; for (const [i, v] of m) a.push(i, v); edits[k] = a; }
@@ -699,12 +716,8 @@ function saveGame(manual=false) {
   let worldOk = false;
   try { saveWorldSafely(localStorage,currentId,data); worldOk = true; }
   catch (e) { /* the receipt and the warning below still run */ }
-  // The last-played marker makes Continue / Guided Adventure Demo
-  // resume THIS world, not whichever same-named demo has the freshest
-  // index date. (The progress receipt is now written FIRST, before the
-  // data build — see the top of saveGame — so a build throw cannot
-  // leave it stale.)
-  try { writeLastPlayed(localStorage, currentId); } catch {}
+  // (The last-played marker was already written above, with the
+  // receipt, so a failed world write cannot leave it stale.)
   if (worldOk) {
     // The trial-restart record lives in its own per-world key (see
     // js/trial-restart.js). Round 10: ONLY a manual save may write or

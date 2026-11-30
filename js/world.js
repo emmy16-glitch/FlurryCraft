@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Gen, CS, CH, SEA, BIOME } from './worldgen.js?v=23';
-import * as B from './blocks.js?v=23';
-import { meshChunk } from './mesher.js?v=23';
+import { Gen, CS, CH, SEA, BIOME } from './worldgen.js?v=24';
+import * as B from './blocks.js?v=24';
+import { meshChunk } from './mesher.js?v=24';
 
 export { CS, CH, SEA };
 const key = (cx, cz) => ((cx + 32768) * 65536) + (cz + 32768);

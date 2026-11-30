@@ -337,15 +337,20 @@ test('passive regen does not rewrite the HP a reload restored while a trial grac
   // A pre-save regen accumulation, one frame from firing a heal.
   p.regenT = 3.9;
   const step = (seconds) => { for (let t = 0; t < seconds; t += 0.05) p.update(0.05, {fwd: 0, strafe: 0}); };
-  // At the entrance safe zone, and during the 6 s trial grace, regen
-  // is frozen: the restored 23 must not drift to 24.
+  // Round 24: the entrance safe zone no longer freezes regen — the
+  // round-9 freeze was a misdiagnosis (the restore bug is fixed) and
+  // the round-24 live test showed HP stuck at 11/24 at the gate.
+  // The restored 23 now regenerates at the gate, as it does at spawn.
   game.adventure.graceInfo = () => ({entranceSafe: true, seconds: 0});
   step(10);
-  assert.equal(p.health, 23, 'no regen while the entrance safe zone holds, HP ' + p.health);
-  assert.equal(p.regenT, 0, 'the grace zeroes the regen accumulator instead of letting it fire later');
+  assert.equal(p.health, 24, 'regen resumes at the gate with the entrance zone armed, HP ' + p.health);
+  // During the 6 s trial grace, regen is still frozen: the restored
+  // 23 must not drift to 24 while the grace holds.
+  p.health = 23; p.regenT = 3.9;
   game.adventure.graceInfo = () => ({entranceSafe: false, seconds: 6});
   step(10);
   assert.equal(p.health, 23, 'no regen while the 6 s trial grace holds, HP ' + p.health);
+  assert.equal(p.regenT, 0, 'the grace zeroes the regen accumulator instead of letting it fire later');
   // Once the grace is gone, regen resumes — it is a pause, not a nerf.
   game.adventure.graceInfo = () => ({entranceSafe: false, seconds: 0});
   step(10);

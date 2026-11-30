@@ -4,27 +4,27 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds }
-from './adventure-core.js?v=23';
-import {mergeProgressReceipt} from './progress-receipt.js?v=23';
+from './adventure-core.js?v=24';
+import {mergeProgressReceipt} from './progress-receipt.js?v=24';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=23';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=23';
-import { createTrialFrontManager } from './trial-front-manager.js?v=23';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=23';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=24';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=24';
+import { createTrialFrontManager } from './trial-front-manager.js?v=24';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=24';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=23';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=24';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=23';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=24';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=23';
+  from './stormspire-dungeon.js?v=24';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=23';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=24';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=23';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=24';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -1508,12 +1508,14 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
         }else{
           if(near){
             p.invuln=Math.max(p.invuln||0,1);
-            // Passive regen must not rewrite the HP the reload restored:
-            // the round-9 live test saved at 23, re-entered at 18, then
-            // watched it regenerate to 22/24 at the entrance — so the
-            // restored value was lost in both directions. Regen resumes
-            // once the player leaves the safe zone / the grace expires.
-            p.regenT=0;
+            // Regen is NOT frozen here: the round-9 freeze was a
+            // misdiagnosis — the real bug was the reload restoring
+            // the wrong HP (fixed since) — and the round-24 live
+            // test showed HP stuck at 11/24 for ~34 s at the gate
+            // while the pill counted down. The zone still refreshes
+            // invulnerability at the door; the trial regen pause
+            // (player.js, recentHurtT / trial-mob proximity) still
+            // applies once a trial is actually running.
           }
           graceShield.textContent='🛡 Protected · '+Math.ceil(entranceLeft)+'s';
           graceShield.style.display='block';

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=23';
-import { Arrow } from './entities.js?v=23';
-import { assistedMeleeTarget } from './combat-targeting.js?v=23';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=23';
+import * as B from './blocks.js?v=24';
+import { Arrow } from './entities.js?v=24';
+import { assistedMeleeTarget } from './combat-targeting.js?v=24';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=24';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=23';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=24';
 
 const REACH = 5.0;
 // Earned progress is not loot to lose on death: a Frost Shard (and the
@@ -250,21 +250,21 @@ export class Player {
       this.recentHurtT = Math.max(0, (this.recentHurtT || 0) - dt);
       this.exh += moved * (this.sprinting ? 0.1 : 0.0) ;
       if (this.exh > 4) { this.exh -= 4; if (this.sat > 0) this.sat = Math.max(0, this.sat - 1); else this.hunger = Math.max(0, this.hunger - 1); }
-      // No passive regen while a trial grace is active (entrance safe
-      // zone or the 6 s post-entry protection): the round-9 live test
-      // saved at 23, re-entered at 18, then watched HP regenerate to
-      // 22/24 at the entrance — the restored value was lost in both
-      // directions. Regen resumes once the player is safely in play.
+      // No passive regen while the 6 s post-entry trial grace is
+      // active (grace.seconds > 0): the player just entered a trial
+      // and is invulnerable; regen must not top them up before the
+      // first hit lands. The ENTRANCE safe zone (60 s, gold pill)
+      // does NOT freeze regen: the round-9 freeze was a misdiagnosis
+      // — the real bug was the reload restoring the wrong HP (fixed
+      // since), and the round-24 live test showed HP stuck at 11/24
+      // for ~34 s at the gate while the pill counted down, even
+      // though the same HP rose within seconds at spawn. The zone
+      // still refreshes invulnerability while the player is at the
+      // door (see adventure.update); only the regen freeze is gone.
       // The grace timer is zeroed too, so a pre-save accumulation
       // cannot fire a heal the first frame after the grace expires.
       const grace=this.game?.adventure?.graceInfo?.();
-      // The entrance-zone freeze only applies while the player is
-      // actually AT the door (grace.atDoor): a zone armed from 34
-      // blocks out must not freeze regen in the open world while the
-      // player walks there (round 19). A graceInfo without atDoor
-      // (older stubs) reads as at the door, so the old behaviour
-      // holds; the trial grace (seconds) still freezes regen anywhere.
-      if (grace && ((grace.entranceSafe && grace.atDoor !== false) || grace.seconds > 0)) { this.regenT = 0; }
+      if (grace && grace.seconds > 0) { this.regenT = 0; }
       // No passive regen while ANY interface is open either. Mobs are
       // already frozen while a menu or panel is open (combatActive in
       // main.js), but regen kept ticking: the round-10 live test opened

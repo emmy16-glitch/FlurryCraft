@@ -214,8 +214,9 @@ test('tourResumeStep resumes any saved progress, and never auto-opens an unstart
 test('demo button finds the saved demo by its index flag, not just by name', () => {
   assert.match(main, /demo: currentName === 'Guided Adventure'/,
     'saveGame marks the demo world in the index');
-  assert.match(main, /find\(w=>w\.demo\|\|w\.name==='Guided Adventure'\)/,
-    'demo button resumes by flag or name');
+  const resumeSrc = readFileSync('js/resume-world.js', 'utf8');
+  assert.match(resumeSrc, /w\.demo \|\| w\.name === 'Guided Adventure'/,
+    'demo button resumes by flag or name (via resolveResumeWorld, round 24)');
 });
 
 // --- Issue 2: the real tour module, across a simulated reload ---

@@ -613,7 +613,7 @@ test('issue 4 — Return to Spawn clears the Protected pill (stopTrial with no t
 // Discriminator: at the gate with a trial running and a trial mob
 // within 6 blocks, HP regenerates; inside the dungeon with a trial
 // mob within 6 blocks, it does not.
-test('issue 5 — the entrance zone only freezes regen while the player is actually at the door', () => {
+test('issue 5 — the entrance zone reports atDoor only while the player is actually at the door', () => {
   const h = createTrialHarness();
   try {
     const d = buildHarnessDungeon(h);
@@ -621,19 +621,21 @@ test('issue 5 — the entrance zone only freezes regen while the player is actua
     h.game.player.x = door.x; h.game.player.y = door.y; h.game.player.z = door.z;
     for (let i = 0; i < 10; i++) stepFrame(h);
     assert.equal(h.adventure.graceInfo().entranceSafe, true, 'at the door, the zone is armed');
-    assert.equal(h.adventure.graceInfo().atDoor, true, 'at the door, the zone freezes regen');
+    assert.equal(h.adventure.graceInfo().atDoor, true, 'at the door, atDoor is true (invulnerability refreshes here)');
     // 6.75 blocks from the door: the zone is still armed (the
     // walk-away rule is guideArmedDist+7 = 7, and the pill still
-    // shows), but the player is no longer AT the door — regen must
-    // not be frozen here.
+    // shows), but the player is no longer AT the door.
     h.game.player.x = door.x + 6.75; h.game.player.z = door.z;
     stepFrame(h);
     assert.equal(h.adventure.graceInfo().entranceSafe, true, '6.75 blocks from the door, the zone is still armed');
-    assert.equal(h.adventure.graceInfo().atDoor, false, '6.75 blocks from the door, the zone no longer freezes regen');
-    // Back within 6.5 blocks: safe again.
+    assert.equal(h.adventure.graceInfo().atDoor, false, '6.75 blocks from the door, atDoor is false');
+    // Back within 6.5 blocks: at the door again.
+    // (Round 24: atDoor no longer freezes regen — the entrance zone
+    // only refreshes invulnerability at the door, and HP regenerates
+    // at the gate while the pill counts down. See round-24 tests.)
     h.game.player.x = door.x + 3; h.game.player.z = door.z;
     stepFrame(h);
-    assert.equal(h.adventure.graceInfo().atDoor, true, 'back at the door, the zone freezes regen again');
+    assert.equal(h.adventure.graceInfo().atDoor, true, 'back at the door, atDoor is true again');
   } finally { h.restore(); }
 });
 test('issue 5 — atDungeonGate distinguishes the gate (open world) from inside the dungeon', () => {
