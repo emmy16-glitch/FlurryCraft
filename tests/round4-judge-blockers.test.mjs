@@ -243,8 +243,8 @@ test('a Frostling in the open hits the player, and three sword clicks kill it', 
 test('tour resume wiring: demo re-entry resumes the saved world, startJudgeTour resumes the saved step', () => {
   assert.match(main, /resolveResumeWorld\(\{index: idx, lastPlayedId: lastDemo, demoOnly: true/,
     'demo button resolves the saved demo world through resolveResumeWorld (round 24)');
-  assert.match(main, /if\(demoId\)\{sound\.init\(\);startGame\(true,demoId\);return;\}/,
-    'demo button resumes the existing world instead of minting a new one');
+  assert.match(main, /if\(demoId\)\{[^}]*startGame\(true,demoId\);return;\}/,
+    'demo button resumes the existing world instead of minting a new one (round 26: reportResume call added before startGame)');
   const resumeSrc = readFileSync('js/resume-world.js', 'utf8');
   assert.match(resumeSrc, /w\.name === 'Guided Adventure'/,
     'resume resolution finds a demo by flag or name');

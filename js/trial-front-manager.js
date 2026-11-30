@@ -37,7 +37,24 @@
 // Pure: no DOM, no adventure closure. adventure.js owns one instance
 // and calls check() from update(); the tests import this module
 // directly and drive it with stub mobs.
-export function createTrialFrontManager({frontWindow = 12, rescueCooldown = 10} = {}) {
+//
+// Hold-front (round 26): a rescue must HOLD the mob in front, not just
+// visit. The round-25 live test watched the second Frostling reach the
+// front and then drift back to the flank (knockback drift + the mate's
+// separation pushing it out), so the 15 s / 30 s observation points
+// caught it at Right, never front — and with only one mob landing, the
+// hit cadence stretched to ~7-8 s (the take-turns gate waits up to 8 s
+// for a mate that never lands). A successful rescue therefore holds
+// the mob for 15 real seconds (mob.frontHoldUntil, read by mobs.js,
+// which dampens the mate separation while held) and shortens the
+// re-rescue window to 4 s while held, so a held mob that does drift
+// out is brought back within ~4 s instead of waiting out the 12 s
+// window. A failed mist-step (no clear landing) does NOT burn the
+// 10 s cooldown: it retries after 2 s, and the per-mob rescues are
+// left free to try — the old code set the cooldowns before checking
+// the result, so a mob whose front slots were all blocked was
+// re-attempted only once every 10 s.
+export function createTrialFrontManager({frontWindow = 12, rescueCooldown = 10, holdSeconds = 15, heldWindow = 4, heldCooldown = 4, failedRetrySeconds = 2} = {}) {
   // mob -> game.time it was last seen in front.
   const seenAt = new Map();
   // mob -> game.time before which no rescue may fire for it again.
@@ -68,16 +85,41 @@ export function createTrialFrontManager({frontWindow = 12, rescueCooldown = 10} 
         // appears in trial.remaining), not 12 s after the trial start
         // (a wave-2 mob must not be rescued on wave-1's clock).
         if (!seenAt.has(mob)) seenAt.set(mob, now);
-        if (now - seenAt.get(mob) > frontWindow && (rescueCd.get(mob) || 0) <= now) {
-          rescueCd.set(mob, now + rescueCooldown);
+        // A held mob is re-rescued quickly if it drifts out: the hold
+        // is the promise that it stays front, so the window that
+        // proves it left is short, not the full 12 s.
+        const held = (mob.frontHoldUntil || 0) > now;
+        const window = held ? heldWindow : frontWindow;
+        if (now - seenAt.get(mob) > window && (rescueCd.get(mob) || 0) <= now) {
           // Keep the per-mob rescues from re-firing on the same stall:
           // the watchdog and the front-visibility rescue have their own
           // cooldowns, and a mob this manager just moved must not be
-          // teleported again by them in the same breath.
-          if (typeof mob.convergeCd === 'number') mob.convergeCd = Math.max(mob.convergeCd, rescueCooldown);
-          if (typeof mob.frontStepCd === 'number') mob.frontStepCd = Math.max(mob.frontStepCd, rescueCooldown);
-          if (typeof mob.mistStepToPlayer === 'function') mob.mistStepToPlayer();
-          rescued.push(mob);
+          // teleported again by them in the same breath. Only when the
+          // mist-step actually lands — a failed step leaves them free
+          // to try, and retries after a short backoff instead of the
+          // full cooldown.
+          const stepped = typeof mob.mistStepToPlayer === 'function' ? mob.mistStepToPlayer() : false;
+          const landed = stepped !== false;
+          if (landed) {
+            // The rescue just established the hold (below), so the
+            // re-rescue cooldown is the short held one (4 s): a held
+            // mob that drifts out is brought back within ~4 s, not
+            // after the old 10 s. The 10 s cooldown only applies when
+            // no hold is established (holdSeconds 0, or the field
+            // cannot be set on this mob).
+            let holdSet = false;
+            // Hold the front: the rescued mob keeps its front slot
+            // against knockback drift and its mate's separation for
+            // 15 real seconds (see mobs.js). The hold refreshes on
+            // every successful rescue.
+            try { mob.frontHoldUntil = now + holdSeconds; holdSet = holdSeconds > 0; } catch {}
+            rescueCd.set(mob, now + (holdSet ? heldCooldown : rescueCooldown));
+            if (typeof mob.convergeCd === 'number') mob.convergeCd = Math.max(mob.convergeCd, rescueCooldown);
+            if (typeof mob.frontStepCd === 'number') mob.frontStepCd = Math.max(mob.frontStepCd, rescueCooldown);
+            rescued.push(mob);
+          } else {
+            rescueCd.set(mob, now + failedRetrySeconds);
+          }
         }
       }
       // Prune mobs that left the trial (died, wave changed, trial ended)

@@ -17,10 +17,38 @@
 // Also the last-played marker: the world the player was actually in,
 // so Continue / Guided Adventure Demo resume THAT world instead of
 // whichever same-named demo has the freshest index date.
-import {xpToNext} from './adventure-core.js?v=25';
+import {xpToNext} from './adventure-core.js?v=26';
 
 export const PROGRESS_RECEIPT_PREFIX = 'vc_receipt_';
 export const LAST_PLAYED_KEY = 'vc_last_played_v1';
+// Session ownership (round 26): the tab (page load) that currently has a
+// world open. Two tabs can hold the same world id — the live re-test
+// opens a fresh tab per round while an older tab may still be alive in
+// the same world, and the older tab's 30 s autosave then overwrites the
+// live tab's world save AND receipt with its own older in-memory state
+// (the round-25 live test lost a kill this way: LV2 12/76 reverted to
+// LV1 51/55 with no manual save). The last tab to load a world owns it;
+// a tab that does not own the world must not write that world's save,
+// receipt or marker. Fail-open: a world with no recorded owner (created
+// by an older build, or an owner key that cannot be read) is owned by
+// whoever asks — blocking saves on a storage failure would be worse
+// than the stale-tab hazard.
+export const WORLD_OWNER_PREFIX = 'vc_owner_';
+export function claimWorldOwner(storage, worldId, token) {
+  if (!storage || !worldId || !token) return false;
+  try { storage.setItem(WORLD_OWNER_PREFIX + worldId, String(token)); return true; }
+  catch { return false; }
+}
+export function readWorldOwner(storage, worldId) {
+  if (!storage || !worldId) return null;
+  try { return storage.getItem(WORLD_OWNER_PREFIX + worldId) || null; }
+  catch { return null; }
+}
+export function ownsWorld(storage, worldId, token) {
+  if (!storage || !worldId || !token) return true;
+  const owner = readWorldOwner(storage, worldId);
+  return owner === null || owner === String(token);
+}
 const MAX_KILLS = 100000, MAX_SHARDS = 9999, MAX_LEVEL = 100;
 
 function clampInt(v, low, high, otherwise) {

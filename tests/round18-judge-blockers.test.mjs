@@ -438,8 +438,8 @@ test('issue 1 — saveGame writes the receipt and last-played marker, and flags 
     'saveGame writes the progress receipt on every attempt, even when the world write fails');
   assert.match(mainSrc, /writeLastPlayed\(/,
     'saveGame records the last-played world on every attempt');
-  assert.match(mainSrc, /game\.saveFailed\s*=\s*!worldOk/,
-    'a failed world write sets game.saveFailed');
+  assert.match(mainSrc, /game\.saveFailed\s*=\s*!saveOk/,
+    'a failed save sets game.saveFailed (round 26: world write OR receipt/marker failure — a failed marker is a phantom-resume vector even when the world data landed)');
   assert.match(mainSrc, /fcSaveWarn/,
     'a failed save shows a persistent banner, not a toast that scrolls away');
   assert.match(mainSrc, /progressReceipt/,

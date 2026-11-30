@@ -44,9 +44,18 @@
 // prefers the newer-receipt world (js/resume-world.js cross-check);
 // when the marker and the newest receipt agree — the normal case —
 // this changes nothing.
+// ROUND 26 UPDATE: that cross-check was itself a phantom vector and
+// was REMOVED — see tests/round26-fixes.test.mjs. A missing marked
+// receipt counted as infinitely old, so a fresh world whose receipt
+// write failed lost to EVERY older world, and a background tab's
+// autosave stamps a FRESH receipt on an older world. The marker
+// decides whenever it resolves; the newest receipt is used ONLY when
+// there is no marker at all. The first cross-check test below was
+// rewritten to lock in the new rule; the other two are unchanged
+// (marker-agrees and no-receiptDate behave the same under both rules).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import {CACHE_BUST_VERSION, cacheBustQuery, pinRegex, countPins} from './cache-bust-version.mjs';
 import * as THREE from 'three';
 
@@ -490,8 +499,8 @@ test('round-25 bug 5 — kill with no manual save survives a reload via the rece
     {level: 2, xp: 12, kills: 4, shards: 2});
 });
 
-// --- Round-25 receipt-date cross-check ---
-test('round-25 cross-check — a stale marker loses to a strictly newer receipt for another world', () => {
+// --- Round-25 receipt-date cross-check (rule changed in round 26: the marker decides) ---
+test('round-26 marker-decides — the marker wins even when another world has a strictly newer receipt', () => {
   const storage = fakeStorage();
   seedOldWorld(storage); // wOLD: receipt date ~now (seeded just now)
   // A fresh world saved AFTER wOLD, so its receipt is newer — but the
@@ -503,7 +512,14 @@ test('round-25 cross-check — a stale marker loses to a strictly newer receipt 
   const id = resolveResumeWorld({index: loadIndex(storage), lastPlayedId: 'wOLD',
     hasSave: (wid) => { try { return !!loadWorldSafely(storage, wid).world; } catch { return false; } },
     receiptDate: (wid) => readProgressReceiptDate(storage, wid)});
-  assert.equal(id, ctx.game.worldId, 'the newer-receipt world wins over the stale marker');
+  // Round 26: the marker DECIDES. The round-25 cross-check preferred
+  // the newer-receipt world here, but that was itself a phantom
+  // vector — a missing marked receipt counted as infinitely old, so a
+  // fresh world whose receipt write failed lost to every older world,
+  // and a background tab's autosave stamps a FRESH receipt on an older
+  // world. The marker is the primary signal; the receipt date is only
+  // a fallback when there is no marker at all.
+  assert.equal(id, 'wOLD', 'the marked world wins even when another world has a newer receipt');
 });
 
 test('round-25 cross-check — when marker and newest receipt agree, the marker decides (no change)', () => {
@@ -535,14 +551,22 @@ test('round-25 cross-check — readProgressReceiptDate returns the write date, n
   assert.ok(Number.isFinite(d) && d >= before && d <= Date.now(), 'receipt date is a real timestamp, got ' + d);
 });
 
-// --- Cache-bust: all source pins at ?v=25, none stale ---
-test('round-25 cache-bust — index.html pins main.js?v=25 and every js import matches', () => {
-  assert.equal(CACHE_BUST_VERSION, '25');
-  assert.ok(html.includes('js/main.js?v=25'), 'index.html pins main.js?v=25');
-  for (const f of ['js/main.js', 'js/adventure.js', 'js/mobs.js', 'js/flurry.js', 'js/fixed-timestep.js', 'js/trial-front-manager.js', 'js/resume-world.js', 'js/progress-receipt.js']) {
+// --- Cache-bust: every pin equals the version derived from index.html (round 26: the round-25
+// test hard-coded '25' here and would fail on every later bump — the structural rule is that
+// tests derive the version, never hard-code it; see tests/cache-bust-version.mjs) ---
+test('round-25 cache-bust — every ?v pin in index.html + js/*.js equals the entry pin', () => {
+  const entry = html.match(/js\/main\.js\?v=(\d+)/);
+  assert.ok(entry, 'index.html pins js/main.js?v=N');
+  assert.equal(CACHE_BUST_VERSION, entry[1], 'the helper derives the entry version');
+  let pins = 0;
+  const stale = new Set();
+  const files = ['index.html', ...readdirSync('js').filter((f) => f.endsWith('.js')).map((f) => 'js/' + f)];
+  for (const f of files) {
     const src = readFileSync(f, 'utf8');
-    assert.ok(!src.includes('?v=24'), f + ' has no stale ?v=24 pin');
-    assert.ok(countPins(src) >= 0, f + ' readable');
+    pins += countPins(src);
+    for (const m of src.matchAll(/\?v=(\d+)/g)) if (m[1] !== CACHE_BUST_VERSION) stale.add(`${f}: ?v=${m[1]}`);
   }
-  assert.equal(countPins(mainSrc), (mainSrc.match(/\?v=25/g) || []).length, 'main.js pins are all at the current version');
+  assert.ok(pins > 100, `expected >100 ${cacheBustQuery} pins, got ${pins}`);
+  assert.deepEqual([...stale], [], 'no pin disagrees with the entry version');
+  assert.equal(countPins(mainSrc), (mainSrc.match(/\?v=\d+/g) || []).length, 'main.js pins are all at the current version');
 });

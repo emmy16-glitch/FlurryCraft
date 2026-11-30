@@ -4,7 +4,7 @@
 // The last-played marker names the world the player was actually in.
 // When it names a world, that world — and only that world — is resumed.
 // The round-23 live test reloaded to +19 XP / +1 creature / +1 shard
-// the player never earned in the world they were playing: the reload
+// the player never earned in the world it was playing: the reload
 // resumed an OLDER, richer same-seed demo instead of the world just
 // saved. The old handlers fell back to the newest-date world whenever
 // the marked world was not found in the index — and a failed save
@@ -13,63 +13,51 @@
 // a world the index does not list. Either way the fallback silently
 // substituted a different world.
 //
-// Rules:
+// Rules (round 26 — the round-25 receipt-date override is REMOVED):
 // - Marker present: return the marked world if it is in the index
 //   (and is a demo, when demoOnly), else probe the save directly —
 //   the save may exist even when the index entry is missing — and
 //   return the marked id. If neither, return null: the caller shows
 //   the world list / starts fresh instead of loading a different
 //   world. There is no silent substitute.
-// - No marker: the newest world (or newest demo, when demoOnly) is
-//   still the best guess, as before.
-// - Round 25 cross-check (receiptDate): the receipt is written on
-//   every kill AND every save, so the newest receipt across worlds
-//   is the most recently played world — a second, independent "last
-//   played" signal. The marker is written only on saves; if its
-//   write ever fails while a receipt lands (or an older code version
-//   wrote the marker under another key), the marker goes stale and
-//   Continue would resume an older world — the round-24 live test
-//   reloaded to a richer older demo's 51/3/1 instead of the fresh
-//   world's 16/1/1 on first resume. So when the marker resolves,
-//   but ANOTHER candidate has a strictly newer receipt (and a save),
-//   the marker is stale: prefer the newer-receipt world. When the
-//   marker and the newest receipt agree — the normal case — this
-//   changes nothing. receiptDate is optional; without it the marker
-//   decides alone.
+// - The round-25 cross-check (prefer another world whose receipt is
+//   strictly newer than the marked world's) is gone, deliberately:
+//   it was itself a phantom vector. A missing marked receipt was
+//   treated as infinitely old (?? -Infinity), so a fresh world whose
+//   receipt write failed or was skipped lost to EVERY older world —
+//   exactly the live symptom. And a background tab's 30 s autosave
+//   writes a FRESH receipt date for its older world, so "newest
+//   receipt" means "most recently autosaved by any tab", not "most
+//   recently played by the user". The marker is the primary signal;
+//   the receipt date is only a fallback when there is NO marker at
+//   all (first play, or a cleared marker), where it is the best
+//   available guess for the last-played world.
+// - No marker: the world with the newest receipt (a kill-or-save
+//   signal, fresher than the index date, which is save-only) wins;
+//   worlds without receipts fall back to the newest index date.
 export function resolveResumeWorld({index = [], lastPlayedId = null, hasSave = null, demoOnly = false, receiptDate = null} = {}) {
   const list = [...(index || [])].sort((a, b) => (b.date || 0) - (a.date || 0));
   const isDemo = (w) => !!(w && (w.demo || w.name === 'Guided Adventure'));
   const pick = (w) => (w && (!demoOnly || isDemo(w)) ? w.id : null);
   if (lastPlayedId) {
     const marked = list.find((w) => w.id === lastPlayedId);
-    if (pick(marked)) {
-      if (typeof receiptDate === 'function') {
-        const markedDate = receiptDate(marked.id) ?? -Infinity;
-        let best = null, bestDate = markedDate;
-        for (const w of list) {
-          if (w.id === marked.id || !pick(w)) continue;
-          const d = receiptDate(w.id) ?? -Infinity;
-          if (d > bestDate) { best = w; bestDate = d; }
-        }
-        if (best) {
-          // The newer-receipt world must actually have a save; if
-          // the caller cannot probe, the index entry is enough (the
-          // index only lists worlds with saves — loadIndex filters
-          // by save existence).
-          let ok = true;
-          if (typeof hasSave === 'function') {
-            try { ok = !!hasSave(best.id); } catch { ok = false; }
-          }
-          if (ok) return best.id;
-        }
-      }
-      return marked.id;
-    }
+    if (pick(marked)) return marked.id;
     // Index entry missing, but the save itself may still exist.
     if (typeof hasSave === 'function') {
       try { if (hasSave(lastPlayedId)) return lastPlayedId; } catch { /* treat as no save */ }
     }
     return null;
+  }
+  // No marker: newest receipt wins when the caller can compare them.
+  if (typeof receiptDate === 'function') {
+    let best = null, bestDate = -Infinity;
+    for (const w of list) {
+      if (!pick(w)) continue;
+      let d = null;
+      try { d = receiptDate(w.id); } catch { d = null; }
+      if (Number.isFinite(d) && d > bestDate) { best = w; bestDate = d; }
+    }
+    if (best) return best.id;
   }
   return pick(list.find((w) => !demoOnly || isDemo(w))) || null;
 }

@@ -552,9 +552,13 @@ test('issue 3 — a minimap with no terrain yet shows its base fill, never black
 // measures from the live target.
 // Discriminator: with the map open, the monster row's distance follows
 // the creature; the pill, the minimap and the map row all agree.
-test('issue 4 — the minimap label measures from the live target, never the pin snapshot', () => {
-  assert.match(mapSrc, /const live=liveTarget\(\);\s*const b=live\?directionTo\(game\.player\.x,game\.player\.z,live\.x,live\.z/,
-    'drawMini measures the live target');
+test('issue 4 — the minimap label measures from the pill\'s snapshot, never the pin snapshot', () => {
+  // Round 26: see the round-12 issue-2 note — the label reuses the
+  // pill's snapshot so the pill and the minimap agree; the fallback
+  // when the pill has no snapshot measures the LIVE target fresh
+  // (chooseNavSnapshot in explorer-map-core.js), never the pin.
+  assert.match(mapSrc, /const snap=chooseNavSnapshot\(game\.player,lastTarget,lastBearing,liveTarget\(\)\);/,
+    'drawMini uses the pill\'s snapshot');
   assert.doesNotMatch(mapSrc, /lastBearing\|\|directionTo\(game\.player\.x,game\.player\.z,active\.x,active\.z/,
     'no stale-bearing fallback from the pin snapshot remains');
 });

@@ -381,13 +381,25 @@ test('issue 2 — the pill follows the LIVE mob, not its pin snapshot', () => {
     assert.match(navDistance.textContent, /25 blocks/, 'the pill measures from the live player position, got ' + navDistance.textContent);
   } finally { globalThis.document = priorDoc; globalThis.requestAnimationFrame = priorRaf; }
 });
-test('issue 2 — the minimap label measures from the live target, never a stale bearing', () => {
-  assert.match(mapSrc, /const live=liveTarget\(\);/,
-    'drawMini measures from the live target');
+test('issue 2 — the minimap label measures from the pill\'s snapshot, never a stale bearing', () => {
+  // Round 26: the pill and the minimap must AGREE, so drawMini reuses
+  // the pill's exact target + bearing (chooseNavSnapshot) instead of
+  // re-measuring the nearest mob — with two trial Frostlings at ~1-2
+  // blocks the nearest flips between the pill's frame and the
+  // minimap's redraw, and the round-25 live test read "Right" vs
+  // "Ahead" at the same moments. The snapshot is refreshed every frame
+  // by updateNavigation (update() calls it before drawMini), and mobs
+  // freeze while a dialog is open, so it can never be a stale bearing
+  // from before a dialog in the round-12 sense.
+  assert.match(mapSrc, /const snap=chooseNavSnapshot\(game\.player,lastTarget,lastBearing,liveTarget\(\)\);/,
+    'drawMini reuses the pill\'s snapshot (round 26)');
   assert.doesNotMatch(mapSrc, /const b=lastBearing\|\|directionTo\(/,
     'the stale-bearing fallback is gone: a bearing left over from before a dialog opened can never be reused');
-  assert.match(mapSrc, /lastBearing=bearing;/,
-    'updateNavigation still caches the bearing it just rendered');
+  assert.match(mapSrc, /lastBearing=bearing;lastTarget=target;/,
+    'updateNavigation caches the target + bearing it just rendered');
+  const upd = mapSrc.slice(mapSrc.indexOf('function update(dt)'));
+  assert.ok(upd.indexOf('updateNavigation()') < upd.indexOf('drawMini()'),
+    'update() refreshes the pill snapshot before redrawing the minimap');
   assert.match(mapSrc, /activeMob=resolveLiveMob\(place\)/,
     'guiding to a place resolves the live mob at guide time');
 });

@@ -265,8 +265,16 @@ test('round-24 phantom: saveGame writes the last-played marker with the receipt,
   assert.ok(receiptAt > 0 && markerAt > 0 && buildAt > 0, 'saveGame has receipt, marker and data build');
   assert.ok(markerAt > receiptAt, 'marker is written after the receipt');
   assert.ok(markerAt < buildAt, 'marker is written BEFORE the data build, so a build throw cannot leave it stale');
-  assert.equal(mainSrc.indexOf('writeLastPlayed(localStorage, currentId)', markerAt + 1), -1,
-    'the marker is written exactly once (the old post-write call is gone)');
+  // Round 26: the marker is written in three places by design — first
+  // in saveGame before the data build (above), retried after the world
+  // write (a quota-hit write failed silently and was never retried),
+  // and in startGame at world load/create (the round-25 live phantom
+  // was a fresh demo whose marker was never written at creation) — so
+  // the old exactly-once assertion is gone.
+  assert.ok(mainSrc.includes('Retry the receipt + marker after the world write'),
+    'a quota-hit marker write is retried after the world write (round 26)');
+  assert.ok(mainSrc.includes('written at world load/create'),
+    'the marker is also written at world load/create (round 26)');
 });
 
 // --- Bug 2: gate regen ---

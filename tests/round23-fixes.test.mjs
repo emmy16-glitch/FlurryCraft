@@ -374,11 +374,15 @@ test('round-23 front manager: does not fire while paused, and retries after the 
   rescued = mgr.check([m], eastPlayer, 12.1, true);
   assert.deepEqual(rescued, [m]);
   assert.equal(m.mistCalls, 1);
-  // Still behind, but inside the 10 s cooldown: no re-fire.
-  rescued = mgr.check([m], eastPlayer, 20, true);
+  // Still behind, but inside the 4 s held window + 4 s cooldown
+  // (round 26: a rescue holds the mob, so the re-rescue window and
+  // cooldown are 4 s, not the old 12 s / 10 s): no re-fire.
+  rescued = mgr.check([m], eastPlayer, 13, true);
   assert.deepEqual(rescued, []);
-  // After the cooldown it retries.
-  rescued = mgr.check([m], eastPlayer, 23.1, true);
+  rescued = mgr.check([m], eastPlayer, 15.9, true);
+  assert.deepEqual(rescued, []);
+  // After the hold's 4 s it retries.
+  rescued = mgr.check([m], eastPlayer, 16.2, true);
   assert.deepEqual(rescued, [m]);
   assert.equal(m.mistCalls, 2);
 });
@@ -403,7 +407,7 @@ test('round-23 front manager: a mob added later gets its own 12 s, and dead/remo
   // A dead mob is never rescued again, and a removed mob is forgotten.
   a.dead = true;
   rescued = mgr.check([a, b], eastPlayer, 30, true);
-  assert.deepEqual(rescued, []); // b is inside its 10 s cooldown
+  assert.deepEqual(rescued, [b]); // round 26: b was rescued at 22.1, so it is held — its re-rescue window + cooldown are 4 s, not the old 10 s
   assert.equal(a.mistCalls, 1);
   rescued = mgr.check([b], eastPlayer, 40, true); // a gone from the set
   assert.deepEqual(rescued, [b]);

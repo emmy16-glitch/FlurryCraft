@@ -196,6 +196,26 @@ export function navDirection(angle){
   const arrow=turn==='Right'?'→':turn==='Left'?'←':turn==='Behind'?'↓':'↑';
   return {turn,arrow,pillRotation:-a||0};
 }
+// ONE shared navigation snapshot for the guiding pill and the minimap
+// (round 26): the pill computes its bearing every frame from
+// liveTarget() (the nearest trial mob) and the minimap redraws every
+// 0.22 s from the same function — but with two mobs at ~1-2 blocks
+// the "nearest" flips between the two samples, so the pill said
+// "1-2 blocks Right" while the minimap said "↑ 1b Ahead" at the same
+// moments (round-25 live, trial runs 3/5/6). The minimap must reuse
+// the pill's snapshot — its target AND its bearing — instead of
+// re-measuring: the snapshot is at most one frame old, and the pill
+// and the minimap then agree by construction. When the pill has no
+// snapshot (navigation stopped, or before the first frame), the live
+// target is measured fresh, exactly as before. A snapshot is only
+// ever set by updateNavigation() and cleared by stopNavigation(), so
+// a stale one cannot outlive the navigation it came from.
+export function chooseNavSnapshot(player, lastTarget, lastBearing, liveTarget){
+  if(lastTarget && lastBearing && Number.isFinite(lastBearing.distance) && Number.isFinite(lastBearing.angle))
+    return {target:lastTarget, bearing:lastBearing};
+  if(!liveTarget) return null;
+  return {target:liveTarget, bearing:directionTo(player.x, player.z, liveTarget.x, liveTarget.z, player.yaw)};
+}
 export function markerKey(worldId){
   return 'flurrycraft_places_v1_'+String(worldId||'unknown').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,48);
 }
