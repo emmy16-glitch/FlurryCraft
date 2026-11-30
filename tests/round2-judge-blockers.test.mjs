@@ -88,10 +88,10 @@ test('Switch to Survival renders only in Creative and clears flying on switch', 
 });
 
 // --- Cache-bust (stale-build class behind the HUD loss) -----------------
-test('game modules are cache-busted with ?v=21 from the title page down', () => {
-  assert.match(html, /js\/main\.js\?v=21/);
-  assert.match(main, /from '\.\/flurry\.js\?v=21'/);
-  assert.match(main, /from '\.\/player\.js\?v=21'/);
-  assert.match(flurry, /from '\.\/adventure\.js\?v=21'/);
+test('game modules are cache-busted with ?v=22 from the title page down', () => {
+  assert.match(html, /js\/main\.js\?v=22/);
+  assert.match(main, /from '\.\/flurry\.js\?v=22'/);
+  assert.match(main, /from '\.\/player\.js\?v=22'/);
+  assert.match(flurry, /from '\.\/adventure\.js\?v=22'/);
   assert.match(playerSrc, /assistedMeleeTarget/);
 });

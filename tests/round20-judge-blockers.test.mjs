@@ -453,14 +453,14 @@ test('issue 2 — a trial Frostling stranded 15 blocks out behind a wall mist-st
 });
 
 // --- Cache bust ---
-test('cache bust — every local import is ?v=21, no stale ?v=20 pins', () => {
+test('cache bust — every local import is ?v=22, no stale ?v=21 pins', () => {
   const files = ['index.html', ...readdirSync('js').filter(f => f.endsWith('.js')).map(f => 'js/' + f)];
   let pins = 0, stale = 0;
   for (const f of files) {
     const src = readFileSync(f, 'utf8');
-    pins += (src.match(/\?v=21/g) || []).length;
-    stale += (src.match(/\?v=20/g) || []).length;
+    pins += (src.match(/\?v=22/g) || []).length;
+    stale += (src.match(/\?v=21/g) || []).length;
   }
-  assert.ok(pins > 100, 'expected >100 ?v=21 pins, got ' + pins);
-  assert.equal(stale, 0, 'no stale ?v=20 pins remain');
+  assert.ok(pins > 100, 'expected >100 ?v=22 pins, got ' + pins);
+  assert.equal(stale, 0, 'no stale ?v=21 pins remain');
 });
