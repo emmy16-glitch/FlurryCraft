@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=26';
-import { Arrow } from './entities.js?v=26';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=26';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=26';
-import { borealPulse } from './aurora-citadel.js?v=26';
-import { abyssPulse } from './frostbound-abyss.js?v=26';
-import { monsterMaxHealth } from './combat-progression.js?v=26';
+import * as B from './blocks.js?v=27';
+import { Arrow } from './entities.js?v=27';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=27';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=27';
+import { borealPulse } from './aurora-citadel.js?v=27';
+import { abyssPulse } from './frostbound-abyss.js?v=27';
+import { monsterMaxHealth } from './combat-progression.js?v=27';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -367,6 +367,12 @@ export class Mob {
     this.level=sp.iceNative?Math.max(1,Math.min(sp.chapter4?40:sp.chapter3?30:sp.chapter2?20:10,Math.floor(options.level||game.adventure?.mobLevel(kind)||1))):1;
     this.trialId=options.trialId||null;
     this.raidId=options.raidId||null;
+    // The demo Frostling (round 27): the one leashed Frostling the
+    // guided demo spawns at the spawn point. A player-killed demo
+    // Frostling stays dead (see die()) — the round-26 live test
+    // re-killed it twice for +16 XP each time, farming the first
+    // fight on every resume. Trial mobs never carry this flag.
+    this.isDemoFrostling=!!options.demo;
     // A leashed creature (the demo Frostling) only fights near its post:
     // {x, z, r} — while the player is farther than r from the post it
     // walks home instead of chasing them.
@@ -451,6 +457,14 @@ export class Mob {
   die(byPlayer) {
     this.deadT = 0.001; this.game.sound.play('death', { pos: this, vol: 0.6 });
     const g = this.game;
+    // A player-killed demo Frostling stays dead (round 27): the flag
+    // is persisted in the world save and the progress receipt (see
+    // main.js), so the demo never respawns it on reload. An
+    // environmental death (lava, a fall) does NOT set it — a Frostling
+    // that dies before the player ever fights it respawns, so the demo
+    // keeps its first fight; and it grants no XP anyway (see
+    // monsterDefeated), so it cannot be farmed that way either.
+    if (byPlayer && this.isDemoFrostling) g.demoFrostlingDead = true;
     for (const [id, lo, hi] of this.sp.drops) { const n = lo + Math.floor(Math.random() * (hi - lo + 1)); if (n > 0) g.spawnItem(id, n, this.x, this.y + 0.5, this.z); }
     if (this.sp.rare) for (const [id, p] of this.sp.rare) if (Math.random() < p) g.spawnItem(id, 1, this.x, this.y + 0.5, this.z);
     if (byPlayer && g.onKill) g.onKill(this.kind);

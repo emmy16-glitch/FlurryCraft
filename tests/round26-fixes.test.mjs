@@ -665,8 +665,8 @@ test('round-26 ownership — a stale tab cannot overwrite the live tab\'s save, 
   assert.equal(stale.reason, 'not-owner');
   const after = loadWorldSafely(storage, wid).world;
   assert.equal(after.adventure.xp, 16, 'stored world data still holds the kill after the stale save attempt');
-  assert.deepEqual(readProgressReceipt(storage, wid), {level: 1, xp: 16, kills: 1, shards: 1},
-    'the receipt still holds the kill after the stale save attempt');
+  assert.deepEqual(readProgressReceipt(storage, wid), {level: 1, xp: 16, kills: 1, shards: 1, gen: 0, demoDead: false},
+    'the receipt still holds the kill after the stale save attempt (round 27: receipts now also carry gen + demoDead)');
   assert.equal(readLastPlayed(storage), wid, 'the marker still points at the live world');
   // The live tab can still save.
   assert.equal(ctxLive.game.saveGame(false).ok, true, 'the owning tab saves normally');
@@ -690,13 +690,13 @@ test('round-26 visibility — a hidden tab\'s autosave writes world data but NOT
   globalThis.document.hidden = true;
   try {
     killDemoFrostling(ctx); // 32/2/2 in memory; the kill-time receipt is gated
-    assert.deepEqual(readProgressReceipt(storage, wid), {level: 1, xp: 16, kills: 1, shards: 1},
+    assert.deepEqual(readProgressReceipt(storage, wid), {level: 1, xp: 16, kills: 1, shards: 1, gen: 0, demoDead: false},
       'a hidden tab\'s kill does not stamp a fresh receipt');
     const hidden = ctx.game.saveGame(false); // hidden autosave
     assert.equal(hidden.ok, true, 'the world data still saves while hidden');
     assert.equal(hidden.worldOk, true);
     assert.equal(readLastPlayed(storage), 'wOLD0', 'a hidden tab\'s autosave does not move the marker');
-    assert.deepEqual(readProgressReceipt(storage, wid), {level: 1, xp: 16, kills: 1, shards: 1},
+    assert.deepEqual(readProgressReceipt(storage, wid), {level: 1, xp: 16, kills: 1, shards: 1, gen: 0, demoDead: false},
       'a hidden tab\'s autosave does not move the receipt');
     // The world data DID land (32/2/2) — only the signals stayed put.
     const stored = loadWorldSafely(storage, wid).world;
@@ -708,7 +708,7 @@ test('round-26 visibility — a hidden tab\'s autosave writes world data but NOT
   const fg = ctx.game.saveGame(false);
   assert.equal(fg.ok, true);
   assert.equal(readLastPlayed(storage), wid);
-  assert.deepEqual(readProgressReceipt(storage, wid), {level: 1, xp: 32, kills: 2, shards: 2});
+  assert.deepEqual(readProgressReceipt(storage, wid), {level: 1, xp: 32, kills: 2, shards: 2, gen: 0, demoDead: false});
 });
 
 test('round-26 quota retry — a receipt/marker write that fails before the world write is retried after it', () => {
@@ -725,7 +725,7 @@ test('round-26 quota retry — a receipt/marker write that fails before the worl
   assert.equal(saved.receiptOk, true, 'the receipt landed on the retry');
   assert.equal(saved.markerOk, true, 'the marker landed on the retry');
   assert.equal(readLastPlayed(storage), ctx.game.worldId);
-  assert.deepEqual(readProgressReceipt(storage, ctx.game.worldId), {level: 1, xp: 16, kills: 1, shards: 1});
+  assert.deepEqual(readProgressReceipt(storage, ctx.game.worldId), {level: 1, xp: 16, kills: 1, shards: 1, gen: 0, demoDead: false});
 });
 
 test('round-26 bug 2 — kill with no manual save survives a reload via the receipt merge', () => {

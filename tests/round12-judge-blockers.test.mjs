@@ -391,8 +391,12 @@ test('issue 2 — the minimap label measures from the pill\'s snapshot, never a 
   // by updateNavigation (update() calls it before drawMini), and mobs
   // freeze while a dialog is open, so it can never be a stale bearing
   // from before a dialog in the round-12 sense.
-  assert.match(mapSrc, /const snap=chooseNavSnapshot\(game\.player,lastTarget,lastBearing,liveTarget\(\)\);/,
-    'drawMini reuses the pill\'s snapshot (round 26)');
+  // Round 27: the shared display (navDisplay) is preferred and the
+  // snapshot is only the fallback when the pill has none yet — the
+  // pill and the minimap render ONE display object, so they agree even
+  // for a mob on the Ahead/Right boundary.
+  assert.match(mapSrc, /const navD = navDisplay \|\| navDisplayFromSnapshot\(chooseNavSnapshot\(game\.player,lastTarget,lastBearing,liveTarget\(\)\)\);/,
+    'drawMini renders the pill’s shared display, falling back to its snapshot (round 26/27)');
   assert.doesNotMatch(mapSrc, /const b=lastBearing\|\|directionTo\(/,
     'the stale-bearing fallback is gone: a bearing left over from before a dialog opened can never be reused');
   assert.match(mapSrc, /lastBearing=bearing;lastTarget=target;/,

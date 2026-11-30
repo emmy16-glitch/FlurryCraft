@@ -557,8 +557,11 @@ test('issue 4 — the minimap label measures from the pill\'s snapshot, never th
   // pill's snapshot so the pill and the minimap agree; the fallback
   // when the pill has no snapshot measures the LIVE target fresh
   // (chooseNavSnapshot in explorer-map-core.js), never the pin.
-  assert.match(mapSrc, /const snap=chooseNavSnapshot\(game\.player,lastTarget,lastBearing,liveTarget\(\)\);/,
-    'drawMini uses the pill\'s snapshot');
+  // Round 27: the pill's shared display (navDisplay) is preferred —
+  // the snapshot is only the fallback — so pill and minimap render
+  // one display object and agree even on a sector boundary.
+  assert.match(mapSrc, /const navD = navDisplay \|\| navDisplayFromSnapshot\(chooseNavSnapshot\(game\.player,lastTarget,lastBearing,liveTarget\(\)\)\);/,
+    'drawMini uses the pill’s shared display, falling back to its snapshot');
   assert.doesNotMatch(mapSrc, /lastBearing\|\|directionTo\(game\.player\.x,game\.player\.z,active\.x,active\.z/,
     'no stale-bearing fallback from the pin snapshot remains');
 });

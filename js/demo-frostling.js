@@ -10,7 +10,7 @@
 // kill was never reachable in the browser. The 6-block leash keeps it at
 // least 2 blocks from spawn, and the engagement rule in mobs.js — not the
 // radius — is what protects a player idling at spawn.
-import * as B from './blocks.js?v=26';
+import * as B from './blocks.js?v=27';
 
 export const DEMO_FROSTLING_DISTANCE = 8;
 export const DEMO_FROSTLING_LEASH_RADIUS = 6;

@@ -1,30 +1,30 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=26';
-import { World, CH, SEA } from './world.js?v=26';
-import { BIOME_NAMES } from './worldgen.js?v=26';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=26';
-import { Sound } from './audio.js?v=26';
-import { Player } from './player.js?v=26';
-import { UI } from './ui.js?v=26';
-import { Mob } from './mobs.js?v=26';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=26';
-import { Weather } from './weather.js?v=26';
-import { initTouch } from './touch.js?v=26';
-import { initFlurry } from './flurry.js?v=26';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=26';
-import { migratePlayerHealth } from './combat-progression.js?v=26';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=26';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=26';
-import { createTitleLens } from './title-lens.js?v=26';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=26';
-import { pickMobByRay } from './combat-targeting.js?v=26';
-import { cycleHotbarSelection } from './hotbar-select.js?v=26';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=26';
-import { writeProgressReceipt, readProgressReceipt, readProgressReceiptDate, clearProgressReceipt, writeLastPlayed, readLastPlayed, claimWorldOwner, ownsWorld } from './progress-receipt.js?v=26';
-import { simStepsFor } from './fixed-timestep.js?v=26';
-import { tourResumeStep } from './judge-tour-core.js?v=26';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=26';
-import { resolveResumeWorld } from './resume-world.js?v=26';
+import * as B from './blocks.js?v=27';
+import { World, CH, SEA } from './world.js?v=27';
+import { BIOME_NAMES } from './worldgen.js?v=27';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=27';
+import { Sound } from './audio.js?v=27';
+import { Player } from './player.js?v=27';
+import { UI } from './ui.js?v=27';
+import { Mob } from './mobs.js?v=27';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=27';
+import { Weather } from './weather.js?v=27';
+import { initTouch } from './touch.js?v=27';
+import { initFlurry } from './flurry.js?v=27';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=27';
+import { migratePlayerHealth } from './combat-progression.js?v=27';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=27';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=27';
+import { createTitleLens } from './title-lens.js?v=27';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=27';
+import { pickMobByRay } from './combat-targeting.js?v=27';
+import { cycleHotbarSelection } from './hotbar-select.js?v=27';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=27';
+import { writeProgressReceipt, readProgressReceipt, readProgressReceiptDate, clearProgressReceipt, writeLastPlayed, readLastPlayed, claimWorldOwner, ownsWorld, receiptAppliesToSave, claimActiveTab, isActiveTab } from './progress-receipt.js?v=27';
+import { simStepsFor } from './fixed-timestep.js?v=27';
+import { tourResumeStep } from './judge-tour-core.js?v=27';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=27';
+import { resolveResumeWorld } from './resume-world.js?v=27';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -720,6 +720,14 @@ function saveGame(manual=false) {
   // written the freshest receipt for it. A manual Save World is always
   // a visible-tab action, so it always writes them.
   const foreground = !document.hidden;
+  // Round 27 — only the ACTIVE tab writes the shared signals. A stale
+  // tab holding a different world passes the per-world ownership check
+  // for its own id, so visibility alone cannot stop it from moving the
+  // global marker to its (older, richer) world or stamping a fresh
+  // receipt date on it: the tab that most recently started a game owns
+  // the marker and the receipt. The world-data write below is NOT
+  // gated on this — a stale tab still saves its own world's data.
+  const writesSignals = foreground && isActiveTab(localStorage, TAB_TOKEN);
   // Hoisted out of the data-build try: trialSnapshot() is a pure read
   // (chapter + wave, or null), so it cannot throw — and both the data
   // build below and the manual-only trial-key write need the same value.
@@ -743,11 +751,11 @@ function saveGame(manual=false) {
   // (Round 26: the receipt write here is gated on the foreground —
   // see above — and the retry is gated the same way.)
   let receiptOk = false;
-  if (foreground) {
+  if (writesSignals) {
     try {
       const adv = game.adventure?.serialize?.() || {};
       writeProgressReceipt(localStorage, currentId, {level: adv.level || 1, xp: adv.xp || 0, kills: adv.kills || 0,
-        shards: Number(player.countItem?.(B.FROST_SHARD) || 0)});
+        shards: Number(player.countItem?.(B.FROST_SHARD) || 0), demoDead: game.demoFrostlingDead === true, gen: game.saveGen || 0});
       receiptOk = true;
     } catch { receiptOk = false; }
   }
@@ -762,9 +770,17 @@ function saveGame(manual=false) {
   // A write that fails (quota) is retried after the world write below,
   // which frees space by removing backups — see the retry there.
   let markerOk = false;
-  if (foreground) {
+  if (writesSignals) {
     try { writeLastPlayed(localStorage, currentId); markerOk = true; } catch { markerOk = false; }
   }
+  // Save generation (round 27): the world save built below is the
+  // next generation — it advances only if the world write lands (see
+  // the worldOk assignment). The receipt above was written against
+  // the CURRENT generation: it covers progress earned since the last
+  // save, and the load ignores a receipt older than the save it would
+  // merge over, so a pre-build receipt can never resurrect progress
+  // the new save already contains.
+  const nextGen = (game.saveGen || 0) + 1;
   let data;
   try {
     const edits = {}; for (const [k, m] of game.world.edits) { const a = []; for (const [i, v] of m) a.push(i, v); edits[k] = a; }
@@ -772,6 +788,11 @@ function saveGame(manual=false) {
       seed: game.world.seed, mode: settings.mode, diff: settings.diff, tod: game.env.tod, edits, containers: ui.serialize(),
       player: { x: player.x, y: player.y, z: player.z, yaw: player.yaw, pitch: player.pitch, health: player.health, healthCap: player.maxHealth, hunger: player.hunger, sat: player.sat, inv: player.inv, sel: player.sel, spawn: player.spawn, flying: player.flying, armor: player.armor },
       adv: [...game.adv], adventure:game.adventure?.serialize(), rewards:game.rewards?.serialize(),
+      // Save generation (round 27) + demo Frostling dead state: the
+      // receipt written against this generation is the only one that
+      // may merge over this save, and a killed demo Frostling stays
+      // dead on reload instead of respawning for another +16 XP.
+      gen: nextGen, demoFrostlingDead: game.demoFrostlingDead === true,
       // A trial in progress is snapshotted OUTSIDE the adventure progress
       // object (safeAdventure drops unknown fields): on load the player
       // restarts at the dungeon entrance instead of mid-hall.
@@ -791,7 +812,7 @@ function saveGame(manual=false) {
   // saveGame returns false, game.saveFailed is set, and a persistent
   // banner shows until a save lands — never just a transient toast.
   let worldOk = false;
-  try { saveWorldSafely(localStorage,currentId,data); worldOk = true; }
+  try { saveWorldSafely(localStorage,currentId,data); worldOk = true; game.saveGen = nextGen; }
   catch (e) { /* the receipt and the warning below still run */ }
   // Retry the receipt + marker after the world write (round 26): the
   // world write frees space by removing backups, so a quota-hit write
@@ -800,11 +821,15 @@ function saveGame(manual=false) {
   // failure is also shown in the persistent save banner until a save
   // lands, instead of vanishing in a transient toast (see the
   // saveFailed / saveWarn decision at the end of this function).
-  if (foreground && (!receiptOk || !markerOk)) {
+  if (writesSignals && (!receiptOk || !markerOk)) {
     try {
       const adv = game.adventure?.serialize?.() || {};
+      // The retry runs after the world write landed, so the receipt
+      // it writes is against the NEW generation (game.saveGen just
+      // advanced) — the save already contains this progress, and the
+      // receipt now agrees with it instead of lagging a generation.
       if (!receiptOk) writeProgressReceipt(localStorage, currentId, {level: adv.level || 1, xp: adv.xp || 0, kills: adv.kills || 0,
-        shards: Number(player.countItem?.(B.FROST_SHARD) || 0)});
+        shards: Number(player.countItem?.(B.FROST_SHARD) || 0), demoDead: game.demoFrostlingDead === true, gen: game.saveGen || 0});
       if (!markerOk) writeLastPlayed(localStorage, currentId);
       receiptOk = true; markerOk = true;
     } catch { /* the banner below stays visible */ }
@@ -837,10 +862,10 @@ function saveGame(manual=false) {
   // A receipt or marker failure is a save failure too (round 26): the
   // world data may have landed, but Continue would resume the wrong
   // world, so the banner stays up until a save writes them — the same
-  // loudness as a failed world write. A background-tab save never
-  // writes the receipt/marker by design, so it never trips this; a
-  // successful save restores the banner's default text.
-  const saveOk = worldOk && (!foreground || (receiptOk && markerOk));
+  // loudness as a failed world write. A tab that does not write the
+  // signals by design (hidden, or not the active tab) never trips
+  // this; a successful save restores the banner's default text.
+  const saveOk = worldOk && (!writesSignals || (receiptOk && markerOk));
   game.saveFailed = !saveOk;
   if (saveWarn) { if (saveOk) saveWarn.textContent = SAVE_WARN_DEFAULT; saveWarn.style.display = saveOk ? 'none' : 'block'; }
   if (!worldOk) ui.toast('Save failed: storage may be full — progress is kept in this session only');
@@ -862,12 +887,18 @@ game.persistProgressReceipt = () => {
   // to when there is no marker, so a background tab's kill would make
   // ITS world win. The receipt is the round-21 merge signal, so the
   // foreground live tab still writes it on every kill.
+  // Round 27 — active tab as well: ownership is per world, but a
+  // stale tab holding a DIFFERENT world passes it for its own id, so
+  // only the tab the player is actually playing in may write a
+  // receipt at all. The receipt carries the current save generation
+  // and the demo Frostling's dead state (see js/progress-receipt.js).
   if (!ownsWorld(localStorage, currentId, TAB_TOKEN)) return;
   if (document.hidden) return;
+  if (!isActiveTab(localStorage, TAB_TOKEN)) return;
   try {
     const adv = game.adventure?.serialize?.() || {};
     writeProgressReceipt(localStorage, currentId, {level: adv.level || 1, xp: adv.xp || 0, kills: adv.kills || 0,
-      shards: Number(player.countItem?.(B.FROST_SHARD) || 0)});
+      shards: Number(player.countItem?.(B.FROST_SHARD) || 0), demoDead: game.demoFrostlingDead === true, gen: game.saveGen || 0});
   } catch {}
 };
 setInterval(() => { if (game.state === 'play' && !player.dead) saveGame(); }, 30000);
@@ -903,9 +934,17 @@ function startGame(cont, id) {
   // written at creation, so Continue resolved an older world. Claiming
   // ownership here also makes this tab the world's owner, so an older
   // tab still holding the same world can no longer overwrite this
-  // tab's saves (see saveGame).
+  // tab's saves (see saveGame). The tab also claims the ACTIVE-TAB
+  // token (round 27): only the tab the player is actually playing in
+  // may write the shared marker or a receipt — a stale tab holding a
+  // different world passes the per-world ownership check for its own
+  // id, so without this its autosave still moves the global marker to
+  // its (older, richer) world. The marker write itself is gated on
+  // the tab being visible: a background-restored tab must not claim a
+  // world the player has not played in this session.
   try { claimWorldOwner(localStorage, currentId, TAB_TOKEN); } catch {}
-  try { writeLastPlayed(localStorage, currentId); } catch {}
+  try { claimActiveTab(localStorage, TAB_TOKEN); } catch {}
+  try { if (!document.hidden) writeLastPlayed(localStorage, currentId); } catch {}
   // Per-session clock: game.time is the age of THIS world load. It used
   // to run on from boot across every world load, so the spawn-grace
   // window (first 180 s of played time) was already exhausted in every
@@ -924,6 +963,14 @@ function startGame(cont, id) {
     // it upward instead of showing a frozen snapshot.
     let progressReceipt = null;
     if (save) { try { progressReceipt = readProgressReceipt(localStorage, id); } catch {} }
+    // Generation scoping (round 27): a receipt only covers progress
+    // earned SINCE the last save. A receipt written against an older
+    // save generation than the world save it would merge over is
+    // stale — an earlier session's progress (the round-26 live test
+    // reloaded to 51/3/1 it never earned) — and must be ignored, not
+    // max-merged over the current save. A receipt from the same
+    // generation (a kill after that save) still applies.
+    if (progressReceipt && !receiptAppliesToSave(progressReceipt, save?.gen)) progressReceipt = null;
     // The receipt's shard top-up (inside load) counts the shards the
     // player already holds — so the save's inventory must be on the
     // player BEFORE load runs. player.inv is normally assigned ~80
@@ -935,6 +982,20 @@ function startGame(cont, id) {
     // the reload still showed 0 shards.)
     if (save?.player?.inv) { player.inv = save.player.inv; if (Number.isFinite(save.player.sel)) player.sel = save.player.sel; }
     game.adventure.load(save?.adventure, progressReceipt);
+    // The demo Frostling's dead state (round 27): a killed demo
+    // Frostling stays dead across save/reload — the round-26 live test
+    // re-killed it twice for +16 XP each time. The state lives in the
+    // world save, and in the receipt (the only record of the kill when
+    // the world save has not landed yet); a brand-new world starts
+    // with it false, so the first fight is always there.
+    game.demoFrostlingDead = save
+      ? (save.demoFrostlingDead === true || progressReceipt?.demoDead === true)
+      : false;
+    // Save generation (round 27): the generation of the last world
+    // save that landed for this world. Receipts written from here on
+    // carry this generation, and the next successful world save
+    // advances it (see saveGame). A new world starts at generation 0.
+    game.saveGen = save ? (Number.isFinite(save.gen) ? save.gen : 0) : 0;
   }
   // A trial saved mid-run restarts at the dungeon entrance on this load
   // (see adventure.resetWorld): mobs are not in the world save. Round
@@ -1022,6 +1083,22 @@ function startGame(cont, id) {
     const sp = world.gen.findSpawn(); player.x = sp.x; player.y = sp.y; player.z = sp.z; player.spawn = { x: sp.x, y: sp.y, z: sp.z };
     game.env.tod = 0.25; // Clear midday for a comfortable first building session.
   }
+  // Rewrite the receipt to the merged values at the save's generation
+  // (round 27): the load just merged the receipt upward over the save,
+  // so the merged state is the new baseline — writing it back stops a
+  // stale receipt from re-applying the same progress on the NEXT
+  // reload (the round-26 phantom re-appeared on every reload because
+  // the 51/3/1 receipt was never consumed). A stale receipt that was
+  // ignored above is replaced by the save's own values at the save's
+  // generation. Only the foreground active tab writes it — a
+  // background-restored load must not move the receipt-date signal.
+  if (save && !document.hidden && isActiveTab(localStorage, TAB_TOKEN)) {
+    try {
+      const adv = game.adventure?.serialize?.() || {};
+      writeProgressReceipt(localStorage, currentId, {level: adv.level || 1, xp: adv.xp || 0, kills: adv.kills || 0,
+        shards: Number(player.countItem?.(B.FROST_SHARD) || 0), demoDead: game.demoFrostlingDead === true, gen: save.gen || 0});
+    } catch {}
+  }
   player.creative = settings.mode === 'c'; player.flying = false;
   if (!save) { if (player.creative) ui.toast('Creative: press X or double-tap Space to fly'); }
   const px = player.x, pz = player.z; const need = 3; let frames = 0;
@@ -1090,6 +1167,12 @@ function startGame(cont, id) {
     if (!save) ui.toast(player.creative ? 'Welcome to FlurryCraft (Creative)' : 'Welcome to FlurryCraft! Meet Lofi, then build your dream.');
     if (!save && !player.creative) ui.toast('Press E for inventory & crafting');
     if(judgeDemoRequested){
+      // New Demo toasts its new world id (round 27): the round-26
+      // live test could not confirm the fresh demo's id matched the id
+      // Continue later resolved, because New Demo never showed one.
+      // The toast uses the same "…suffix (marker …suffix)" shape as
+      // reportResume, so the two can be compared directly.
+      ui.toast('New demo world "Guided Adventure" …' + String(currentId).slice(-6) + ' (marker …' + String(readLastPlayed(localStorage) || '').slice(-6) + ')');
       judgeDemoRequested=false;
       saveGame(); // Save as a new world, never overwrite the user's other saves.
       requestAnimationFrame(()=>{if(game.state==='play')game.flurry?.startJudgeTour();});

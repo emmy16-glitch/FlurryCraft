@@ -496,7 +496,16 @@ test('navDirection: pill, text and minimap agree for every bearing', () => {
 });
 
 test('the pill, its text and the minimap all render through the one shared navDirection', () => {
-  assert.match(mapSrc, /navDirection\(bearing\.angle\)/, 'the guiding pill uses navDirection');
+  // Round 27: the pill no longer calls navDirection(bearing.angle)
+  // inline — updateNavigation computes ONE shared display via
+  // navDisplayFromSnapshot (which calls navDirection exactly once),
+  // and the pill renders from that object; the minimap renders the
+  // same object, so the two can never disagree on a sector boundary.
+  assert.match(mapSrc, /navDisplay=navDisplayFromSnapshot\(\{target,bearing\}\)/,
+    'the guiding pill renders the shared display');
+  assert.match(mapSrc, /const dir=navDisplay\.dir;/, 'the pill reads its turn/arrow from the shared display');
+  assert.match(mapCoreSrc, /const dir = navDirection\(snapshot\.bearing\.angle\);/,
+    'the shared display helper is the one navDirection call for pill + minimap');
   assert.match(mapSrc, /navDirection\(b\.angle\)/, 'the minimap label uses navDirection');
   assert.doesNotMatch(mapSrc, /Math\.abs\(bearing\.angle\)>2\.5\?'Behind'/, 'no inline turn computation left in the pill');
   assert.doesNotMatch(mapSrc, /Math\.abs\(b\.angle\)>2\.5\?'Behind'/, 'no inline turn computation left in the minimap');

@@ -753,8 +753,8 @@ test('regression — 3-click kill 12 -> 8 -> 4 -> 0 with +16 XP still works', ()
   // but the demo Frostling is created with {level: 1}.
   assert.equal(winterMobLevel(1, 'frostling', 0), 1, 'a level-1 player rolls a LV1 Frostling');
   assert.equal(monsterMaxHealth(12, 1), 12, 'a LV1 Frostling has 12 HP');
-  assert.match(flurry, /\{level:1,leash:\{x:spot\.x,z:spot\.z,r:DEMO_FROSTLING_LEASH_RADIUS\}\}/,
-    'the demo Frostling spawn pins level 1');
+  assert.match(flurry, /\{level:1,demo:true,leash:\{x:spot\.x,z:spot\.z,r:DEMO_FROSTLING_LEASH_RADIUS\}\}/,
+    'the demo Frostling spawn pins level 1 (round 27: and marks it demo:true so the kill persists)');
   const mob = new Mob(game, 'frostling', player.x + 2, player.y + 1.5, player.z - 2, {level: 1});
   const hp = monsterMaxHealth(12, 1);
   mob.hp = hp; mob.maxHp = hp;

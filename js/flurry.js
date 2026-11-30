@@ -2,26 +2,26 @@
 // This module intentionally contains NO wallet calls or real-money listings.
 // NFT mint/list/buy requires audited Move contracts and an ownership-aware backend.
 import * as THREE from 'three';
-import * as B from './blocks.js?v=26';
-import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=26';
-import { normalizeBlueprint } from './creator-studio.js?v=26';
-import { initCreatorStudioUI } from './creator-studio-ui.js?v=26';
-import { initSuiMarketUI } from './sui-market-ui.js?v=26';
-import { EditHistory } from './edit-history.js?v=26';
-import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=26';
-import { initExplorerMap } from './explorer-map.js?v=26';
-import { initExplorerJournal } from './explorer-journal.js?v=26';
-import { initWinterLandmarks } from './winter-landmarks.js?v=26';
-import { initWorldExploration } from './world-exploration.js?v=26';
-import { initAdventure } from './adventure.js?v=26';
-import { initJudgeTour } from './judge-tour.js?v=26';
-import { writeTourProgress } from './tour-progress.js?v=26';
-import { normalizeHotbarSelection } from './hotbar-select.js?v=26';
-import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=26';
-import { chooseLofiSpot, aimYawAt } from './lofi-spot.js?v=26';
-import { initRewardsHub } from './rewards-ui.js?v=26';
-import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=26';
-import { makeSwordMesh,setItemLight } from './render.js?v=26';
+import * as B from './blocks.js?v=27';
+import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=27';
+import { normalizeBlueprint } from './creator-studio.js?v=27';
+import { initCreatorStudioUI } from './creator-studio-ui.js?v=27';
+import { initSuiMarketUI } from './sui-market-ui.js?v=27';
+import { EditHistory } from './edit-history.js?v=27';
+import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=27';
+import { initExplorerMap } from './explorer-map.js?v=27';
+import { initExplorerJournal } from './explorer-journal.js?v=27';
+import { initWinterLandmarks } from './winter-landmarks.js?v=27';
+import { initWorldExploration } from './world-exploration.js?v=27';
+import { initAdventure } from './adventure.js?v=27';
+import { initJudgeTour } from './judge-tour.js?v=27';
+import { writeTourProgress } from './tour-progress.js?v=27';
+import { normalizeHotbarSelection } from './hotbar-select.js?v=27';
+import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=27';
+import { chooseLofiSpot, aimYawAt } from './lofi-spot.js?v=27';
+import { initRewardsHub } from './rewards-ui.js?v=27';
+import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=27';
+import { makeSwordMesh,setItemLight } from './render.js?v=27';
 
 const PREFERENCES = 'flurrycraft_yeti_v1';
 const BLUEPRINTS = 'flurrycraft_blueprints_v1';
@@ -1299,7 +1299,13 @@ export function initFlurry(game) {
     // an empty mob list: the first fight has to be (re)placed on load too,
     // not only on a fresh world — otherwise a returning judge finds no
     // Frostling to fight and only un-leashed natural spawns instead.
-    if(isDemoWorld&&!p.creative){
+    // A killed demo Frostling stays dead (round 27): game.
+    // demoFrostlingDead is restored from the world save / receipt in
+    // startGame, so a resumed demo never (re)places a Frostling the
+    // player already killed — the round-26 live test re-killed it
+    // twice for +16 XP each time. Trial mobs are unaffected: they are
+    // spawned fresh per trial run by adventure.js, not here.
+    if(isDemoWorld&&!p.creative&&!game.demoFrostlingDead){
       const nearHostile=game.mobs.some(m=>!m.dead&&!m.sp?.passive&&
         Math.hypot(m.x-p.spawn.x,m.z-p.spawn.z)<40);
       if(!nearHostile){
@@ -1313,8 +1319,10 @@ export function initFlurry(game) {
           // "3-click kill" the demo promises is impossible. It also
           // used roamingKind, which can return a Snow Prowler for a
           // higher-level returning player. Both are now fixed.
+          // demo:true marks it for Mob.die: a player kill sets
+          // game.demoFrostlingDead, so it is never placed again.
           try{game.mobs.push(new game.Mob(game,'frostling',spot.x,spot.y+0.05,spot.z,
-            {level:1,leash:{x:spot.x,z:spot.z,r:DEMO_FROSTLING_LEASH_RADIUS}}));}catch{/* unknown kind: skip */}
+            {level:1,demo:true,leash:{x:spot.x,z:spot.z,r:DEMO_FROSTLING_LEASH_RADIUS}}));}catch{/* unknown kind: skip */}
         }
       }
     }

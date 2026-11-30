@@ -3,9 +3,9 @@
 import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
  markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress,
- clusterMapLabels,planMapLabels,navDirection,chooseNavSnapshot
-} from './explorer-map-core.js?v=26';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=26';
+ clusterMapLabels,planMapLabels,navDirection,chooseNavSnapshot,navDisplayFromSnapshot
+} from './explorer-map-core.js?v=27';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=27';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
@@ -18,8 +18,17 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
   // minimap's redraw, so the pill said "Right" while the minimap said
   // "Ahead" for what looked like the same Frostling (round-25 live).
   // drawMini reuses this snapshot for its ring AND its label instead
-  // of re-measuring (see chooseNavSnapshot).
-  let activeMob=null,lastBearing=null,lastTarget=null;
+  // of re-measuring (see chooseNavSnapshot). Round 27: the pill and
+  // the minimap read ONE shared display object (navDisplay), computed
+  // once per frame by updateNavigation from the pill's live bearing —
+  // the minimap never recomputes a bearing for the label, so a mob
+  // crossing the Ahead/Right boundary yields one agreed label in both
+  // places instead of the pill reading one side of the boundary and
+  // the minimap the other (round-26 live: pill "Ahead", minimap
+  // "Right" in the same screenshot). navDisplay is only ever written
+  // by updateNavigation and cleared by stopNavigation (or when there
+  // is no target), so it cannot outlive the navigation it came from.
+  let activeMob=null,lastBearing=null,lastTarget=null,navDisplay=null;
   let zoom=2,renderToken=0,mapOpened=false,renderClock=0;
   let mapRefreshTick=0,refreshOpenMap=null;
   const dungeonPins=()=>discoveredDungeons(game.adventure?.serialize?.());
@@ -80,7 +89,7 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     updateNavigation();drawMini();
   }
   function stopNavigation(){
-    active=null;activeMob=null;lastBearing=null;lastTarget=null;nav.hidden=true;drawMini();
+    active=null;activeMob=null;lastBearing=null;lastTarget=null;navDisplay=null;nav.hidden=true;drawMini();
   }
   // A guided monster is a MOVING target: the map pin is a snapshot of
   // where it was when the list was built (floored ints). The round-11
@@ -135,11 +144,11 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
   }
   function updateNavigation(){
     if(game.state!=='play'||game.paused||dialogOpen()||isBlocked()||game.ui?.isOpen){
-      nav.hidden=true;return;
+      nav.hidden=true;navDisplay=null;return;
     }
     // A defeated target ends the guide instead of pointing at a corpse.
     const target=liveTarget();
-    if(!target){ if(active)stopNavigation(); else nav.hidden=true; return; }
+    if(!target){ if(active)stopNavigation(); else {navDisplay=null;nav.hidden=true;} return; }
     const bearing=directionTo(game.player.x,game.player.z,target.x,target.z,game.player.yaw);
     // The minimap label reuses this exact bearing AND this exact
     // target (see drawMini): the pill updates every frame while the
@@ -148,8 +157,13 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     // redraws — and the round-25 live test caught them pointing at
     // DIFFERENT mobs (pill "Right", minimap "Ahead") when the nearest
     // of two trial Frostlings flipped between the two samples.
+    // Round 27: the bearing is computed ONCE here, into the shared
+    // navDisplay, and the pill renders FROM that object — the minimap
+    // renders the same object, so the two can never disagree, even
+    // for a mob exactly on the Ahead/Right sector boundary.
     lastBearing=bearing;lastTarget=target;
-    const dir=navDirection(bearing.angle);
+    navDisplay=navDisplayFromSnapshot({target,bearing});
+    const dir=navDisplay.dir;
     // The pill glyph IS the shared arrow character (→ for Right), not
     // a rotated '↑': the round-10 live test read the pill as diagonal
     // (↗/↘) while the text said "Right" and the minimap said "→" —
@@ -158,7 +172,7 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     // the one navDirection() now.
     navArrow.textContent=dir.arrow;navArrow.style.transform='';
     navTitle.textContent=target.name||active?.name||'';
-    navDistance.textContent=bearing.distance+' blocks · '+dir.turn;
+    navDistance.textContent=navDisplay.distance+' blocks · '+dir.turn;
     nav.setAttribute('aria-label','Guiding to '+navTitle.textContent+', '+bearing.distance+' blocks, '+dir.turn);
     nav.hidden=false;
   }
@@ -269,15 +283,17 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     const me=pos(),side=MINI_SIZE;
     const coord=(x,z)=>worldToMap(x,z,miniCenter.x,miniCenter.z,MINI_STEP,side);
     const player=coord(me.x,me.z);
+    // ONE shared navigation display for the ring AND the label (round
+    // 27): the pill's navDisplay when it exists, else the pill's
+    // snapshot via chooseNavSnapshot — computed ONCE here and reused
+    // below, never re-measured per use, so the ring, the label and the
+    // pill always point at the same mob with the same bearing, even
+    // for a mob exactly on the Ahead/Right boundary.
+    const navD = navDisplay || navDisplayFromSnapshot(chooseNavSnapshot(game.player,lastTarget,lastBearing,liveTarget()));
     // Clamped destination point, shared by the dashed guide line above
     // and the distinct target ring drawn last below.
     let destRing=null;
-    // The ring tracks the SAME snapshot the pill is showing (see
-    // chooseNavSnapshot): re-measuring the nearest mob here could
-    // point the ring at the other Frostling while the pill and the
-    // label point at this one.
-    const navSnap=chooseNavSnapshot(game.player,lastTarget,lastBearing,liveTarget());
-    const liveDest=navSnap?.target||null;
+    const liveDest=navD?.target||null;
     if(liveDest){
       const dest=coord(liveDest.x,liveDest.z);
       const dx=dest.x-player.x,dz=dest.y-player.y;
@@ -392,20 +408,20 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       // which is what the round-16 fix needed (the old gate left the
       // minimap reading plain "Map" with no distance at all while the
       // pill showed the trial mob's distance).
-      // The label is driven by the pill's snapshot, not by a fresh
-      // nearest-mob measurement: during a trial liveTarget() points
-      // at the nearest trial mob while `active` is null (no guide was
-      // set), and with two mobs at ~1-2 blocks the nearest flips
-      // between the pill's frame and this redraw — the round-25 live
-      // test read the pill as "Right" and the minimap as "Ahead" at
-      // the same moments. chooseNavSnapshot returns the pill's exact
-      // target and bearing when they exist, and measures the live
-      // target fresh only when the pill has no snapshot.
-      const snap=chooseNavSnapshot(game.player,lastTarget,lastBearing,liveTarget());
-      const live=snap?.target||null;
-      const b=snap?snap.bearing
+      // The label renders the SAME shared display as the ring above
+      // and the pill (navD — the pill's navDisplay when it exists):
+      // never a fresh nearest-mob measurement and never a pin
+      // snapshot. A monster pin is where the creature WAS (round-13
+      // live: the map said 39 blocks while the pill and the minimap
+      // agreed on 19); the shared display is at most one frame old
+      // and is cleared by stopNavigation(), so it cannot outlive the
+      // navigation it came from. When the pill has no display (before
+      // the first frame, or navigation stopped), navD falls back to
+      // the pill's snapshot via chooseNavSnapshot, exactly as before.
+      const live=navD?.target||null;
+      const b=navD?navD.bearing
         :directionTo(game.player.x,game.player.z,active.x,active.z,game.player.yaw);
-      const dir=navDirection(b.angle);
+      const dir=navD?navD.dir:navDirection(b.angle);
       const labelName=live?.name||active.name;
       miniLabel.textContent=labelName+' · '+dir.arrow+' '+b.distance+'b';
       miniLabel.title='Guiding to '+labelName+' · '+dir.turn;

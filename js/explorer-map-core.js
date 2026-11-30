@@ -216,6 +216,22 @@ export function chooseNavSnapshot(player, lastTarget, lastBearing, liveTarget){
   if(!liveTarget) return null;
   return {target:liveTarget, bearing:directionTo(player.x, player.z, liveTarget.x, liveTarget.z, player.yaw)};
 }
+// ONE computation of the navigation display (round 27): the pill and
+// the minimap must render the same value, so the bearing, sector and
+// label are computed ONCE, from ONE snapshot, and both renderers read
+// the result — the bearing is never recomputed at a different moment
+// from a moving mob. A mob exactly on the Ahead/Right boundary still
+// flips the label over time, but the pill and the minimap always flip
+// TOGETHER, because they read the same object. The pill sets the
+// shared display every frame (see explorer-map.js updateNavigation);
+// the minimap renders it and never measures a mob for the label.
+export function navDisplayFromSnapshot(snapshot){
+  if(!snapshot || !snapshot.target || !snapshot.bearing) return null;
+  if(!Number.isFinite(snapshot.bearing.angle) || !Number.isFinite(snapshot.bearing.distance)) return null;
+  const dir = navDirection(snapshot.bearing.angle);
+  return {target: snapshot.target, name: snapshot.target.name || '', bearing: snapshot.bearing,
+    distance: snapshot.bearing.distance, dir};
+}
 export function markerKey(worldId){
   return 'flurrycraft_places_v1_'+String(worldId||'unknown').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,48);
 }

@@ -485,8 +485,8 @@ test('the demo Frostling is always LV1 (12 HP): the old random level could make 
   // level 1. Wiring: flurry.js passes them to the Mob constructor.
   assert.match(flurry, /new game\.Mob\(game,'frostling',spot\.x,spot\.y\+0\.05,spot\.z,/,
     'the demo spawn always creates a frostling');
-  assert.match(flurry, /\{level:1,leash:\{x:spot\.x,z:spot\.z,r:DEMO_FROSTLING_LEASH_RADIUS\}\}/,
-    'the demo spawn pins level 1');
+  assert.match(flurry, /\{level:1,demo:true,leash:\{x:spot\.x,z:spot\.z,r:DEMO_FROSTLING_LEASH_RADIUS\}\}/,
+    'the demo spawn pins level 1 (round 27: and marks it demo:true so the kill persists)');
   // (roamingKind is no longer called anywhere in the demo spawn block:
   // the two wiring assertions above are the proof — the kind and the
   // level are both literals, not a roll.)
