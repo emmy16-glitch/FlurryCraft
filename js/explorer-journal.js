@@ -1,8 +1,8 @@
 // Lightweight Explorer's Journal UI. Designed for tiny mobile landscape
 // screens and existing FlurryCraft dialogs. World data stays in validated saves.
 import {safeExplorerJournal,visitExplorerLocation,journalStats,
-  explorerMapPlaces,TERRAIN,MAX_SURVEY_POINTS,DUNGEON_IDS} from './explorer-journal-core.js?v=17';
-import {discoveredDungeons} from './map-discoveries.js?v=17';
+  explorerMapPlaces,TERRAIN,MAX_SURVEY_POINTS,DUNGEON_IDS} from './explorer-journal-core.js?v=18';
+import {discoveredDungeons} from './map-discoveries.js?v=18';
 export function initExplorerJournal({game,panel,openDialog,notify,explorer,isBusy=()=>false}){
   let state=safeExplorerJournal(null),world=null,tick=0;
   let noticeTimer=null;

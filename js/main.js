@@ -1,27 +1,28 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=17';
-import { World, CH, SEA } from './world.js?v=17';
-import { BIOME_NAMES } from './worldgen.js?v=17';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=17';
-import { Sound } from './audio.js?v=17';
-import { Player } from './player.js?v=17';
-import { UI } from './ui.js?v=17';
-import { Mob } from './mobs.js?v=17';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=17';
-import { Weather } from './weather.js?v=17';
-import { initTouch } from './touch.js?v=17';
-import { initFlurry } from './flurry.js?v=17';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=17';
-import { migratePlayerHealth } from './combat-progression.js?v=17';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=17';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=17';
-import { createTitleLens } from './title-lens.js?v=17';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=17';
-import { pickMobByRay } from './combat-targeting.js?v=17';
-import { cycleHotbarSelection } from './hotbar-select.js?v=17';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=17';
-import { tourResumeStep } from './judge-tour-core.js?v=17';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=17';
+import * as B from './blocks.js?v=18';
+import { World, CH, SEA } from './world.js?v=18';
+import { BIOME_NAMES } from './worldgen.js?v=18';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=18';
+import { Sound } from './audio.js?v=18';
+import { Player } from './player.js?v=18';
+import { UI } from './ui.js?v=18';
+import { Mob } from './mobs.js?v=18';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=18';
+import { Weather } from './weather.js?v=18';
+import { initTouch } from './touch.js?v=18';
+import { initFlurry } from './flurry.js?v=18';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=18';
+import { migratePlayerHealth } from './combat-progression.js?v=18';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=18';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=18';
+import { createTitleLens } from './title-lens.js?v=18';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=18';
+import { pickMobByRay } from './combat-targeting.js?v=18';
+import { cycleHotbarSelection } from './hotbar-select.js?v=18';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=18';
+import { writeProgressReceipt, readProgressReceipt, clearProgressReceipt, writeLastPlayed, readLastPlayed } from './progress-receipt.js?v=18';
+import { tourResumeStep } from './judge-tour-core.js?v=18';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=18';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -257,7 +258,11 @@ document.addEventListener('mousedown', (e) => {
   // Clicking Lofi on the canvas talks to him — check before any pointer
   // lock request, so the lock never fires first and swallows the click.
   // But never when the click picked a creature: that click is a swing.
-  if (!pickedMob && e.target === canvas && game.state === 'play' && !game.paused && !ui.isOpen && !player.dead && !touchMode && !interactiveUI && game.flurry?.tryClickLofi?.()) return;
+  // That includes a creature picked OUT of sword reach (nearMob): the
+  // round-17 live test clicked the demo Frostling at 9 blocks while
+  // Lofi stood ~23° off-axis — inside his 0.85 talk cone — and got
+  // Lofi's dialogue instead of the "Too far" hint, every time.
+  if (!pickedMob && !nearMob && e.target === canvas && game.state === 'play' && !game.paused && !ui.isOpen && !player.dead && !touchMode && !interactiveUI && game.flurry?.tryClickLofi?.()) return;
   if (game.state === 'play' && !game.paused && !ui.isOpen && !player.dead && !locked() && !touchMode && !interactiveUI) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (err) {} }
   if (game.state !== 'play') return;
   if (game.paused || ui.isOpen || interactiveUI) return;
@@ -285,6 +290,13 @@ document.addEventListener('mousedown', (e) => {
           lastOutOfReachHint = now;
           ui.toast('Too far — get closer to fight!');
         }
+        // The click still belongs to the creature: pin the swing's
+        // target to it, so the canvas click handler (which fires right
+        // after mousedown) does not hand the same click to Lofi's
+        // dialogue — his talk cone overlaps the Frostling's direction
+        // at spawn, and the round-17 live test lost every such click
+        // to his dialogue instead of the fight.
+        player.clickTarget = nearMob; player.clickTargetT = 0.6;
       }
     }
   }
@@ -490,6 +502,14 @@ const recoveryNote=document.createElement('small');
 recoveryNote.textContent='Backups create NEW world slots; your existing worlds are never replaced.';
 recoveryRow.appendChild(recoveryNote);
 $('worldlist').insertAdjacentElement('afterend',recoveryRow);
+// A failed world save must be loud, not a transient toast: the
+// round-17 live test lost two reloads' worth of progress to saves
+// that failed silently. The banner stays up until a save lands.
+const saveWarn=document.createElement('div');
+saveWarn.id='fcSaveWarn';
+saveWarn.textContent='⚠ World save failed — progress is kept in this session only. Free browser storage or export a backup, then Save World again.';
+saveWarn.style.cssText='display:none;margin:8px 0;padding:8px 10px;border:1px solid #c0392b;border-radius:8px;background:#4a1410;color:#ffd9d0;font:600 12px/1.4 system-ui';
+document.body.appendChild(saveWarn);
 restoreInput.addEventListener('change',async()=>{
   const file=restoreInput.files?.[0];restoreInput.value='';
   if(!file)return;
@@ -544,6 +564,7 @@ $('worldlist').addEventListener('click', (e) => {
     localStorage.removeItem('vc_world_'+id);
     localStorage.removeItem('vc_world_'+id+'_backup');
     clearTourProgress(localStorage,id);
+    clearProgressReceipt(localStorage,id);
     saveIndex(loadIndex().filter(w=>w.id!==id));renderWorlds();
   }
 });
@@ -557,7 +578,12 @@ function showStartPanel(which){
   if(which==='load')renderWorlds();
 }
 $('bContinue').onclick=()=>{
-  const latest=loadIndex().sort((a,b)=>b.date-a.date)[0];
+  // Resume the world the player was actually in (last-played marker),
+  // not whichever save has the freshest index date: several same-seed
+  // demo worlds share a name, and a failed save stops updating the
+  // index date, so date order alone can resume an older demo.
+  const last = readLastPlayed(localStorage);
+  const latest = (last && loadIndex().find(w=>w.id===last)) || loadIndex().sort((a,b)=>b.date-a.date)[0];
   if(!latest)return;
   sound.init();startGame(true,latest.id);
 };
@@ -583,7 +609,14 @@ $('bJudgeDemo').onclick=()=>{
   // Adventure while one exists. A name-only lookup across several
   // same-seed saves could resume an older, empty demo world, which is
   // how XP, kills, loot and tour progress "reset" on reload.
-  const demo=loadIndex().sort((a,b)=>b.date-a.date).find(w=>w.demo||w.name==='Guided Adventure');
+  const idx=loadIndex().sort((a,b)=>b.date-a.date);
+  // Prefer the demo the player was actually in (last-played marker):
+  // a name-only lookup across several same-seed saves could resume an
+  // older, empty demo world, which is how XP, kills, loot and tour
+  // progress "reset" on reload — and a failed save stops updating the
+  // index date, so date order alone is not trustworthy either.
+  const lastDemo = readLastPlayed(localStorage);
+  const demo=(lastDemo && idx.find(w=>w.id===lastDemo && (w.demo||w.name==='Guided Adventure'))) || idx.find(w=>w.demo||w.name==='Guided Adventure');
   if(demo){sound.init();startGame(true,demo.id);return;}
   // This starts a REAL Survival world, with no fabricated XP or NFT awards.
   settings.mode='s';settings.diff=1;
@@ -615,10 +648,14 @@ $('bNewDemo').onclick=()=>{
 // the reload into spawn + full HP with no restart toast.
 function saveGame(manual=false) {
   if (!game.world || !currentId) return false;
+  // Hoisted out of the data-build try: trialSnapshot() is a pure read
+  // (chapter + wave, or null), so it cannot throw — and both the data
+  // build below and the manual-only trial-key write need the same value.
+  const trialSnap = game.adventure?.trialSnapshot?.() || null;
+  let data;
   try {
     const edits = {}; for (const [k, m] of game.world.edits) { const a = []; for (const [i, v] of m) a.push(i, v); edits[k] = a; }
-    const trialSnap = game.adventure?.trialSnapshot?.() || null;
-    const data = {
+    data = {
       seed: game.world.seed, mode: settings.mode, diff: settings.diff, tod: game.env.tod, edits, containers: ui.serialize(),
       player: { x: player.x, y: player.y, z: player.z, yaw: player.yaw, pitch: player.pitch, health: player.health, healthCap: player.maxHealth, hunger: player.hunger, sat: player.sat, inv: player.inv, sel: player.sel, spawn: player.spawn, flying: player.flying, armor: player.armor },
       adv: [...game.adv], adventure:game.adventure?.serialize(), rewards:game.rewards?.serialize(),
@@ -633,7 +670,29 @@ function saveGame(manual=false) {
       winterLandmarks:game.landmarks?.serialize(),
       exploration:game.exploration?.serialize(), played: basePlayed + game.time,
     };
-    saveWorldSafely(localStorage,currentId,data);
+  } catch (e) { ui.toast('Save failed: storage may be full'); game.saveFailed = true; return false; }
+  // The world write itself may fail (storage quota, validation) while
+  // the game keeps playing — the round-17 live test twice reloaded to
+  // a frozen snapshot (XP 35 / 0 shards / 2 creatures) because every
+  // save after that point silently failed. A failed save is now loud:
+  // saveGame returns false, game.saveFailed is set, and a persistent
+  // banner shows until a save lands — never just a transient toast.
+  let worldOk = false;
+  try { saveWorldSafely(localStorage,currentId,data); worldOk = true; }
+  catch (e) { /* the receipt and the warning below still run */ }
+  // The progress receipt is written on EVERY save attempt, even a
+  // failed one: it is a few dozen bytes, so it lands when the big
+  // world save cannot, and on load it restores the progress the
+  // failed save carried (see js/progress-receipt.js). The last-played
+  // marker makes Continue / Guided Adventure Demo resume THIS world,
+  // not whichever same-named demo has the freshest index date.
+  try {
+    const adv = data.adventure || {};
+    writeProgressReceipt(localStorage, currentId, {level: adv.level || 1, xp: adv.xp || 0, kills: adv.kills || 0,
+      shards: Number(player.countItem?.(B.FROST_SHARD) || 0)});
+  } catch {}
+  try { writeLastPlayed(localStorage, currentId); } catch {}
+  if (worldOk) {
     // The trial-restart record lives in its own per-world key (see
     // js/trial-restart.js). Round 10: ONLY a manual save may write or
     // clear it. The round-8 live failure was a background save (30 s
@@ -655,8 +714,11 @@ function saveGame(manual=false) {
     // resumed demo from a fresh one — which is how progress "vanished"
     // on reload in the round-4 live test).
     const idx = loadIndex().filter((w) => w.id !== currentId); idx.push({ id: currentId, name: currentName, date: Date.now(), mode: settings.mode, played: Math.round(basePlayed + game.time), demo: currentName === 'Guided Adventure' }); saveIndex(idx);
-    return true;
-  } catch (e) { ui.toast('Save failed: storage may be full');return false; }
+  }
+  game.saveFailed = !worldOk;
+  if (saveWarn) saveWarn.style.display = worldOk ? 'none' : 'block';
+  if (!worldOk) ui.toast('Save failed: storage may be full — progress is kept in this session only');
+  return worldOk;
 }
 game.saveRewards=saveGame; // World-scoped local points use the normal validated world save.
 game.saveGame=saveGame; // In-game menus (More → Save World) save the same way.
@@ -693,7 +755,26 @@ function startGame(cont, id) {
   // session after the first, and played-time accounting double-counted.
   // basePlayed still carries the total from the save.
   game.time = 0;
-  if(game.adventure)game.adventure.load(save?.adventure);
+  if(game.adventure){
+    // The progress receipt (js/progress-receipt.js) is the reload's
+    // second opinion: if the world save on disk is older than the last
+    // attempted save — a failed world write, a backup fallback — the
+    // receipt still holds the newer XP/kills/shards, and load() merges
+    // it upward instead of showing a frozen snapshot.
+    let progressReceipt = null;
+    if (save) { try { progressReceipt = readProgressReceipt(localStorage, id); } catch {} }
+    // The receipt's shard top-up (inside load) counts the shards the
+    // player already holds — so the save's inventory must be on the
+    // player BEFORE load runs. player.inv is normally assigned ~80
+    // lines below (Object.assign in the save block); assigning it here
+    // first is the same array reference, so the later assign is a
+    // no-op and the top-up survives instead of being overwritten by
+    // the stale save's inventory. (Round-18 catch: without this, the
+    // top-up landed on the fresh player's throwaway inventory and
+    // the reload still showed 0 shards.)
+    if (save?.player?.inv) { player.inv = save.player.inv; if (Number.isFinite(save.player.sel)) player.sel = save.player.sel; }
+    game.adventure.load(save?.adventure, progressReceipt);
+  }
   // A trial saved mid-run restarts at the dungeon entrance on this load
   // (see adventure.resetWorld): mobs are not in the world save. Round
   // 10: the dedicated per-world trial key (js/trial-restart.js) is

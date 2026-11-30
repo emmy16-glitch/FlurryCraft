@@ -134,7 +134,7 @@ test('tour wiring: every tour change writes the dedicated key, world load reads 
     'onTourChange writes both the world save and the per-world tour key');
   assert.match(flurry, /if\(state\.active&&state\.index===0\)faceLofiIfAtSpawn\(\);/,
     'going Back to tour step 1 re-aims the camera at Lofi (round 11)');
-  assert.match(flurry, /from '\.\/tour-progress\.js\?v=17'/, 'flurry imports the tour-progress module');
+  assert.match(flurry, /from '\.\/tour-progress\.js\?v=18'/, 'flurry imports the tour-progress module');
   assert.match(main, /bestTourState\(save\?\.tour, readTourProgress\(localStorage, currentId\)\)/,
     'prime() takes the best of the world save and the tour key');
   assert.match(main, /tourResumeStep\(loadedTour\)/, 'prime() auto-resumes from the merged tour state');
@@ -268,12 +268,12 @@ test('a desktop player can catch and finish a Frostling: no flee, faster than th
   assert.match(playerSrc, /const REACH = 5\.0;/, 'sword reach is 5.0 m');
 });
 
-// --- Cache-bust: the new build is ?v=17 ---
-test('game modules are cache-busted with ?v=17 from the title page down', () => {
-  assert.match(html, /js\/main\.js\?v=17/);
-  assert.match(main, /from '\.\/flurry\.js\?v=17'/);
-  assert.match(main, /from '\.\/tour-progress\.js\?v=17'/);
-  assert.match(flurry, /from '\.\/tour-progress\.js\?v=17'/);
+// --- Cache-bust: the new build is ?v=18 ---
+test('game modules are cache-busted with ?v=18 from the title page down', () => {
+  assert.match(html, /js\/main\.js\?v=18/);
+  assert.match(main, /from '\.\/flurry\.js\?v=18'/);
+  assert.match(main, /from '\.\/tour-progress\.js\?v=18'/);
+  assert.match(flurry, /from '\.\/tour-progress\.js\?v=18'/);
   assert.doesNotMatch(main, /\?v=5/);
   assert.doesNotMatch(flurry, /\?v=5/);
   assert.doesNotMatch(adventure, /\?v=5/);

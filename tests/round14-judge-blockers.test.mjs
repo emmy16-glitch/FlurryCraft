@@ -598,7 +598,7 @@ test('issue 5 — a bare Q never drops the equipped sword (Ctrl+Q does)', () => 
 });
 
 // --- Round-14 cache-bust ---
-test('round-14 imports are cache-busted at ?v=17', () => {
+test('round-14 imports are cache-busted at ?v=18', () => {
   assert.doesNotMatch(html, /\?v=13/, 'index.html no longer references ?v=13');
-  assert.match(html, /js\/main\.js\?v=17/, 'main.js is loaded at ?v=17');
+  assert.match(html, /js\/main\.js\?v=18/, 'main.js is loaded at ?v=18');
 });

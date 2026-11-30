@@ -4,25 +4,26 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds }
-from './adventure-core.js?v=17';
+from './adventure-core.js?v=18';
+import {mergeProgressReceipt} from './progress-receipt.js?v=18';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=17';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=17';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=17';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=18';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=18';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=18';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=17';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=18';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=17';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=18';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=17';
+  from './stormspire-dungeon.js?v=18';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=17';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=18';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=17';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=18';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -249,7 +250,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       aurora:{...progress.aurora,site:progress.aurora.site?{...progress.aurora.site}:null},
       abyss:{...progress.abyss,site:progress.abyss.site?{...progress.abyss.site}:null}};
   }
-  function load(raw){stopSiege(null,false);stopTrial(null);wardCooldowns.clear();wardFireAcc=0;wasAtEntrance=false;trialRestarted=false;restartGrace=false;restartDoor=null;guideArmedDist=0;graceT=0;graceDeadline=0;entranceDeadline=0;markerT=0;whiffT=0;graceShield.style.display='none';hitMarker.style.display='none';
+  function load(raw, receipt){stopSiege(null,false);stopTrial(null);wardCooldowns.clear();wardFireAcc=0;wasAtEntrance=false;trialRestarted=false;restartGrace=false;restartDoor=null;guideArmedDist=0;graceT=0;graceDeadline=0;entranceDeadline=0;markerT=0;whiffT=0;graceShield.style.display='none';hitMarker.style.display='none';
     // Re-entering the SAME world in the same page session must never
     // downgrade progress earned since the last save: the round-10 live
     // test earned 16 XP / 1 kill / 1 shard, re-entered the demo, and
@@ -269,12 +270,40 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       for(const c of ['storm','aurora','abyss'])
         if(incoming[c]&&progress[c])incoming[c].clears=Math.max(incoming[c].clears||0,progress[c].clears||0);
     }
+    // Progress receipt (round 18): the world save on disk can be older
+    // than the last attempted save — a world write that failed (quota,
+    // validation) while the game kept playing, so the disk holds a
+    // frozen snapshot (round-17 live: two reloads both reverted to
+    // XP 35 / 0 shards / 2 creatures). The receipt is written on every
+    // save attempt from the same in-memory state, so it is never newer
+    // than the last attempted save; merging it upward restores what
+    // that save carried. The (level, xp) pair merges as a pair by
+    // total progress, never mixing one side's level with the other's
+    // xp. Shards are topped up below, after progress is assigned.
+    let receiptShards = -1;
+    if (receipt && typeof receipt === 'object') {
+      const merged = mergeProgressReceipt(incoming, receipt);
+      if (merged) { incoming.level = merged.level; incoming.xp = merged.xp; incoming.kills = merged.kills; }
+      if (Number.isFinite(receipt.shards)) receiptShards = Math.max(0, Math.floor(receipt.shards));
+    }
     progress=incoming;lastLoadedWorldId=game.worldId||null;
     world=game.world;trial=null;denPending=false;pendingFrostEntry=false;stormPending=false;auroraPending=false;abyssPending=false;
     buildPlan=[];buildIndex=0;stormBuildPlan=[];stormBuildIndex=0;
     auroraBuildPlan=[];auroraBuildIndex=0;abyssBuildPlan=[];abyssBuildIndex=0;nextRun++;levelNoticeTime=0;hitTimer=0;levelNotice.hidden=true;
     enemyHUD.hidden=true;entryButton.style.display='none';dungeonStatus.style.display='none';
-    lastTargetStamp='';recoveryCooldown=0;lastVitals='';vitals.style.display='none';siegeHUD.style.display='none';refreshPill();}
+    lastTargetStamp='';recoveryCooldown=0;lastVitals='';vitals.style.display='none';siegeHUD.style.display='none';
+    // Receipt shard top-up: the receipt is never newer than the last
+    // attempted save, so a positive difference means the loaded
+    // inventory predates it — the world write failed after the shard
+    // was earned. Top the stack back up; a full inventory drops the
+    // overflow (the loaded save's own stack had room for these shards
+    // when they were earned, so this only fires on a stale save).
+    if (receiptShards > 0) {
+      const have = Number(game.player?.countItem?.(B.FROST_SHARD) || 0);
+      const diff = receiptShards - have;
+      if (diff > 0 && game.player?.addItem) game.player.addItem(B.FROST_SHARD, diff);
+    }
+    refreshPill();}
   function resetWorld(isNew){
     world=game.world;pendingFrostEntry=false;
     if(isNew&&!game.player.creative&&!progress.den){
