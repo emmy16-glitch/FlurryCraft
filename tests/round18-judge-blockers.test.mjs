@@ -662,7 +662,7 @@ test('issue 3 — a click on a creature never opens Lofi\'s dialogue', () => {
 });
 
 // --- Cache bust -----------------------------------------------------------------
-test('cache bust — every ?v pin is ?v=18 after round 18', () => {
+test('cache bust — every ?v pin is ?v=19 after round 19', () => {
   const v17 = (html.match(/\?v=17/g) || []).length;
   assert.equal(v17, 0, '?v=17 pins left in index.html: ' + v17);
   const jsSrc = readdirSync('js').filter(f => f.endsWith('.js'))
@@ -670,8 +670,8 @@ test('cache bust — every ?v pin is ?v=18 after round 18', () => {
   assert.equal((jsSrc.match(/\?v=17/g) || []).length, 0, '?v=17 pins left in js/*.js');
   // index.html carries only 2 script tags; the 117 remaining pins live
   // in the js/* imports, so count both.
-  assert.ok((html.match(/\?v=18/g) || []).length >= 1, 'index.html carries ?v=18 pins');
-  assert.ok((jsSrc.match(/\?v=18/g) || []).length >= 100, 'js/*.js carries ?v=18 pins');
-  assert.match(mainSrc, /progress-receipt\.js\?v=18/,
+  assert.ok((html.match(/\?v=19/g) || []).length >= 1, 'index.html carries ?v=19 pins');
+  assert.ok((jsSrc.match(/\?v=19/g) || []).length >= 100, 'js/*.js carries ?v=19 pins');
+  assert.match(mainSrc, /progress-receipt\.js\?v=19/,
     'the new progress-receipt module is imported with the current cache-bust pin');
 });

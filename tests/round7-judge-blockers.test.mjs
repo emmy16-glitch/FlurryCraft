@@ -135,8 +135,8 @@ test('a mob that hits the player from behind is named on screen, throttled', () 
     'adventure exposes showAttacker');
   assert.match(adventure, /showAttacker,/,
     'showAttacker is exported for the mob update');
-  assert.match(adventure, /game\.player\.mobTarget \|\| \(attackerT > 0/,
-    'the enemy HUD shows the attacker even when not aimed at');
+  assert.match(adventure, /game\.player\.mobTarget \|\|[\s\S]*?\(attackerT > 0/,
+    'the enemy HUD shows the attacker even when not aimed at (round 19: the last-hit mob is preferred first, then the attacker)');
 });
 
 // --- Issue 3: save+reload preserves HP exactly -------------------------
@@ -313,15 +313,15 @@ test('round 6 fixes are still wired: tour auto-save, calm drag, trial labels, sl
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('every game import is cache-busted at ?v=18', () => {
+test('every game import is cache-busted at ?v=19', () => {
   const html = read('index.html');
-  assert.match(html, /js\/main\.js\?v=18/, 'the entry module is ?v=18');
+  assert.match(html, /js\/main\.js\?v=19/, 'the entry module is ?v=19');
   assert.doesNotMatch(html, /\?v=7/, 'no ?v=7 left in the page');
   for (const f of ['js/main.js', 'js/flurry.js', 'js/player.js', 'js/mobs.js',
     'js/adventure.js', 'js/explorer-map.js', 'js/explorer-map-core.js',
     'js/combat-targeting.js', 'js/hotbar-select.js']) {
     assert.doesNotMatch(read(f), /\?v=7/, f + ' has no stale ?v=7 import');
   }
-  assert.match(read('js/main.js'), /combat-targeting\.js\?v=18/, 'the new pick import is ?v=18');
-  assert.match(read('js/flurry.js'), /hotbar-select\.js\?v=18/, 'the new hotbar import is ?v=18');
+  assert.match(read('js/main.js'), /combat-targeting\.js\?v=19/, 'the new pick import is ?v=19');
+  assert.match(read('js/flurry.js'), /hotbar-select\.js\?v=19/, 'the new hotbar import is ?v=19');
 });

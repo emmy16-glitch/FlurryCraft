@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=18';
-import { Arrow } from './entities.js?v=18';
-import { assistedMeleeTarget } from './combat-targeting.js?v=18';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=18';
+import * as B from './blocks.js?v=19';
+import { Arrow } from './entities.js?v=19';
+import { assistedMeleeTarget } from './combat-targeting.js?v=19';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=19';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=18';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=19';
 
 const REACH = 5.0;
 // Earned progress is not loot to lose on death: a Frost Shard (and the
@@ -122,7 +122,18 @@ export class Player {
   die() {
     this.dead = true;
     const g = this.game;
-    for (let i = 0; i < 36; i++) { const s = this.inv[i]; if (s && !KEPT_ON_DEATH.has(s.id)) { g.spawnItem(s.id, s.n, this.x, this.y + 1, this.z, s.d); this.inv[i] = null; } }
+    // A sword is kept on death, like the progress items in
+    // KEPT_ON_DEATH: the death screen's hotbar used to show the
+    // shard in slot 1 because the sword had dropped as a ground
+    // item (round-18 live), and the player respawned weaponless
+    // until respawn() re-granted one. The sword stays in slot 1
+    // through death now, so the death screen shows it there and
+    // the player is armed the moment they respawn; respawn()'s
+    // re-grant below stays as the safety net for saves that have
+    // no sword at all. Other dropped items stay where they fell
+    // and can still be recovered.
+    const isSword = (s) => s && B.ITEMS[s.id]?.tool?.type === 'sword';
+    for (let i = 0; i < 36; i++) { const s = this.inv[i]; if (s && !KEPT_ON_DEATH.has(s.id) && !isSword(s)) { g.spawnItem(s.id, s.n, this.x, this.y + 1, this.z, s.d); this.inv[i] = null; } }
     for (let i = 0; i < 4; i++) { const s = this.armor[i]; if (s) { g.spawnItem(s.id, 1, this.x, this.y + 1, this.z, s.d); this.armor[i] = null; } }
     g.ui.dirtyInv = true; g.onPlayerDeath();
   }
@@ -247,7 +258,13 @@ export class Player {
       // The grace timer is zeroed too, so a pre-save accumulation
       // cannot fire a heal the first frame after the grace expires.
       const grace=this.game?.adventure?.graceInfo?.();
-      if (grace && (grace.entranceSafe || grace.seconds > 0)) { this.regenT = 0; }
+      // The entrance-zone freeze only applies while the player is
+      // actually AT the door (grace.atDoor): a zone armed from 34
+      // blocks out must not freeze regen in the open world while the
+      // player walks there (round 19). A graceInfo without atDoor
+      // (older stubs) reads as at the door, so the old behaviour
+      // holds; the trial grace (seconds) still freezes regen anywhere.
+      if (grace && ((grace.entranceSafe && grace.atDoor !== false) || grace.seconds > 0)) { this.regenT = 0; }
       // No passive regen while ANY interface is open either. Mobs are
       // already frozen while a menu or panel is open (combatActive in
       // main.js), but regen kept ticking: the round-10 live test opened
@@ -269,10 +286,21 @@ export class Player {
       // combat, or outside a trial, regen works as before: spawn safety
       // in the open world depends on it. A game object without an
       // adventure (test doubles) keeps the old behaviour.
+      // The mob-proximity pause does NOT apply at a dungeon gate
+      // (round 19): the gate is open world, and a player standing
+      // there with trial mobs lurking at the door is out of combat —
+      // the round-18 live test watched HP freeze at 15/24 for ~1 min
+      // at the gate because the restarted trial's mobs were within
+      // 6 blocks. Once the player steps inside the dungeon the pause
+      // applies again; and the post-damage pause above still applies
+      // at the gate too, so a fight that actually lands still
+      // pauses regen. A game object without atDungeonGate (test
+      // doubles) keeps the old behaviour.
       else if (this.game?.adventure?.isDungeonActive?.() &&
         ((this.recentHurtT || 0) > 0 ||
-         (this.game.mobs || []).some(m => !m.dead && m.trialId &&
-           Math.hypot(m.x - this.x, m.z - this.z) < 6))) { this.regenT = 0; }
+         (this.game?.adventure?.atDungeonGate?.() !== true &&
+          (this.game.mobs || []).some(m => !m.dead && m.trialId &&
+           Math.hypot(m.x - this.x, m.z - this.z) < 6)))) { this.regenT = 0; }
       else if (this.hunger >= 18 && this.health < this.maxHealth) { this.regenT += dt * (this.hunger >= 20 ? 2 : 1); if (this.regenT > 4) { this.regenT = 0; this.health = Math.min(this.maxHealth, this.health + 1); this.exh += 0.6; } }
       else if (this.hunger <= 0) { this.starveT += dt; if (this.starveT > 4) { this.starveT = 0; if (this.health > 1) this.hurt(1); } } else { this.regenT = 0; this.starveT = 0; }
     } else { this.health = this.maxHealth; this.hunger = 20; }

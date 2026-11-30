@@ -4,26 +4,26 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds }
-from './adventure-core.js?v=18';
-import {mergeProgressReceipt} from './progress-receipt.js?v=18';
+from './adventure-core.js?v=19';
+import {mergeProgressReceipt} from './progress-receipt.js?v=19';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=18';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=18';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=18';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=19';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=19';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=19';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=18';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=19';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=18';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=19';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=18';
+  from './stormspire-dungeon.js?v=19';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=18';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=19';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=18';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=19';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -89,7 +89,41 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     if(game.player){game.player.invuln=Math.max(game.player.invuln||0,6);game.player.regenT=0;}
     notify(game,restarted?'🛡 Trial restarted — protected for 6 seconds':'🛡 Trial started — protected for 6 seconds');
   }
-  function graceInfo(){return {entranceSafe:restartGrace,seconds:Math.max(0,graceT)};}
+  // The entrance safe zone is a PLACE, not a timer: its regen freeze
+  // (and invulnerability refresh) only applies while the player is
+  // actually at the door. graceInfo keeps its old contract —
+  // entranceSafe means the zone is ARMED (the round-14/15 tests
+  // assert it from 34 blocks out, where the pill still shows) — and
+  // adds atDoor, true only while the player stands within 6.5 blocks
+  // of the armed door. The old code froze regen for the whole 60 s
+  // wherever the player was, so a player who walked away from the
+  // door — or was teleported to spawn while a Guide-armed zone was
+  // still counting — kept regen frozen in the open world (round-18
+  // live: HP stuck at 15/24 for ~1 min at the gate). The pill's own
+  // invulnerability refresh already only applies when near the door;
+  // the regen freeze now matches it. A graceInfo without atDoor
+  // (older stubs) reads as at the door, so the old behaviour holds.
+  function graceInfo(){
+    const nearDoor=restartGrace&&restartDoor&&game.player&&
+      Math.abs(game.player.y-restartDoor.y)<7&&
+      Math.hypot(game.player.x-restartDoor.x,game.player.z-restartDoor.z)<=6.5;
+    return {entranceSafe:restartGrace,atDoor:!!nearDoor,seconds:Math.max(0,graceT)};
+  }
+  // Is the player standing at a dungeon gate (within 6.5 blocks of a
+  // built dungeon's door), i.e. in the open world at the threshold
+  // rather than inside the dungeon? The trial regen pause must not
+  // leak into the open world (round 19): a player at the gate with
+  // trial mobs lurking at the door is out of combat in the open
+  // world, and regen works there — the pause only applies once the
+  // player is inside, or for 20 s after taking damage.
+  function atDungeonGate(){
+    const p=game.player;if(!p)return false;
+    if(progress.denBuilt&&progress.dungeonVersion>=DUNGEON_VERSION&&withinDungeonEntry(p,progress.den))return true;
+    if(progress.storm.built&&progress.storm.version>=STORM_VERSION&&nearStormGate(p,progress.storm.site))return true;
+    if(progress.aurora.built&&progress.aurora.version>=AURORA_VERSION&&nearAuroraGate(p,progress.aurora.site))return true;
+    if(progress.abyss.built&&progress.abyss.version>=ABYSS_VERSION&&nearAbyssGate(p,progress.abyss.site))return true;
+    return false;
+  }
   // Arm the entrance safe zone at a door: 60 s of wall-clock protection
   // with a visible gold countdown pill, for a player standing at an
   // entrance with no trial running. This is the function the
@@ -907,9 +941,21 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     game.clearTrialRestartKey?.();
   }
   function stopTrial(reason){
+    // The entrance zone clears whenever the trial context ends — even
+    // when no trial is running. Return to Spawn calls stopTrial with
+    // no trial active (the player never started one, or it already
+    // ended), and the old early return below left a Guide-armed zone
+    // standing: armed 34 blocks out, its "walk away" rule is
+    // guideArmedDist+7, so a player teleported to spawn (34 blocks
+    // from the door, inside 41) kept the zone and the pill showed the
+    // leftover trial-grace/entrance countdown (5 s, round-18 live)
+    // at spawn, where no protection applies. Clearing here covers
+    // every end-of-trial path (rescue, death, walking away) and the
+    // load() call below re-arms the zone after this anyway.
+    restartGrace=false;restartDoor=null;guideArmedDist=0;trialRestarted=false;graceT=0;graceDeadline=0;entranceDeadline=0;graceShield.style.display='none';
     if(!trial)return;
     for(const mob of trial.remaining){if(!mob.dead)mob.remove();}
-    trial=null;restartGrace=false;restartDoor=null;guideArmedDist=0;trialRestarted=false;graceT=0;graceDeadline=0;entranceDeadline=0;graceShield.style.display='none';refreshPill();
+    trial=null;refreshPill();
     // A stopped trial must never be resurrected by the trial-restart key:
     // the key is the record of the last save made mid-trial, and this
     // trial is over — above all when it ended because the player died.
@@ -1288,12 +1334,26 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   // the player is not aiming at it: without this, a Frostling attacking
   // from behind the camera drained HP with nothing on screen naming it.
   let attacker=null,attackerT=0;
+  // The mob the player most recently HIT (round 19): the bar must
+  // follow the fight, not the last attacker. A trial Frostling the
+  // player is hitting (13→9→5→1) kept showing 13/13, because the
+  // moment the crosshair target lapsed between swings the HUD fell
+  // back to the last ATTACKER — the second, undamaged Frostling
+  // that had just hit the player. The bar is correct for that mob
+  // but confusing for the fight: it flips to a full-health bar
+  // while the player is visibly damaging the other one. The mob
+  // the player just hit wins over the attacker for 3 s (longer
+  // than the 0.42 s swing cooldown, so it holds across swings).
+  let lastHitMob=null,lastHitT=0;
   function showAttacker(mob){
     if(!mob||mob.dead)return;
     attacker=mob;attackerT=2.5;
   }
   function hitFeedback(mob,damage){
     if(!mob||!game.player||game.player.mobTarget!==mob)return;
+    // The bar follows the mob the player is hitting, not the mob
+    // that last hit the player (see above).
+    lastHitMob=mob;lastHitT=3;
     enemyHUD.classList.add('is-hit');
     enemyCount.textContent='Hit · −'+Math.round(damage*10)/10;
     lastTargetStamp='';
@@ -1320,7 +1380,9 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   }
   let hitTimer=0;
   function syncAimUI(visible){
-    const aimed = game.player.mobTarget || (attackerT > 0 && attacker && !attacker.dead ? attacker : null);
+    const aimed = game.player.mobTarget ||
+      (lastHitT > 0 && lastHitMob && !lastHitMob.dead && !(lastHitMob.deadT > 0) ? lastHitMob : null) ||
+      (attackerT > 0 && attacker && !attacker.dead ? attacker : null);
     const info=visible?aimedCreature(aimed):null;
     enemyHUD.hidden=!info||levelNoticeTime>0;
     if(info){
@@ -1459,6 +1521,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     // visible, not fired while the tour panel is up.
     if(pendingRestartToast&&!game.tourActive){const msg=pendingRestartToast;pendingRestartToast=null;notify(game,msg);}
     attackerT=Math.max(0,attackerT-dt);
+    lastHitT=Math.max(0,lastHitT-dt);
     if(denPending)buildTick();
     if(!denPending&&pendingFrostEntry&&progress.denBuilt&&
       progress.dungeonVersion>=DUNGEON_VERSION){
@@ -1542,7 +1605,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   refreshPill();
   return {serialize,load,resetWorld,open,update,mobLevel,roamingKind,stopTrial,trialSnapshot,armTrialRestart,showAttacker,
     siegeWardTarget,siegeWardHit,isSiegeActive:()=>!!siege,isDungeonActive:()=>!!trial,
-    monsterDefeated,hitFeedback,whiffFeedback,graceInfo,trackBlock,isShielded,awardExpeditionXP,markStarterSword(){progress.swordClaimed=true;},
+    monsterDefeated,hitFeedback,whiffFeedback,graceInfo,atDungeonGate,trackBlock,isShielded,awardExpeditionXP,markStarterSword(){progress.swordClaimed=true;},
     get level(){return progress.level;},
     get den(){return progress.den;}};
 }

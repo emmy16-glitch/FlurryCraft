@@ -256,6 +256,11 @@ test('tour resume wiring: demo re-entry resumes the saved world, startJudgeTour 
 });
 
 // --- Issue 3: death must not leave the player weaponless ---
+// Round 19: the sword itself is kept on death (like the progress
+// items), so the death screen's hotbar shows it in slot 1 instead
+// of the shard sliding into its place. Death still drops everything
+// else; respawn's re-grant stays as the safety net for saves that
+// have no sword at all.
 test('respawn restores the Wooden Sword when the player has no sword', () => {
   const game = {adventure: {level: 1}, difficulty: 1, sound: {play() {}},
     ui: {dirtyInv: false}, spawnItem() {}, onPlayerDeath() {}, onGet() {}};
@@ -263,7 +268,8 @@ test('respawn restores the Wooden Sword when the player has no sword', () => {
   game.player = p;
   p.inv[0] = {id: B.toolId(3, 0), n: 1}; p.sel = 0;
   p.health = 0; p.die();
-  assert.equal(p.inv.filter(Boolean).length, 0, 'death drops the inventory');
+  assert.equal(p.inv.filter(Boolean).length, 1, 'death keeps the sword (round 19) and drops everything else');
+  assert.equal(p.inv[0]?.id, B.toolId(3, 0), 'the Wooden Sword stays in slot 1 on death');
   assert.equal(p.dead, true);
   p.respawn();
   assert.equal(p.dead, false);
@@ -380,8 +386,8 @@ test('a flying player holding Space climbs instead of hovering', () => {
 });
 
 // --- Cache-bust ---
-test('game modules are cache-busted with ?v=18', () => {
-  assert.match(html, /js\/main\.js\?v=18/);
-  assert.match(main, /from '\.\/flurry\.js\?v=18'/);
-  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=18'/);
+test('game modules are cache-busted with ?v=19', () => {
+  assert.match(html, /js\/main\.js\?v=19/);
+  assert.match(main, /from '\.\/flurry\.js\?v=19'/);
+  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=19'/);
 });

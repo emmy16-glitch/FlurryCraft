@@ -731,10 +731,10 @@ test('issue 6 — the pill, text and minimap label agree live (DOM)', () => {
   } finally { globalThis.document = priorDoc; }
 });
 
-// --- Cache-bust ?v=18 ---
-test('round-11 imports are cache-busted at ?v=18', () => {
+// --- Cache-bust ?v=19 ---
+test('round-11 imports are cache-busted at ?v=19', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=18/, 'the entry module is ?v=18');
+  assert.match(html, /js\/main\.js\?v=19/, 'the entry module is ?v=19');
   assert.doesNotMatch(html, /\?v=11/, 'no ?v=11 left in the page');
   assert.doesNotMatch(main, /\?v=11/, 'main.js has no stale ?v=11 import');
   assert.doesNotMatch(flurry, /\?v=11/, 'flurry.js has no stale ?v=11 import');

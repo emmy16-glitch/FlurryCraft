@@ -667,7 +667,7 @@ test('issue 6 — one update after load already publishes minimap terrain', () =
 });
 
 // --- Round-15 cache-bust ---
-test('round-15 imports are cache-busted at ?v=18', () => {
+test('round-15 imports are cache-busted at ?v=19', () => {
   assert.doesNotMatch(html, /\?v=14/, 'index.html no longer references ?v=14');
-  assert.match(html, /js\/main\.js\?v=18/, 'main.js is loaded at ?v=18');
+  assert.match(html, /js\/main\.js\?v=19/, 'main.js is loaded at ?v=19');
 });
