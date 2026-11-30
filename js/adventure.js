@@ -4,27 +4,27 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds }
-from './adventure-core.js?v=29';
-import {mergeProgressReceipt} from './progress-receipt.js?v=29';
+from './adventure-core.js?v=30';
+import {mergeProgressReceipt} from './progress-receipt.js?v=30';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=29';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=29';
-import { createTrialFrontManager } from './trial-front-manager.js?v=29';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=29';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=30';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=30';
+import { createTrialFrontManager } from './trial-front-manager.js?v=30';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=30';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=29';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=30';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=29';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=30';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=29';
+  from './stormspire-dungeon.js?v=30';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=29';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=30';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=29';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=30';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -1414,8 +1414,16 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     const p=game.player;
     const lastHitValid=lastHitMob&&!lastHitMob.dead&&!(lastHitMob.deadT>0)&&p&&
       Math.hypot(lastHitMob.x-p.x,lastHitMob.z-p.z)<=16;
-    const aimed = game.player.mobTarget ||
-      (lastHitValid ? lastHitMob : null) ||
+    // Round 30 live: the bar is PINNED to the last mob the player hit.
+    // The crosshair ray (player.mobTarget) re-aims every frame, so a
+    // second Frostling walking in front of a standing-still player
+    // stole the bar from the damaged mob (13→9→5 became 13/13 in run
+    // 2). The pin holds until the hit mob dies, the player damages a
+    // different mob (hitFeedback re-points lastHitMob), or it gets
+    // more than 16 blocks away (lastHitValid); only then does the bar
+    // fall back to the crosshair target, then the attacker.
+    const aimed = (lastHitValid ? lastHitMob : null) ||
+      game.player.mobTarget ||
       (attackerT > 0 && attacker && !attacker.dead ? attacker : null);
     const info=visible?aimedCreature(aimed):null;
     enemyHUD.hidden=!info||levelNoticeTime>0;
