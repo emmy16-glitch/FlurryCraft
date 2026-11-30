@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=24';
-import { Arrow } from './entities.js?v=24';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=24';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=24';
-import { borealPulse } from './aurora-citadel.js?v=24';
-import { abyssPulse } from './frostbound-abyss.js?v=24';
-import { monsterMaxHealth } from './combat-progression.js?v=24';
+import * as B from './blocks.js?v=25';
+import { Arrow } from './entities.js?v=25';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=25';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=25';
+import { borealPulse } from './aurora-citadel.js?v=25';
+import { abyssPulse } from './frostbound-abyss.js?v=25';
+import { monsterMaxHealth } from './combat-progression.js?v=25';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -1070,9 +1070,20 @@ export class Mob {
           // mates, so it still attacks on its own 1.6 s cycle, and
           // Frostling HP/damage are unchanged — the trial is
           // staggered, not trivial. The clock is the shared
-          // game.time (per-mob age as a fallback): lastHitAt values
-          // must be comparable across mobs, and ages skew when mobs
-          // spawn seconds apart.
+          // game.realTime (game.time as a fallback, per-mob age as a
+          // last resort): lastHitAt values must be comparable across
+          // mobs, and ages skew when mobs spawn seconds apart.
+          // Round 25: the clock MUST be real time. game.time runs
+          // slower than real time below 2 fps (the substep cap), so
+          // a game.time gate stretched the 4 s spacing to 12 real
+          // seconds at the live browser's ~1.5 fps — the round-24
+          // live trial's 10-15 s hit gaps and 150-180 s death.
+          // game.realTime advances by the frame's real elapsed time
+          // (main.js), so the shared 4 s spacing is 4 REAL seconds
+          // however slow the simulation runs. The windup itself
+          // still accumulates in sim dt — at 0.5x that is ~1 real
+          // second for a 0.5 s windup, inside the 4 s spacing — so
+          // the cadence stays ~4.5 real seconds.
           // ROUND 12 — the gate DEADLOCKED live. A windup only
           // accumulated while the gate was open, but it was never
           // reset when the gate closed: a mob that started a windup
@@ -1089,7 +1100,7 @@ export class Mob {
           // actually take it (in reach, clear swing, off
           // cooldown), so a mate wedged behind dungeon geometry
           // does not silence the trial either.
-          const trialNow = (typeof g.time === 'number' ? g.time : this.age);
+          const trialNow = (typeof g.realTime === 'number' ? g.realTime : (typeof g.time === 'number' ? g.time : this.age));
           const trialMates = this.trialId ? g.mobs.filter(m => m !== this && !m.dead &&
             m.trialId === this.trialId && Math.hypot(m.x - p.x, m.z - p.z) < 12) : [];
           const mateCanFight = (m) => Math.hypot(m.x - p.x, m.z - p.z) < winterMeleeSpacing(m.kind).attack &&
@@ -1136,7 +1147,7 @@ export class Mob {
           if (busyTurn && !busyShared && !busyCommitted) this.turnWaitT = (this.turnWaitT || 0) + dt;
           else this.turnWaitT = 0;
           const trialBusy = busyShared || busyCommitted || (busyTurn && (this.turnWaitT || 0) <= 8);
-          if (inReach && los && this.cool <= 0 && !trialBusy) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.windupResets = 0; this.turnWaitT = 0; this.cool = 1.1; this.lastHitAt = (typeof g.time === 'number' ? g.time : this.age); if (this.trialId) g.lastTrialHitAt = trialNow; if(raidTarget){
+          if (inReach && los && this.cool <= 0 && !trialBusy) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.windupResets = 0; this.turnWaitT = 0; this.cool = 1.1; this.lastHitAt = (typeof g.realTime === 'number' ? g.realTime : (typeof g.time === 'number' ? g.time : this.age)); if (this.trialId) g.lastTrialHitAt = trialNow; if(raidTarget){
               g.adventure?.siegeWardHit?.(this,sp.dmg*this.attackScale*g.difficulty);
             }else{
               // A swing blocked by invulnerability deals no damage —

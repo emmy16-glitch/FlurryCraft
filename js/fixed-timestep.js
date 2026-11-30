@@ -16,18 +16,31 @@
 //
 // The fix: split each frame's real elapsed time into substeps of at
 // most 0.05 s and run the simulation once per substep, so game time
-// tracks real time up to the 0.25 s/frame cap (5 substeps). Movement
+// tracks real time up to the 0.5 s/frame cap (10 substeps). Movement
 // stays stable because World.moveEntity already substeps every
-// displacement into <=0.3-block increments internally; the 0.25 s cap
+// displacement into <=0.3-block increments internally; the 0.5 s cap
 // bounds the work after a tab stall so a long pause cannot spiral
 // into many substeps. Rendering, camera, HUD, weather and the sky
 // keep the clamped single dt — only the simulation is substepped.
 //
+// Round 25: the 0.25 s/frame cap (5 substeps) was not enough. The
+// live cloud browser runs ~1.5 fps in the trial, not 5-10 fps, so
+// each 0.67 s frame advanced the game only 0.25 s — the fight ran
+// at 0.38x real time (reproduced in Node: a 1.5 fps door fight lands
+// hits 12 real seconds apart, game.time 33.8 s after 89.3 real s).
+// The cap is now 0.5 s/frame (10 substeps): full speed down to 2 fps.
+// Below that the combat clocks carry the pacing instead — the
+// take-turns hit gate and the trial front manager run on the game's
+// real-time clock (game.realTime, advanced by the frame's real
+// elapsed time in main.js), not on game.time, so a hit lands ~4.5
+// real seconds after the last one and a laggard is mist-stepped
+// after 12 real seconds even when the simulation itself runs slow.
+//
 // This module is pure (no DOM, no game state) so the round-21 tests
 // can drive the real door fight at 5 fps real time through it.
 export const FIXED_STEP_MAX = 0.05; // s — the old dt clamp, now the substep size
-export const FIXED_STEP_MAX_PER_FRAME = 0.25; // s — at most 5 substeps per frame
-export const FIXED_STEP_MAX_COUNT = 5;
+export const FIXED_STEP_MAX_PER_FRAME = 0.5; // s — at most 10 substeps per frame
+export const FIXED_STEP_MAX_COUNT = 10;
 export function simStepsFor(elapsed) {
   const simElapsed = Math.min(FIXED_STEP_MAX_PER_FRAME,
     Math.max(0, Number.isFinite(elapsed) ? elapsed : 0));

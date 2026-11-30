@@ -1,30 +1,30 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=24';
-import { World, CH, SEA } from './world.js?v=24';
-import { BIOME_NAMES } from './worldgen.js?v=24';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=24';
-import { Sound } from './audio.js?v=24';
-import { Player } from './player.js?v=24';
-import { UI } from './ui.js?v=24';
-import { Mob } from './mobs.js?v=24';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=24';
-import { Weather } from './weather.js?v=24';
-import { initTouch } from './touch.js?v=24';
-import { initFlurry } from './flurry.js?v=24';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=24';
-import { migratePlayerHealth } from './combat-progression.js?v=24';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=24';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=24';
-import { createTitleLens } from './title-lens.js?v=24';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=24';
-import { pickMobByRay } from './combat-targeting.js?v=24';
-import { cycleHotbarSelection } from './hotbar-select.js?v=24';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=24';
-import { writeProgressReceipt, readProgressReceipt, clearProgressReceipt, writeLastPlayed, readLastPlayed } from './progress-receipt.js?v=24';
-import { simStepsFor } from './fixed-timestep.js?v=24';
-import { tourResumeStep } from './judge-tour-core.js?v=24';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=24';
-import { resolveResumeWorld } from './resume-world.js?v=24';
+import * as B from './blocks.js?v=25';
+import { World, CH, SEA } from './world.js?v=25';
+import { BIOME_NAMES } from './worldgen.js?v=25';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=25';
+import { Sound } from './audio.js?v=25';
+import { Player } from './player.js?v=25';
+import { UI } from './ui.js?v=25';
+import { Mob } from './mobs.js?v=25';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=25';
+import { Weather } from './weather.js?v=25';
+import { initTouch } from './touch.js?v=25';
+import { initFlurry } from './flurry.js?v=25';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=25';
+import { migratePlayerHealth } from './combat-progression.js?v=25';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=25';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=25';
+import { createTitleLens } from './title-lens.js?v=25';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=25';
+import { pickMobByRay } from './combat-targeting.js?v=25';
+import { cycleHotbarSelection } from './hotbar-select.js?v=25';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=25';
+import { writeProgressReceipt, readProgressReceipt, readProgressReceiptDate, clearProgressReceipt, writeLastPlayed, readLastPlayed } from './progress-receipt.js?v=25';
+import { simStepsFor } from './fixed-timestep.js?v=25';
+import { tourResumeStep } from './judge-tour-core.js?v=25';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=25';
+import { resolveResumeWorld } from './resume-world.js?v=25';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -68,7 +68,7 @@ try { if (!localStorage.getItem('flurrycraft_easybuild_default_v2')) { settings.
 const game = window.game = {
   tp(x, y, z, yaw, pitch) { player.x = x; player.y = y; player.z = z; if (yaw !== undefined) player.yaw = yaw; if (pitch !== undefined) player.pitch = pitch; player.vy = 0; },
   scene, camera, sound, particles, graphics, mobs: [], items: [], projectiles: [], falling: [], world: null, player: null, ui: null,
-  env: { day: 1, tod: 0.25, dayLight: 1 }, difficulty: 1, raining: false, paused: false, state: 'menu', time: 0, settings,
+  env: { day: 1, tod: 0.25, dayLight: 1 }, difficulty: 1, raining: false, paused: false, state: 'menu', time: 0, realTime: 0, settings,
   lightAt(x, y, z) {
     const v = this.world.getLight(Math.floor(x), Math.floor(y), Math.floor(z));
     const sk = Math.pow((v >> 4) / 15, 1.55) * this.env.dayLight, bk = Math.pow((v & 15) / 15, 1.7);
@@ -590,7 +590,8 @@ $('bContinue').onclick=()=>{
   // (an older demo's) progress as their own.
   const last = readLastPlayed(localStorage);
   const id = resolveResumeWorld({index: loadIndex(), lastPlayedId: last,
-    hasSave: (wid) => { try { return !!loadWorldSafely(localStorage, wid).world; } catch { return false; } }});
+    hasSave: (wid) => { try { return !!loadWorldSafely(localStorage, wid).world; } catch { return false; } },
+    receiptDate: (wid) => readProgressReceiptDate(localStorage, wid)});
   if(!id){ showStartPanel('load'); return; }
   sound.init();startGame(true,id);
 };
@@ -625,7 +626,8 @@ $('bJudgeDemo').onclick=()=>{
   // null in that case, and a fresh demo is minted below instead.
   const lastDemo = readLastPlayed(localStorage);
   const demoId = resolveResumeWorld({index: idx, lastPlayedId: lastDemo, demoOnly: true,
-    hasSave: (wid) => { try { return !!loadWorldSafely(localStorage, wid).world; } catch { return false; } }});
+    hasSave: (wid) => { try { return !!loadWorldSafely(localStorage, wid).world; } catch { return false; } },
+    receiptDate: (wid) => readProgressReceiptDate(localStorage, wid)});
   if(demoId){sound.init();startGame(true,demoId);return;}
   // This starts a REAL Survival world, with no fabricated XP or NFT awards.
   settings.mode='s';settings.diff=1;
@@ -793,7 +795,11 @@ function startGame(cont, id) {
   // window (first 180 s of played time) was already exhausted in every
   // session after the first, and played-time accounting double-counted.
   // basePlayed still carries the total from the save.
-  game.time = 0;
+  // game.realTime is the same per-load clock in REAL seconds (see the
+  // frame loop): the combat clocks — the take-turns hit gate and the
+  // trial front manager — read it, so the fight paces in real time
+  // even when the simulation runs slower than real time at low fps.
+  game.time = 0; game.realTime = 0;
   if(game.adventure){
     // The progress receipt (js/progress-receipt.js) is the reload's
     // second opinion: if the world save on disk is older than the last
@@ -1122,12 +1128,21 @@ function frame(now) {
   // A queued click-attack is stale once a dialog, menu or death intervenes:
   // it must never fire as a surprise swing after the dialog closes.
   if (!active || ui.isOpen || player.dead) attackQueued = false;
-  // Game time tracks REAL elapsed time (capped 0.25 s/frame), not the
+  // Game time tracks REAL elapsed time (capped 0.5 s/frame), not the
   // clamped dt: the take-turns clock, trial timers and every dt-driven
   // system read game.time, and at 5 fps the old `game.time += dt`
   // advanced it at 0.25x — the round-20 live trial's 18-real-second
-  // hit spacing.
-  game.time += simElapsed; $('toasts').style.display = ui.isOpen ? 'none' : 'block';
+  // hit spacing. Round 25: game.time still cannot track real time
+  // below 2 fps (the 0.5 s/frame substep cap), so the combat clocks
+  // read game.realTime instead — the frame's REAL elapsed time,
+  // capped at 1 s per frame so a tab stall cannot count as fight
+  // time. It advances under the same conditions as game.time (play
+  // state, visible tab), so the two clocks stay in lockstep whenever
+  // the simulation keeps up, and diverge only by the capped amount
+  // when it does not.
+  game.time += simElapsed;
+  game.realTime = (game.realTime || 0) + Math.min(1, Math.max(0, elapsed));
+  $('toasts').style.display = ui.isOpen ? 'none' : 'block';
   if (active) {
     const open = ui.isOpen || player.dead || quickMenuOpen;
     input.fwd = open ? 0 : (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0); input.strafe = open ? 0 : (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);

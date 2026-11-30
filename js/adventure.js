@@ -4,27 +4,27 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds }
-from './adventure-core.js?v=24';
-import {mergeProgressReceipt} from './progress-receipt.js?v=24';
+from './adventure-core.js?v=25';
+import {mergeProgressReceipt} from './progress-receipt.js?v=25';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=24';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=24';
-import { createTrialFrontManager } from './trial-front-manager.js?v=24';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=24';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=25';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=25';
+import { createTrialFrontManager } from './trial-front-manager.js?v=25';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=25';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=24';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=25';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=24';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=25';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=24';
+  from './stormspire-dungeon.js?v=25';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=24';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=25';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=24';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=25';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -1628,7 +1628,13 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     // close but behind trips no per-mob rescue). Runs only while the
     // fight is live: game.combatActive false (menu open) or a dead
     // player freezes the mobs, and the manager's clock with them.
-    frontManager.check(trial.remaining, p, game.time, game.combatActive !== false && !p.dead);
+    // Round 25: the 12 s window and 10 s cooldown are REAL seconds
+    // (game.realTime), not game.time — at the live browser's ~1.5 fps
+    // game.time runs at 0.38x, so a 12 game-second window was 32 real
+    // seconds and the rescue could not fire inside the 30 s
+    // discriminator. game.time is the fallback for harnesses that
+    // predate the real-time clock.
+    frontManager.check(trial.remaining, p, (typeof game.realTime === 'number' ? game.realTime : game.time), game.combatActive !== false && !p.dead);
     let stage=names[trial.wave]+' · '+(trial.wave+1)+'/'+(lastWave+1);
     if(trial.remaining.size===0&&trial.wave<lastWave)
       stage='Room clear · Continue deeper';

@@ -256,9 +256,9 @@ test('issue 1 — simStepsFor splits a frame into <=0.05 s substeps that sum to 
   assert.deepEqual(simStepsFor(1 / 60), {steps: 1, sdt: 1 / 60, simElapsed: 1 / 60});
   assert.deepEqual(simStepsFor(0.06), {steps: 2, sdt: 0.03, simElapsed: 0.06});
   assert.deepEqual(simStepsFor(0), {steps: 1, sdt: 0, simElapsed: 0});
-  assert.deepEqual(simStepsFor(1.0), {steps: 5, sdt: 0.05, simElapsed: 0.25});
+  assert.deepEqual(simStepsFor(1.0), {steps: 10, sdt: 0.05, simElapsed: 0.5});
   assert.equal(FIXED_STEP_MAX, 0.05);
-  assert.equal(FIXED_STEP_MAX_PER_FRAME, 0.25);
+  assert.equal(FIXED_STEP_MAX_PER_FRAME, 0.5);
 });
 
 // --- Issue 1: the door fight in real time at low fps ---

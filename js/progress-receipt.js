@@ -17,7 +17,7 @@
 // Also the last-played marker: the world the player was actually in,
 // so Continue / Guided Adventure Demo resume THAT world instead of
 // whichever same-named demo has the freshest index date.
-import {xpToNext} from './adventure-core.js?v=24';
+import {xpToNext} from './adventure-core.js?v=25';
 
 export const PROGRESS_RECEIPT_PREFIX = 'vc_receipt_';
 export const LAST_PLAYED_KEY = 'vc_last_played_v1';
@@ -76,6 +76,21 @@ export function readProgressReceipt(storage, worldId) {
     const raw = storage.getItem(PROGRESS_RECEIPT_PREFIX + worldId);
     if (!raw) return null;
     return validReceipt(JSON.parse(raw));
+  } catch { return null; }
+}
+// The receipt's write date: the last time this world earned progress
+// (a kill) or was saved. The newest receipt across worlds is the most
+// recently played world — a second, independent "last played" signal
+// for the resume path (see js/resume-world.js): if the last-played
+// marker ever goes stale, the receipt date still says which world
+// the player was actually in.
+export function readProgressReceiptDate(storage, worldId) {
+  if (!storage || !worldId) return null;
+  try {
+    const raw = storage.getItem(PROGRESS_RECEIPT_PREFIX + worldId);
+    if (!raw) return null;
+    const d = JSON.parse(raw).date;
+    return Number.isFinite(d) ? d : null;
   } catch { return null; }
 }
 export function clearProgressReceipt(storage, worldId) {
