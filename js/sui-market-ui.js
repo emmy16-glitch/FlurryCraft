@@ -1,9 +1,9 @@
 // FlurryCraft Sui Testnet storefront. Optional, wallet-free gameplay unaffected.
 // Marketplace is disabled until an onchain ABI-verified package is configured.
-import { SUI_PACKAGE_ID } from './sui-config.js?v=22';
-import { packageId, canonicalBytes, toMist } from './sui-market-core.js?v=22';
-import { validatePublishManifest } from './sui-publish-core.js?v=22';
-import { drawBlueprintCard, blueprintSummary } from './creator-studio.js?v=22';
+import { SUI_PACKAGE_ID } from './sui-config.js?v=23';
+import { packageId, canonicalBytes, toMist } from './sui-market-core.js?v=23';
+import { validatePublishManifest } from './sui-publish-core.js?v=23';
+import { drawBlueprintCard, blueprintSummary } from './creator-studio.js?v=23';
 
 export function initSuiMarketUI({game,panel,openDialog,closeDialog,notify,startPreview}) {
   const pkg=packageId(SUI_PACKAGE_ID);

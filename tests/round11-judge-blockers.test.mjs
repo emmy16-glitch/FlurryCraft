@@ -10,6 +10,7 @@
 // test can tell success from silence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {CACHE_BUST_VERSION, cacheBustQuery, pinRegex, countPins} from './cache-bust-version.mjs';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 
@@ -731,10 +732,10 @@ test('issue 6 — the pill, text and minimap label agree live (DOM)', () => {
   } finally { globalThis.document = priorDoc; }
 });
 
-// --- Cache-bust ?v=22 ---
-test('round-11 imports are cache-busted at ?v=22', () => {
+// --- Cache-bust ?v=23 ---
+test('round-11 imports are cache-busted at ?v=23', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=22/, 'the entry module is ?v=22');
+  assert.match(html, pinRegex('js/main.js'), 'the entry module is ?v=23');
   assert.doesNotMatch(html, /\?v=11/, 'no ?v=11 left in the page');
   assert.doesNotMatch(main, /\?v=11/, 'main.js has no stale ?v=11 import');
   assert.doesNotMatch(flurry, /\?v=11/, 'flurry.js has no stale ?v=11 import');

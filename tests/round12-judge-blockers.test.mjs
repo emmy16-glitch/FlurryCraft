@@ -12,6 +12,7 @@
 // modules and assert the observable discriminator for every fix.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {CACHE_BUST_VERSION, cacheBustQuery, pinRegex, countPins} from './cache-bust-version.mjs';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 
@@ -459,9 +460,9 @@ test('issue 5 — guarding is true only while the guard key is held', () => {
   assert.equal(p.guarding, false, 'no guard input means no guarding (a camera drag never guards)');
 });
 
-// --- Cache-bust ?v=22 ---
-test('round-12 imports are cache-busted at ?v=22', () => {
-  assert.match(html, /js\/main\.js\?v=22/, 'the entry module is ?v=22');
+// --- Cache-bust ?v=23 ---
+test('round-12 imports are cache-busted at ?v=23', () => {
+  assert.match(html, pinRegex('js/main.js'), 'the entry module is ?v=23');
   assert.doesNotMatch(html, /\?v=11/, 'no ?v=11 left in the page');
   assert.doesNotMatch(main, /\?v=11/, 'main.js has no stale ?v=11 import');
   assert.doesNotMatch(flurry, /\?v=11/, 'flurry.js has no stale ?v=11 import');

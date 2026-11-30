@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {CACHE_BUST_VERSION, cacheBustQuery, pinRegex, countPins} from './cache-bust-version.mjs';
 import {readFileSync} from 'node:fs';
 import * as B from '../js/blocks.js';
 import {Player} from '../js/player.js';
@@ -88,10 +89,10 @@ test('Switch to Survival renders only in Creative and clears flying on switch', 
 });
 
 // --- Cache-bust (stale-build class behind the HUD loss) -----------------
-test('game modules are cache-busted with ?v=22 from the title page down', () => {
-  assert.match(html, /js\/main\.js\?v=22/);
-  assert.match(main, /from '\.\/flurry\.js\?v=22'/);
-  assert.match(main, /from '\.\/player\.js\?v=22'/);
-  assert.match(flurry, /from '\.\/adventure\.js\?v=22'/);
+test('game modules are cache-busted with ?v=23 from the title page down', () => {
+  assert.match(html, pinRegex('js/main.js'));
+  assert.match(main, pinRegex('from \'./flurry.js', '\''));
+  assert.match(main, pinRegex('from \'./player.js', '\''));
+  assert.match(flurry, pinRegex('from \'./adventure.js', '\''));
   assert.match(playerSrc, /assistedMeleeTarget/);
 });

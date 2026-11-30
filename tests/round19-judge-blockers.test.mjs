@@ -19,6 +19,7 @@
 // discriminator for every fix.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {CACHE_BUST_VERSION, cacheBustQuery, pinRegex, countPins} from './cache-bust-version.mjs';
 import {readFileSync, readdirSync} from 'node:fs';
 import * as THREE from 'three';
 
@@ -461,7 +462,9 @@ function buildHarnessDungeon(h) {
 // crosshair target lapsed between swings, so after the second
 // Frostling landed a hit the bar flipped to it — full health — while
 // the player was visibly damaging the first one (13→9→5→1). The bar
-// now prefers the mob the player most recently HIT (3 s window),
+// now prefers the mob the player most recently HIT — STICKY (round 23:
+// the 3 s window is gone; the hit mob holds the bar until it dies, the
+// player hits a different mob, or it gets more than 16 blocks away),
 // then the attacker.
 // Discriminator: hit mob A (13→9), let the target lapse, have mob B
 // hit the player — the bar still shows A at 9/13, not B at 13/13.
@@ -492,7 +495,15 @@ test('issue 2 — the enemy HP bar tracks the mob the player just hit, not the l
     assert.ok(!text.includes('Frostling Beta'), 'the bar does not flip to the undamaged attacker, got: ' + text);
   } finally { h.restore(); }
 });
-test('issue 2 — the enemy HP bar falls back to the attacker once the player has not hit anything recently', () => {
+// Round 23 supersedes this: the 3 s last-hit window is gone — the hit
+// mob is STICKY until it dies, the player hits a different mob, or it
+// gets more than 16 blocks away. The old fallback (the bar flips to the
+// undamaged attacker once the 3 s window expires) is exactly the
+// round-22 live bug: the bar read 13/13 again ~30 s after a 9 HP hit,
+// which looked like the mob healing. Discriminator: hit mob A (13→9),
+// wait 30 s while B keeps hitting the player — the bar still shows A
+// at 9/13, not B at 13/13; once A dies, the bar falls back to B.
+test('issue 2 — the enemy HP bar keeps the hit mob (no 3 s fallback) until it dies or leaves', () => {
   const h = createTrialHarness();
   try {
     h.adventure.load(null);
@@ -506,15 +517,20 @@ test('issue 2 — the enemy HP bar falls back to the attacker once the player ha
     h.adventure.hitFeedback(mobA, 4);
     h.game.player.mobTarget = null;
     h.adventure.showAttacker(mobB);
-    // 4 s pass: the 3 s last-hit window expires, the attacker window
-    // (2.5 s) is refreshed by B hitting again, so the bar falls back
-    // to B — the fallback still exists, it just does not outrank a
-    // mob the player is actively hitting.
-    for (let i = 0; i < 80; i++) stepFrame(h);
+    // 30 s pass with no further player hit and B hitting again — the
+    // old code flipped the bar to B (13/13) once the 3 s window expired.
+    for (let i = 0; i < 600; i++) stepFrame(h);
     h.adventure.showAttacker(mobB);
     for (let i = 0; i < 6; i++) stepFrame(h);
-    const text = enemyHUD.renderedText;
-    assert.ok(text.includes('Frostling Beta'), 'after the last-hit window expires the bar falls back to the attacker, got: ' + text);
+    let text = enemyHUD.renderedText;
+    assert.ok(text.includes('Frostling Alpha'), 'the bar still names the hit mob after 30 s, got: ' + text);
+    assert.ok(text.includes('9 / 13 HP'), 'the bar still shows the hit mob at 9/13, got: ' + text);
+    assert.ok(!text.includes('Frostling Beta'), 'the bar does not flip to the undamaged attacker, got: ' + text);
+    // And when the hit mob dies, the bar falls back to the attacker.
+    mobA.dead = true; mobA.deadT = 0.1;
+    for (let i = 0; i < 6; i++) stepFrame(h);
+    text = enemyHUD.renderedText;
+    assert.ok(text.includes('Frostling Beta'), 'once the hit mob dies the bar falls back to the attacker, got: ' + text);
   } finally { h.restore(); }
 });
 
@@ -673,13 +689,13 @@ test('issue 5 — regen still pauses inside the dungeon with a trial mob within 
   assert.equal(p.health, 15, 'inside the dungeon, HP does not regenerate with a trial mob within 6 blocks');
 });
 
-// --- Cache-bust ?v=22 ---
-test('cache bust — every ?v pin is ?v=22 after round 19', () => {
-  assert.match(html, /js\/main\.js\?v=22/, 'index.html carries ?v=22 pins');
+// --- Cache-bust ?v=23 ---
+test('cache bust — every ?v pin is ?v=23 after round 19', () => {
+  assert.match(html, pinRegex('js/main.js'), 'index.html carries ?v=23 pins');
   let jsSrc = '';
   for (const f of readdirSync('js')) if (f.endsWith('.js')) jsSrc += readFileSync('js/' + f, 'utf8');
-  assert.ok((jsSrc.match(/\?v=22/g) || []).length >= 100, 'js/*.js carries ?v=22 pins');
+  assert.ok(countPins(jsSrc) >= 100, 'js/*.js carries ?v=23 pins');
   assert.ok(!(jsSrc.match(/\?v=20/g) || []).length, 'no stale ?v=20 pins remain');
-  assert.match(mainSrc, /progress-receipt\.js\?v=22/,
-    'main.js imports the progress receipt at ?v=22');
+  assert.match(mainSrc, pinRegex('progress-receipt.js'),
+    'main.js imports the progress receipt at ?v=23');
 });

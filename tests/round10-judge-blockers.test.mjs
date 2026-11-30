@@ -10,6 +10,7 @@
 // can tell success from silence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {CACHE_BUST_VERSION, cacheBustQuery, pinRegex, countPins} from './cache-bust-version.mjs';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 
@@ -674,13 +675,13 @@ test('regression: three rapid click-picked swings still kill the demo Frostling 
 });
 
 // --- Cache-bust + regressions ---
-test('round-10 imports are cache-busted at ?v=22', () => {
+test('round-10 imports are cache-busted at ?v=23', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=22/, 'the entry module is ?v=22');
+  assert.match(html, pinRegex('js/main.js'), 'the entry module is ?v=23');
   assert.doesNotMatch(html, /\?v=9/, 'no ?v=9 left in the page');
-  assert.match(flurry, /from '\.\/lofi-spot\.js\?v=22'/, 'the Lofi spot import is ?v=22');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=22'/, 'the trial-restart import is ?v=22');
-  assert.match(adventureSrc, /from '\.\/adventure-core\.js\?v=22'/, 'the adventure-core import is ?v=22');
+  assert.match(flurry, pinRegex('from \'./lofi-spot.js', '\''), 'the Lofi spot import is ?v=23');
+  assert.match(main, pinRegex('from \'./trial-restart.js', '\''), 'the trial-restart import is ?v=23');
+  assert.match(adventureSrc, pinRegex('from \'./adventure-core.js', '\''), 'the adventure-core import is ?v=23');
   assert.doesNotMatch(main, /\?v=9/, 'main.js has no stale ?v=9 import');
   assert.doesNotMatch(flurry, /\?v=9/, 'flurry.js has no stale ?v=9 import');
   assert.doesNotMatch(adventureSrc, /\?v=9/, 'adventure.js has no stale ?v=9 import');

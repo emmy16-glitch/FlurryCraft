@@ -4,26 +4,27 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds }
-from './adventure-core.js?v=22';
-import {mergeProgressReceipt} from './progress-receipt.js?v=22';
+from './adventure-core.js?v=23';
+import {mergeProgressReceipt} from './progress-receipt.js?v=23';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=22';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=22';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=22';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=23';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=23';
+import { createTrialFrontManager } from './trial-front-manager.js?v=23';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=23';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=22';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=23';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=22';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=23';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=22';
+  from './stormspire-dungeon.js?v=23';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=22';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=23';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=22';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=23';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -155,6 +156,10 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   // every frame they stand there.
   let wasAtEntrance=false;
   let trial=null,nextRun=0,levelNoticeTime=0,lastTargetStamp='',lastTouchMode='';
+  // Trial front manager (round 23): see js/trial-front-manager.js.
+  // One instance per adventure module; reset on every trial start/end
+  // so a finished trial's sightings can never rescue a later one.
+  const frontManager=createTrialFrontManager();
   let entryLabel='',lastDungeonStatus='';
   let recoveryCooldown=0,lastVitals='';
   let siege=null,siegeCounter=0,wardFireAcc=0,wardCooldowns=new Map();
@@ -965,7 +970,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     restartGrace=false;restartDoor=null;guideArmedDist=0;trialRestarted=false;graceT=0;graceDeadline=0;entranceDeadline=0;graceShield.style.display='none';
     if(!trial)return;
     for(const mob of trial.remaining){if(!mob.dead)mob.remove();}
-    trial=null;refreshPill();
+    trial=null;refreshPill();frontManager.reset();
     // A stopped trial must never be resurrected by the trial-restart key:
     // the key is the record of the last save made mid-trial, and this
     // trial is over — above all when it ended because the player died.
@@ -1044,6 +1049,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     closeDialog();
     trial={id:++nextRun,chapter:abyss?'abyss':aurora?'aurora':storm?'storm':'frost',wave:0,
       remaining:new Set(),nextIn:0,waiting:false};
+    frontManager.reset();
     spawnWave();
     grantTrialGrace();
   }
@@ -1344,26 +1350,37 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   // the player is not aiming at it: without this, a Frostling attacking
   // from behind the camera drained HP with nothing on screen naming it.
   let attacker=null,attackerT=0;
-  // The mob the player most recently HIT (round 19): the bar must
-  // follow the fight, not the last attacker. A trial Frostling the
-  // player is hitting (13→9→5→1) kept showing 13/13, because the
-  // moment the crosshair target lapsed between swings the HUD fell
-  // back to the last ATTACKER — the second, undamaged Frostling
-  // that had just hit the player. The bar is correct for that mob
-  // but confusing for the fight: it flips to a full-health bar
-  // while the player is visibly damaging the other one. The mob
-  // the player just hit wins over the attacker for 3 s (longer
-  // than the 0.42 s swing cooldown, so it holds across swings).
-  let lastHitMob=null,lastHitT=0;
+  // The mob the player most recently HIT (round 19, hardened round 23):
+  // the bar must follow the fight, not the last attacker. A trial
+  // Frostling the player is hitting (13→9→5→1) kept showing 13/13,
+  // because the moment the crosshair target lapsed between swings the
+  // HUD fell back to the last ATTACKER — the second, undamaged
+  // Frostling that had just hit the player. The bar is correct for
+  // that mob but confusing for the fight: it flips to a full-health
+  // bar while the player is visibly damaging the other one. Round 19
+  // gave the just-hit mob priority for 3 s; the round-22 live test
+  // showed that is not enough — a player standing still and taking
+  // hits does not swing every 3 s, so ~30 s after a 9 HP hit the bar
+  // had flipped to the fresh attacker and read 13/13, which reads as
+  // the mob healing (it does not — mobs never regain HP). The
+  // just-hit mob is now STICKY: it stays the bar's target until it
+  // dies, the player damages a different mob, or it gets more than
+  // 16 blocks away. No time window for the target to expire through.
+  let lastHitMob=null;
   function showAttacker(mob){
     if(!mob||mob.dead)return;
     attacker=mob;attackerT=2.5;
   }
   function hitFeedback(mob,damage){
+    // Record the hit first: this is only ever called from the
+    // player's own melee attack (js/player.js), so the call itself
+    // proves the player damaged this mob — even if the crosshair
+    // target has already lapsed by feedback time. The flash/marker
+    // below still require the aim to match, as before.
+    if(mob&&game.player)lastHitMob=mob;
     if(!mob||!game.player||game.player.mobTarget!==mob)return;
     // The bar follows the mob the player is hitting, not the mob
     // that last hit the player (see above).
-    lastHitMob=mob;lastHitT=3;
     enemyHUD.classList.add('is-hit');
     enemyCount.textContent='Hit · −'+Math.round(damage*10)/10;
     lastTargetStamp='';
@@ -1390,8 +1407,15 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   }
   let hitTimer=0;
   function syncAimUI(visible){
+    // Sticky last-hit target (round 23): the mob the player damaged
+    // most recently holds the bar until it dies, the player damages
+    // a different mob, or it gets more than 16 blocks away — no 3 s
+    // window for the target to expire through mid-fight (see above).
+    const p=game.player;
+    const lastHitValid=lastHitMob&&!lastHitMob.dead&&!(lastHitMob.deadT>0)&&p&&
+      Math.hypot(lastHitMob.x-p.x,lastHitMob.z-p.z)<=16;
     const aimed = game.player.mobTarget ||
-      (lastHitT > 0 && lastHitMob && !lastHitMob.dead && !(lastHitMob.deadT > 0) ? lastHitMob : null) ||
+      (lastHitValid ? lastHitMob : null) ||
       (attackerT > 0 && attacker && !attacker.dead ? attacker : null);
     const info=visible?aimedCreature(aimed):null;
     enemyHUD.hidden=!info||levelNoticeTime>0;
@@ -1531,7 +1555,6 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     // visible, not fired while the tour panel is up.
     if(pendingRestartToast&&!game.tourActive){const msg=pendingRestartToast;pendingRestartToast=null;notify(game,msg);}
     attackerT=Math.max(0,attackerT-dt);
-    lastHitT=Math.max(0,lastHitT-dt);
     if(denPending)buildTick();
     if(!denPending&&pendingFrostEntry&&progress.denBuilt&&
       progress.dungeonVersion>=DUNGEON_VERSION){
@@ -1596,6 +1619,14 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     }
     const names=abyssRun?ABYSS_ROOM_NAMES:auroraRun?AURORA_ROOM_NAMES:stormRun?STORM_ROOM_NAMES:ROOM_NAMES;
     const lastWave=abyssRun||auroraRun?3:2;
+    // Trial front manager (round 23): a trial mob that has not been
+    // seen in front of the player for 12 s is mist-stepped to a
+    // verified front slot — independent of the mob's own branch/state,
+    // which is what the round-22 live test proved necessary (a mob
+    // close but behind trips no per-mob rescue). Runs only while the
+    // fight is live: game.combatActive false (menu open) or a dead
+    // player freezes the mobs, and the manager's clock with them.
+    frontManager.check(trial.remaining, p, game.time, game.combatActive !== false && !p.dead);
     let stage=names[trial.wave]+' · '+(trial.wave+1)+'/'+(lastWave+1);
     if(trial.remaining.size===0&&trial.wave<lastWave)
       stage='Room clear · Continue deeper';

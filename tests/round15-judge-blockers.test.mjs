@@ -10,6 +10,7 @@
 // from silence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {CACHE_BUST_VERSION, cacheBustQuery, pinRegex, countPins} from './cache-bust-version.mjs';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 
@@ -667,7 +668,7 @@ test('issue 6 — one update after load already publishes minimap terrain', () =
 });
 
 // --- Round-15 cache-bust ---
-test('round-15 imports are cache-busted at ?v=22', () => {
+test('round-15 imports are cache-busted at ?v=23', () => {
   assert.doesNotMatch(html, /\?v=14/, 'index.html no longer references ?v=14');
-  assert.match(html, /js\/main\.js\?v=22/, 'main.js is loaded at ?v=22');
+  assert.match(html, pinRegex('js/main.js'), 'main.js is loaded at ?v=23');
 });

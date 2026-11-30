@@ -5,6 +5,7 @@
 // for every fix, so a live browser test can tell success from silence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {CACHE_BUST_VERSION, cacheBustQuery, pinRegex, countPins} from './cache-bust-version.mjs';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 
@@ -579,7 +580,7 @@ test('issue 6 — a dead player is never saved over a good save, and a queued en
 });
 
 // --- Round-13 cache-bust ---
-test('round-13 imports are cache-busted at ?v=22', () => {
+test('round-13 imports are cache-busted at ?v=23', () => {
   assert.doesNotMatch(html, /\?v=12/, 'index.html no longer references ?v=12');
-  assert.match(html, /js\/main\.js\?v=22/, 'main.js is loaded at ?v=22');
+  assert.match(html, pinRegex('js/main.js'), 'main.js is loaded at ?v=23');
 });

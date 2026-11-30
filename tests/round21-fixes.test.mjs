@@ -44,6 +44,7 @@
 // Frostling HP 12 / sword damage 4 unchanged. No Sui/Walrus code.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {CACHE_BUST_VERSION, cacheBustQuery, pinRegex, countPins} from './cache-bust-version.mjs';
 import {readFileSync, readdirSync} from 'node:fs';
 import * as THREE from 'three';
 
@@ -450,14 +451,19 @@ test('issue 2 — monsterDefeated writes the receipt before the save', () => {
 });
 
 // --- Cache bust ---
-test('cache bust — every local import is ?v=22, no stale ?v=21 pins', () => {
+test('cache bust — every local import is at the current version, no stale pins', () => {
+  // Structural (round 23): the version is derived from index.html, and
+  // ANY ?v=N other than the current one counts as stale — so this test
+  // never needs a version bump, and a future round cannot repeat the
+  // round-22 failure (source pins bumped, test assertions left stale).
   const files = ['index.html', ...readdirSync('js').filter(f => f.endsWith('.js')).map(f => 'js/' + f)];
-  let pins = 0, stale = 0;
+  let pins = 0;
+  const stale = new Set();
   for (const f of files) {
     const src = readFileSync(f, 'utf8');
-    pins += (src.match(/\?v=22/g) || []).length;
-    stale += (src.match(/\?v=21/g) || []).length;
+    pins += countPins(src);
+    for (const m of src.matchAll(/\?v=(\d+)/g)) if (m[1] !== CACHE_BUST_VERSION) stale.add(m[1]);
   }
-  assert.ok(pins > 100, 'expected >100 ?v=22 pins, got ' + pins);
-  assert.equal(stale, 0, 'no stale ?v=21 pins remain');
+  assert.ok(pins > 100, `expected >100 ${cacheBustQuery} pins, got ${pins}`);
+  assert.deepEqual([...stale], [], 'no stale ?v=N pins remain');
 });

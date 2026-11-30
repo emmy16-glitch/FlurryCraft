@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {CACHE_BUST_VERSION, cacheBustQuery, pinRegex, countPins} from './cache-bust-version.mjs';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 
@@ -386,8 +387,8 @@ test('a flying player holding Space climbs instead of hovering', () => {
 });
 
 // --- Cache-bust ---
-test('game modules are cache-busted with ?v=22', () => {
-  assert.match(html, /js\/main\.js\?v=22/);
-  assert.match(main, /from '\.\/flurry\.js\?v=22'/);
-  assert.match(flurry, /from '\.\/demo-frostling\.js\?v=22'/);
+test('game modules are cache-busted with ?v=23', () => {
+  assert.match(html, pinRegex('js/main.js'));
+  assert.match(main, pinRegex('from \'./flurry.js', '\''));
+  assert.match(flurry, pinRegex('from \'./demo-frostling.js', '\''));
 });

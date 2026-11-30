@@ -5,6 +5,7 @@
 // real chooseDemoFrostling on the real demo seed — not regexes over stubs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {CACHE_BUST_VERSION, cacheBustQuery, pinRegex, countPins} from './cache-bust-version.mjs';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 
@@ -501,7 +502,7 @@ test('Lofi now stands beside the shack, outside his own talk radius from spawn',
   // (clear LOS from spawn, walkable path, outside the talk radius).
   assert.ok(flurry.includes('chooseLofiSpot({world:w,spawn:p.spawn,shack:{x:baseX,z:baseZ}})'),
     'Lofi idle spot is chosen by chooseLofiSpot');
-  assert.ok(flurry.includes("from './lofi-spot.js?v=22'"), 'flurry imports the Lofi spot module');
+  assert.ok(flurry.includes("from './lofi-spot.js" + cacheBustQuery + "'"), 'flurry imports the Lofi spot module');
   // Frostlings are no longer near-white: distinct from Lofi's fur.
   assert.ok(mobsSrc.includes('skin([158,198,236]'), 'Frostling fur is cold ice-blue, not near-white');
   assert.ok(!mobsSrc.includes('skin([183,227,239]'), 'the old near-white Frostling fur is gone');
@@ -659,13 +660,13 @@ test('reach is still enforced: a Frostling at 6+ blocks takes no damage, but the
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('round-8 imports are cache-busted at ?v=22', () => {
+test('round-8 imports are cache-busted at ?v=23', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /js\/main\.js\?v=22/, 'the entry module is ?v=22');
+  assert.match(html, pinRegex('js/main.js'), 'the entry module is ?v=23');
   assert.doesNotMatch(html, /\?v=7/, 'no ?v=7 left in the page');
-  assert.match(main, /from '\.\/trial-restart\.js\?v=22'/, 'the new trial-restart import is ?v=22');
-  assert.match(main, /from '\.\/hotbar-select\.js\?v=22'/, 'the hotbar-cycle import is ?v=22');
-  assert.match(mobsSrc, /from '\.\/combat-targeting\.js\?v=22'/, 'the widened warning-gate import is ?v=22');
+  assert.match(main, pinRegex('from \'./trial-restart.js', '\''), 'the new trial-restart import is ?v=23');
+  assert.match(main, pinRegex('from \'./hotbar-select.js', '\''), 'the hotbar-cycle import is ?v=23');
+  assert.match(mobsSrc, pinRegex('from \'./combat-targeting.js', '\''), 'the widened warning-gate import is ?v=23');
   assert.doesNotMatch(main, /\?v=7/, 'main.js has no stale ?v=7 import');
   assert.doesNotMatch(flurry, /\?v=7/, 'flurry.js has no stale ?v=7 import');
 });

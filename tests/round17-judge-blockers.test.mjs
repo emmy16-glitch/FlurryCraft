@@ -13,6 +13,7 @@
 // tell success from silence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {CACHE_BUST_VERSION, cacheBustQuery, pinRegex, countPins} from './cache-bust-version.mjs';
 import {readFileSync, readdirSync} from 'node:fs';
 import * as THREE from 'three';
 
@@ -664,7 +665,7 @@ test('issue 5 — the minimap label follows the live trial target, not only an a
 });
 
 // --- Cache bust -----------------------------------------------------------------
-test('cache bust — every ?v pin is ?v=22 after round 19', () => {
+test('cache bust — every ?v pin is ?v=23 after round 19', () => {
   const v16 = (html.match(/\?v=16/g) || []).length;
   assert.equal(v16, 0, '?v=16 pins left in index.html: ' + v16);
   const jsSrc = readdirSync('js').filter(f => f.endsWith('.js'))
@@ -672,6 +673,6 @@ test('cache bust — every ?v pin is ?v=22 after round 19', () => {
   assert.equal((jsSrc.match(/\?v=16/g) || []).length, 0, '?v=16 pins left in js/*.js');
   // index.html carries only 2 script tags; the 114 remaining pins live
   // in the js/* imports, so count both.
-  assert.ok((html.match(/\?v=22/g) || []).length >= 1, 'index.html carries ?v=22 pins');
-  assert.ok((jsSrc.match(/\?v=22/g) || []).length >= 100, 'js/*.js carries ?v=22 pins');
+  assert.ok(countPins(html) >= 1, 'index.html carries ?v=23 pins');
+  assert.ok(countPins(jsSrc) >= 100, 'js/*.js carries ?v=23 pins');
 });
