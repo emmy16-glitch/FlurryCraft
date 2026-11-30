@@ -714,10 +714,15 @@ test('round-27 bug 3 — the pill writes the shared display, the minimap renders
 });
 
 // --- Round-27 cache-bust: every pin equals the version derived from index.html ---
-test('round-27 imports are cache-busted at ?v=27', () => {
+// The version is NEVER hard-coded here: it is derived from the index.html
+// entry pin by tests/cache-bust-version.mjs (round-23 rule), so a version
+// bump touches index.html + js/*.js and nothing else. A hard-coded '27'
+// here was the round-22 failure mode (86 stale assertions blocking CI).
+test('round-27 imports are cache-busted at the version derived from index.html', () => {
   const entry = html.match(/js\/main\.js\?v=(\d+)/);
   assert.ok(entry, 'index.html pins js/main.js?v=N');
-  assert.equal(CACHE_BUST_VERSION, '27', 'the entry pin is ?v=27');
+  assert.equal(CACHE_BUST_VERSION, entry[1], 'the derived version is the entry pin');
+  assert.match(CACHE_BUST_VERSION, /^[1-9]\d*$/, 'the entry pin is a positive version number');
   let pins = 0;
   const stale = new Set();
   const files = ['index.html', ...readdirSync('js').filter((f) => f.endsWith('.js')).map((f) => 'js/' + f)];

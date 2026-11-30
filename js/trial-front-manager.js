@@ -98,7 +98,14 @@ export function createTrialFrontManager({frontWindow = 12, rescueCooldown = 10, 
           // mist-step actually lands — a failed step leaves them free
           // to try, and retries after a short backoff instead of the
           // full cooldown.
-          const stepped = typeof mob.mistStepToPlayer === 'function' ? mob.mistStepToPlayer() : false;
+          // Close landing (round 28): the standard rings (4.5/3.2/6.0)
+          // leave the mob to walk in, and a mob whose walk stalls on
+          // trees/terrain never counts as "in front" within the 30 s
+          // discriminator even though the rescue fires (round-27 live:
+          // one Frostling stayed 7–10 blocks ahead, stationary, for
+          // 30 s). Landing at ~2.2 blocks in front IS the fight
+          // immediately, instead of a walk-in that may never arrive.
+          const stepped = typeof mob.mistStepToPlayer === 'function' ? mob.mistStepToPlayer({close: true}) : false;
           const landed = stepped !== false;
           if (landed) {
             // The rescue just established the hold (below), so the

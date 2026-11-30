@@ -1,30 +1,30 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=27';
-import { World, CH, SEA } from './world.js?v=27';
-import { BIOME_NAMES } from './worldgen.js?v=27';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=27';
-import { Sound } from './audio.js?v=27';
-import { Player } from './player.js?v=27';
-import { UI } from './ui.js?v=27';
-import { Mob } from './mobs.js?v=27';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=27';
-import { Weather } from './weather.js?v=27';
-import { initTouch } from './touch.js?v=27';
-import { initFlurry } from './flurry.js?v=27';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=27';
-import { migratePlayerHealth } from './combat-progression.js?v=27';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=27';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=27';
-import { createTitleLens } from './title-lens.js?v=27';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=27';
-import { pickMobByRay } from './combat-targeting.js?v=27';
-import { cycleHotbarSelection } from './hotbar-select.js?v=27';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=27';
-import { writeProgressReceipt, readProgressReceipt, readProgressReceiptDate, clearProgressReceipt, writeLastPlayed, readLastPlayed, claimWorldOwner, ownsWorld, receiptAppliesToSave, claimActiveTab, isActiveTab } from './progress-receipt.js?v=27';
-import { simStepsFor } from './fixed-timestep.js?v=27';
-import { tourResumeStep } from './judge-tour-core.js?v=27';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=27';
-import { resolveResumeWorld } from './resume-world.js?v=27';
+import * as B from './blocks.js?v=28';
+import { World, CH, SEA } from './world.js?v=28';
+import { BIOME_NAMES } from './worldgen.js?v=28';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=28';
+import { Sound } from './audio.js?v=28';
+import { Player } from './player.js?v=28';
+import { UI } from './ui.js?v=28';
+import { Mob } from './mobs.js?v=28';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=28';
+import { Weather } from './weather.js?v=28';
+import { initTouch } from './touch.js?v=28';
+import { initFlurry } from './flurry.js?v=28';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=28';
+import { migratePlayerHealth } from './combat-progression.js?v=28';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=28';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=28';
+import { createTitleLens } from './title-lens.js?v=28';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=28';
+import { pickMobByRay } from './combat-targeting.js?v=28';
+import { cycleHotbarSelection } from './hotbar-select.js?v=28';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=28';
+import { writeProgressReceipt, readProgressReceipt, readProgressReceiptDate, clearProgressReceipt, writeLastPlayed, readLastPlayed, claimWorldOwner, ownsWorld, receiptAppliesToSave, claimActiveTab, isActiveTab } from './progress-receipt.js?v=28';
+import { simStepsFor } from './fixed-timestep.js?v=28';
+import { tourResumeStep } from './judge-tour-core.js?v=28';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=28';
+import { resolveResumeWorld } from './resume-world.js?v=28';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -607,8 +607,15 @@ function reportResume(label, resolvedId, index, lastPlayedId) {
     if (Number.isFinite(d) && d > newestOtherDate) { newestOther = w; newestOtherDate = d; }
   }
   const fallback = !lastPlayedId ? 'no marker — newest receipt' : 'marker';
+  // The resolved id and the marker id must be distinguishable at a
+  // glance (round 28): the round-27 report quoted only the head
+  // `…3m2twp` for all three Continues, which cannot tell the resolved
+  // world from the marker. The toast now says whether they MATCH or
+  // are DIFFERENT, so even a truncated quote settles it.
+  const markerPart = !lastPlayedId ? 'no marker — newest receipt'
+    : 'marker …' + short(lastPlayedId) + (resolvedId === lastPlayedId ? ' — match' : ' — DIFFERENT');
   const msg = resolvedId
-    ? label + ': resuming "' + (entry?.name || 'world') + '" …' + short(resolvedId) + ' (marker …' + short(lastPlayedId) + ', ' + fallback + ')'
+    ? label + ': resuming "' + (entry?.name || 'world') + '" …' + short(resolvedId) + ' (' + markerPart + ', ' + fallback + ')'
     : label + ': no saved world found (marker …' + short(lastPlayedId) + ') — starting fresh';
   try { ui.toast(msg); } catch {}
   try {
@@ -688,6 +695,16 @@ $('bNewDemo').onclick=()=>{
   $('mSeed').value='CLAY-LOFI-ADVENTURE';
   judgeDemoRequested=true;
   sound.init();startGame(false);
+  // New Demo toasts its new world id SYNCHRONOUSLY (round 28): the
+  // round-27 toast fired in prime() after async world-gen, so it
+  // appeared after the tester's immediate post-click view and faded
+  // in 3.5 s before the next screenshot — never observed in two fresh
+  // starts. startGame sets currentId and writes the marker
+  // synchronously, so the toast here shows the same ids Continue
+  // will resolve, in the same shape as reportResume (with a match /
+  // DIFFERENT note, so the next re-test can compare them directly).
+  const newMarker = readLastPlayed(localStorage) || '';
+  ui.toast('New demo world "Guided Adventure" …' + String(currentId).slice(-6) + ' (marker …' + String(newMarker).slice(-6) + (newMarker === currentId ? ' — match)' : ' — DIFFERENT)'));
 };
 
 // ---------------------------------------------------------------- save / load
@@ -713,6 +730,18 @@ function saveGame(manual=false) {
     if (saveWarn) { saveWarn.textContent = '⚠ This tab is no longer the active session for this world — a newer tab has it open. Progress you make here will not be saved. Reload this tab to take over again.'; saveWarn.style.display = 'block'; }
     return false;
   }
+  // A manual Save World is an explicit action in the live tab — the
+  // tab the player is actually playing in — so it re-claims the
+  // active-tab token before writing the shared signals (round 28).
+  // A stale tab that re-entered its world after this tab started its
+  // game steals the token in startGame; without this, the manual save
+  // silently skipped the marker and receipt (writesSignals false)
+  // while still reporting "World saved", and the first Continue
+  // resumed the stale tab's older, richer world (round-27 live: the
+  // round-26 leftover won over a fresh demo's 16/1/1). Autosaves must
+  // NOT re-claim: a stale tab's autosave would steal the token from
+  // the live tab and move the marker to its world.
+  if (manual) { try { claimActiveTab(localStorage, TAB_TOKEN); } catch {} }
   // A hidden tab's autosave / visibilitychange save is still a save of
   // the world data, but it must NOT move the receipt or the last-played
   // marker: the round-25 live test's first-resume phantom was an older
@@ -836,6 +865,10 @@ function saveGame(manual=false) {
   }
   // (The last-played marker was already written above, with the
   // receipt, so a failed world write cannot leave it stale.)
+  // Hoisted: the index write below sets it, and the saveOk decision
+  // after this block reads it (round 28 — an index failure fails
+  // the save). True when no index write is attempted.
+  let indexOk = true;
   if (worldOk) {
     // The trial-restart record lives in its own per-world key (see
     // js/trial-restart.js). Round 10: ONLY a manual save may write or
@@ -857,7 +890,29 @@ function saveGame(manual=false) {
     // and starter sword, so position/health/sword alone cannot tell a
     // resumed demo from a fresh one — which is how progress "vanished"
     // on reload in the round-4 live test).
-    const idx = loadIndex().filter((w) => w.id !== currentId); idx.push({ id: currentId, name: currentName, date: Date.now(), mode: settings.mode, played: Math.round(basePlayed + game.time), demo: currentName === 'Guided Adventure' }); saveIndex(idx);
+    // The index date is the "most recently played" signal for the
+    // no-marker fallback and the Load Game order, so only the active
+    // tab moves it (round 28): a stale tab's 30 s autosave used to
+    // re-date its older, richer world every 30 s, keeping it
+    // permanently newest / top of Load Game. A stale tab still saves
+    // its own world's data; its listing keeps its date, and a world
+    // with no entry yet is listed (it must be visible to load at
+    // all). A failed index write is a save failure, not a silent
+    // skip (round 28): the world data lands but the world is
+    // invisible in Load Game while the UI says "World saved".
+    // Cross-tab lost update: two tabs read-modify-write the shared
+    // index, and the second writer drops the first's entry — verify
+    // the entry landed and, if another tab overwrote the index in
+    // between, re-read and push once more.
+    const prevEntry = loadIndex().find((w) => w.id === currentId);
+    const idxDate = writesSignals ? Date.now() : (prevEntry ? prevEntry.date : Date.now());
+    const pushIndex = () => {
+      const idx = loadIndex().filter((w) => w.id !== currentId);
+      idx.push({ id: currentId, name: currentName, date: idxDate, mode: settings.mode, played: Math.round(basePlayed + game.time), demo: currentName === 'Guided Adventure' });
+      return saveIndex(idx);
+    };
+    indexOk = pushIndex();
+    if (indexOk && !loadIndex().some((w) => w.id === currentId)) indexOk = pushIndex();
   }
   // A receipt or marker failure is a save failure too (round 26): the
   // world data may have landed, but Continue would resume the wrong
@@ -865,11 +920,15 @@ function saveGame(manual=false) {
   // loudness as a failed world write. A tab that does not write the
   // signals by design (hidden, or not the active tab) never trips
   // this; a successful save restores the banner's default text.
-  const saveOk = worldOk && (!writesSignals || (receiptOk && markerOk));
+  // The index is part of the save too (round 28): a world whose
+  // entry never lands is invisible in Load Game and unresolvable by
+  // Continue, so an index failure fails the save instead of vanishing.
+  const saveOk = worldOk && indexOk && (!writesSignals || (receiptOk && markerOk));
   game.saveFailed = !saveOk;
   if (saveWarn) { if (saveOk) saveWarn.textContent = SAVE_WARN_DEFAULT; saveWarn.style.display = saveOk ? 'none' : 'block'; }
   if (!worldOk) ui.toast('Save failed: storage may be full — progress is kept in this session only');
-  return worldOk;
+  else if (!saveOk) ui.toast('Save failed: the world list could not be updated — progress is kept in this session only');
+  return saveOk;
 }
 game.saveRewards=saveGame; // World-scoped local points use the normal validated world save.
 game.saveGame=saveGame; // In-game menus (More → Save World) save the same way.
@@ -1166,13 +1225,18 @@ function startGame(cont, id) {
     if(!judgeDemoRequested)game.requestPointer();
     if (!save) ui.toast(player.creative ? 'Welcome to FlurryCraft (Creative)' : 'Welcome to FlurryCraft! Meet Lofi, then build your dream.');
     if (!save && !player.creative) ui.toast('Press E for inventory & crafting');
+    // Re-assert the last-played marker and the active-tab token after
+    // the async world-gen (round 28): startGame wrote both before
+    // generation, and a stale tab re-entering its world in between
+    // would have moved them to its (older) world — the fresh world
+    // would then lose the first Continue even though its save lands.
+    // The tab that just loaded a world IS the active tab.
+    try { claimActiveTab(localStorage, TAB_TOKEN); } catch {}
+    try { if (!document.hidden) writeLastPlayed(localStorage, currentId); } catch {}
     if(judgeDemoRequested){
-      // New Demo toasts its new world id (round 27): the round-26
-      // live test could not confirm the fresh demo's id matched the id
-      // Continue later resolved, because New Demo never showed one.
-      // The toast uses the same "…suffix (marker …suffix)" shape as
-      // reportResume, so the two can be compared directly.
-      ui.toast('New demo world "Guided Adventure" …' + String(currentId).slice(-6) + ' (marker …' + String(readLastPlayed(localStorage) || '').slice(-6) + ')');
+      // The New Demo toast now fires synchronously in the bNewDemo
+      // click handler (round 28) — the round-27 toast here, after
+      // async world-gen, was never observed in two fresh starts.
       judgeDemoRequested=false;
       saveGame(); // Save as a new world, never overwrite the user's other saves.
       requestAnimationFrame(()=>{if(game.state==='play')game.flurry?.startJudgeTour();});

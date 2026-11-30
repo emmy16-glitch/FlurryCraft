@@ -4,8 +4,8 @@ import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
  markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress,
  clusterMapLabels,planMapLabels,navDirection,chooseNavSnapshot,navDisplayFromSnapshot
-} from './explorer-map-core.js?v=27';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=27';
+} from './explorer-map-core.js?v=28';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=28';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
@@ -173,6 +173,18 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     navArrow.textContent=dir.arrow;navArrow.style.transform='';
     navTitle.textContent=target.name||active?.name||'';
     navDistance.textContent=navDisplay.distance+' blocks · '+dir.turn;
+    // The minimap label renders the same shared display, but drawMini
+    // only runs every 0.22 s — a mob walking across a rounding
+    // boundary leaves the label 1 block stale while the pill is
+    // current (round-27 live: distances differed by 1 block while
+    // direction agreed 12/12). Refresh the label here, every frame,
+    // from the same object, so the two can never disagree on the
+    // distance either; drawMini re-renders the same value, so the
+    // two setters never fight.
+    if(miniLabel){
+      const miniText=(target.name||active?.name||'')+' · '+dir.arrow+' '+navDisplay.distance+'b';
+      if(miniLabel.textContent!==miniText)miniLabel.textContent=miniText;
+    }
     nav.setAttribute('aria-label','Guiding to '+navTitle.textContent+', '+bearing.distance+' blocks, '+dir.turn);
     nav.hidden=false;
   }

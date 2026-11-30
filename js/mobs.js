@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=27';
-import { Arrow } from './entities.js?v=27';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=27';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=27';
-import { borealPulse } from './aurora-citadel.js?v=27';
-import { abyssPulse } from './frostbound-abyss.js?v=27';
-import { monsterMaxHealth } from './combat-progression.js?v=27';
+import * as B from './blocks.js?v=28';
+import { Arrow } from './entities.js?v=28';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=28';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=28';
+import { borealPulse } from './aurora-citadel.js?v=28';
+import { abyssPulse } from './frostbound-abyss.js?v=28';
+import { monsterMaxHealth } from './combat-progression.js?v=28';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -711,7 +711,7 @@ export class Mob {
             ? ((this.x - p.x) * -Math.sin(p.yaw) + (this.z - p.z) * -Math.cos(p.yaw)) / dist : -1;
           if ((dist > 3 && (this.chaseStaleT || 0) > 8) ||
             (dist <= 2.5 && !losClose && frontDot < 0.3 && (this.losStaleT || 0) > 3 && (this.chaseStaleT || 0) > 3) ||
-            (dist > 2.5 && dist <= 3 && !losClose && frontDot < 0.3 && (this.losStaleT || 0) > 3 && (this.chaseStaleT || 0) > 3)) this.mistStepToPlayer();
+            (dist > 2.5 && dist <= 3 && !losClose && frontDot < 0.3 && (this.losStaleT || 0) > 3 && (this.chaseStaleT || 0) > 3)) this.mistStepToPlayer(this.trialId ? {close: true} : undefined);
           // Front-visibility rescue: a mob that CAN fight from where
           // it stands (in reach, clear swing) but stays behind the
           // player's facing is not stalled by geometry — none of the
@@ -756,7 +756,7 @@ export class Mob {
             if (dot < 0.2 && (this.frontStaleT || 0) > 8 && (this.frontStepCd || 0) <= 0) {
               this.frontStepCd = 20;
               this.frontBest = -1; this.frontStaleT = 0;
-              this.mistStepToPlayer();
+              this.mistStepToPlayer(this.trialId ? {close: true} : undefined);
             }
           } else {
             this.frontBest = -1; this.frontStaleT = 0;
@@ -1379,7 +1379,7 @@ export class Mob {
     this.convergeT = (this.convergeT || 0) + dt;
     if ((this.convergeT || 0) > 12 && dist > 3 && (this.convergeCd || 0) <= 0) {
       this.convergeCd = 20; this.convergeT = 0;
-      this.mistStepToPlayer();
+      this.mistStepToPlayer(this.trialId ? {close: true} : undefined);
     }
   }
   // Backstop for a trial mob that wall-following could not free: after
@@ -1395,11 +1395,25 @@ export class Mob {
   // never sees. A reposition the player cannot see is no better than
   // the stall it replaces. The spot must also be distinct from the
   // other trial mob's position, so the pair never lands stacked.
-  mistStepToPlayer() {
+  // A trial rescue lands CLOSE (round 28): the standard rings
+  // (4.5/3.2/6.0) leave the mob to walk in, and a mob whose walk
+  // stalls on trees/terrain never counts as "in front" within the
+  // 30 s discriminator even though every rescue fires (round-27
+  // live: one Frostling stayed 7–10 blocks ahead, stationary, for
+  // 30 s, while its mate fought in front). A rescue that lands at
+  // ~2.2 blocks in front — inside the <2.5-block front definition,
+  // with a clear swing line — IS the fight immediately, instead of
+  // a walk-in that may never arrive. Only trial rescues use the
+  // close ring (opts.close); a wild mob keeps the standard rings so
+  // it never lands on top of the player.
+  mistStepToPlayer(opts) {
     const g = this.game, w = g.world, p = g.player;
     if (!w || !p) return false;
     const yaw = Number.isFinite(p.yaw) ? p.yaw : 0;
     const fwdX = -Math.sin(yaw), fwdZ = -Math.cos(yaw);
+    const close = !!(opts && opts.close);
+    const radii = close ? [2.2, 4.5, 3.2, 6.0] : [4.5, 3.2, 6.0];
+    const minDist = close ? 2.0 : 3;
     const angles = [];
     for (let i = 0; i < 8; i++) angles.push((i / 8) * Math.PI * 2 + (this.mistStepSeed || 0));
     // Front first: a candidate direction scores by how far it lies in
@@ -1411,7 +1425,17 @@ export class Mob {
     // deterministically forever (round-17 live: 1 success in 44
     // mist-step calls). A closer or farther ring usually has a clear
     // spot the 4.5 ring does not.
-    for (const radius of [4.5, 3.2, 6.0]) for (const a of angles) {
+    // The close ring is a FRONT landing only: at 2.2 blocks a back or
+    // side landing pins the mob in the player's blind spot, too close
+    // to orbit around to the front — round 28: facing a wall, the
+    // close ring landed a Frostling at 2.2 blocks directly BEHIND the
+    // player (dot -1.0) and it never reached the front in 60 s, while
+    // the standard rings (which give the mob room to walk around)
+    // passed the same geometry. So a close-ring candidate whose dot
+    // is not in front (<= 0.3) is skipped, and the search falls
+    // through to the standard rings.
+    for (const radius of radii) for (const a of angles) {
+      if (close && radius === 2.2 && (fwdX * Math.cos(a) + fwdZ * Math.sin(a)) <= 0.3) continue;
       const x = p.x + Math.cos(a) * radius, z = p.z + Math.sin(a) * radius;
       const bx = Math.floor(x), bz = Math.floor(z);
       let ground = null;
@@ -1444,7 +1468,7 @@ export class Mob {
         if (w.getBlock(cx, ground, cz) !== B.AIR || w.getBlock(cx, ground + 1, cz) !== B.AIR) fits = false;
       }
       if (!fits) continue;
-      if (Math.hypot(x - p.x, z - p.z) < 3) continue;
+      if (Math.hypot(x - p.x, z - p.z) < minDist) continue;
       // Distinct from the other trial mob: never land on top of a mate.
       if (this.trialId && (g.mobs || []).some(m => m !== this && !m.dead && m.trialId === this.trialId &&
         Math.hypot(m.x - x, m.z - z) < 1.2)) continue;
