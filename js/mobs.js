@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=21';
-import { Arrow } from './entities.js?v=21';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=21';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=21';
-import { borealPulse } from './aurora-citadel.js?v=21';
-import { abyssPulse } from './frostbound-abyss.js?v=21';
-import { monsterMaxHealth } from './combat-progression.js?v=21';
+import * as B from './blocks.js?v=22';
+import { Arrow } from './entities.js?v=22';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=22';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=22';
+import { borealPulse } from './aurora-citadel.js?v=22';
+import { abyssPulse } from './frostbound-abyss.js?v=22';
+import { monsterMaxHealth } from './combat-progression.js?v=22';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -483,6 +483,7 @@ export class Mob {
     this.fightT = Math.max(0, (this.fightT || 0) - dt);
     this.duelT = Math.max(0, (this.duelT || 0) - dt);
     this.frontStepCd = Math.max(0, (this.frontStepCd || 0) - dt);
+    this.convergeCd = Math.max(0, (this.convergeCd || 0) - dt);
     // environment
     const inWater = w.getBlock(Math.floor(this.x), Math.floor(this.y + 0.4), Math.floor(this.z)) === B.WATER;
     const inLava = w.getBlock(Math.floor(this.x), Math.floor(this.y + 0.2), Math.floor(this.z)) === B.LAVA;
@@ -732,6 +733,10 @@ export class Mob {
           if (dist < spacing.attack && Number.isFinite(p.yaw)) {
             const fwdX = -Math.sin(p.yaw), fwdZ = -Math.cos(p.yaw);
             const dot = ((this.x - p.x) * fwdX + (this.z - p.z) * fwdZ) / dist;
+            // Converged: in reach, in the forward view, with a clear
+            // swing — the fight the player can see. The convergence
+            // watchdog below stops counting once this is true.
+            if (dot > 0.3 && losClose) this.everFront = true;
             if (dot > (this.frontBest ?? -1) + 0.05) { this.frontBest = dot; this.frontStaleT = 0; }
             else this.frontStaleT = (this.frontStaleT || 0) + dt;
             if (dot < 0.2 && (this.frontStaleT || 0) > 8 && (this.frontStepCd || 0) <= 0) {
@@ -742,6 +747,23 @@ export class Mob {
           } else {
             this.frontBest = -1; this.frontStaleT = 0;
           }
+          // Convergence watchdog (round 22): a trial mob that has
+          // not reached the front after 12 s of chasing is
+          // mist-stepped to a front slot. The existing rescues only
+          // fire on a full stall (no progress toward the player) or
+          // in reach but behind — a mob making SLOW progress on a
+          // long path trips neither, and the round-21 live test
+          // watched exactly that: the second Frostling stayed
+          // 10–20 blocks away for 30–50 s and only closed at
+          // ~50–60 s, while its mate fought in front the whole
+          // time. 12 s leaves ~18 s for the walk in from a 3.2–6
+          // block front-first landing — inside the 30 s
+          // discriminator — and a normally approaching mob reaches
+          // the front in ~6 s, so the watchdog never fires for
+          // one. The timer only counts while the mob is actually
+          // updating (not frozen by a menu), because update()
+          // returns before the AI section while combat is inactive.
+          this.watchdogTick(dt, dist);
         }
         // Stormspire boss: a clearly warned, dodgeable pulse — never through walls.
         if((sp.stormPulse||sp.auroraPulse||sp.abyssPulse)&&this.trialId){
@@ -1117,12 +1139,27 @@ export class Mob {
           if (inReach && los && this.cool <= 0 && !trialBusy) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.windupResets = 0; this.turnWaitT = 0; this.cool = 1.1; this.lastHitAt = (typeof g.time === 'number' ? g.time : this.age); if (this.trialId) g.lastTrialHitAt = trialNow; if(raidTarget){
               g.adventure?.siegeWardHit?.(this,sp.dmg*this.attackScale*g.difficulty);
             }else{
+              // A swing blocked by invulnerability deals no damage —
+              // and a hit that deals no damage must not announce
+              // itself. The trial grace gives the player 6 s of
+              // invulnerability at trial start, but the mob's windup
+              // still completes and this branch still ran, so the
+              // round-21 live test watched the red "hit you from
+              // behind" banner fire on every trial entry while the
+              // player was still Protected at 24/24 HP, from a swing
+              // that dealt nothing, with the Frostling merely
+              // standing off-screen to the Right. The attacker HUD
+              // and the warning are for real damage only; the shared
+              // hit clock and cooldown above are unchanged (a blocked
+              // swing still consumes its turn like any other swing).
+              const hpBefore = p.health;
               p.hurt(sp.dmg * this.attackScale * g.difficulty, this.x, this.z, 'melee');
               // A hit refreshes an ACTIVE duel — a fighting mob that
               // lands blows keeps the fight going — but a mob hit never
               // starts a duel: hurt() only sets duelT on a player hit,
               // so an idling player at spawn is never duelled.
               if ((this.duelT || 0) > 0) this.duelT = 30;
+              if (p.health < hpBefore) {
               // Damage must have a visible cause: a Frostling attacking
               // from outside the camera's view drained HP with nothing on
               // screen to explain it. Show the attacker in the enemy HUD
@@ -1142,6 +1179,7 @@ export class Mob {
                 this.warnT = 4;
                 const name = this.kind.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
                 g.ui?.toast?.('⚠ ' + name + ' hit you from behind — turn around!');
+              }
               }
             }
             this.armSwing = 0.3; } }
@@ -1233,6 +1271,20 @@ export class Mob {
         this.wanderT -= dt;
         if (this.wanderT <= 0) { if (this.moving) { this.moving = false; this.wanderT = 2 + Math.random() * 4; } else { this.moving = true; this.wanderT = 1.5 + Math.random() * 3; this.wanderDir = Math.random() * 6.283; } }
         if (this.moving) { wantX = Math.sin(this.wanderDir); wantZ = Math.cos(this.wanderDir); speed = sp.spd * 0.5; }
+        // Convergence watchdog (round 22), wandering arm: a trial
+        // mob that cannot chase — the player is shielded, so
+        // canSee is false and it wanders instead of fighting —
+        // still counts down to the same rescue, so it ends up near
+        // the player instead of 20 blocks away when the shield
+        // drops. The front is measured inline here because the
+        // chase branch (which measures it) is not running.
+        if (this.trialId && !this.everFront) {
+          if (dist < 2.5 && Number.isFinite(p.yaw)) {
+            const wdot = ((this.x - p.x) * -Math.sin(p.yaw) + (this.z - p.z) * -Math.cos(p.yaw)) / dist;
+            if (wdot > 0.3 && this.hasMeleeLOS(p)) this.everFront = true;
+          }
+          this.watchdogTick(dt, dist);
+        }
       }
     }
     if (inWater) speed *= 0.6;
@@ -1273,6 +1325,25 @@ export class Mob {
     const w = this.game.world; const bx = Math.floor(x), bz = Math.floor(z);
     for (let yy = Math.floor(y); yy > y - maxD; yy--) { if (B.SOLID[w.getBlock(bx, yy, bz)] || w.getBlock(bx, yy, bz) === B.WATER) return yy + 1; }
     return null;
+  }
+  // Convergence watchdog (round 22): a trial mob that has not
+  // reached the front (everFront, set where the front is measured)
+  // after 12 s of updating is mist-stepped to a front slot. The
+  // mist-step itself validates the landing (front-first, clear LOS,
+  // distinct from the mate), and the 20 s cooldown keeps a mob
+  // whose front is unreachable from teleporting in a loop. Fires
+  // only while the mob is far (dist > 3): a mob already close is
+  // the front-rescue's job, not this one. Called from the chase
+  // branch and the wander branch, so it counts down whether the
+  // mob is chasing or wandering (e.g. while the player is
+  // shielded and canSee is false).
+  watchdogTick(dt, dist) {
+    if (!this.trialId || this.everFront) return;
+    this.convergeT = (this.convergeT || 0) + dt;
+    if ((this.convergeT || 0) > 12 && dist > 3 && (this.convergeCd || 0) <= 0) {
+      this.convergeCd = 20; this.convergeT = 0;
+      this.mistStepToPlayer();
+    }
   }
   // Backstop for a trial mob that wall-following could not free: after
   // 8 s with no progress toward the player it mist-steps to a clear,

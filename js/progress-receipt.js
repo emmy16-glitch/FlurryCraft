@@ -17,7 +17,7 @@
 // Also the last-played marker: the world the player was actually in,
 // so Continue / Guided Adventure Demo resume THAT world instead of
 // whichever same-named demo has the freshest index date.
-import {xpToNext} from './adventure-core.js?v=21';
+import {xpToNext} from './adventure-core.js?v=22';
 
 export const PROGRESS_RECEIPT_PREFIX = 'vc_receipt_';
 export const LAST_PLAYED_KEY = 'vc_last_played_v1';
