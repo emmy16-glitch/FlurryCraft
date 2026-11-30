@@ -1,28 +1,29 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=20';
-import { World, CH, SEA } from './world.js?v=20';
-import { BIOME_NAMES } from './worldgen.js?v=20';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=20';
-import { Sound } from './audio.js?v=20';
-import { Player } from './player.js?v=20';
-import { UI } from './ui.js?v=20';
-import { Mob } from './mobs.js?v=20';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=20';
-import { Weather } from './weather.js?v=20';
-import { initTouch } from './touch.js?v=20';
-import { initFlurry } from './flurry.js?v=20';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=20';
-import { migratePlayerHealth } from './combat-progression.js?v=20';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=20';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=20';
-import { createTitleLens } from './title-lens.js?v=20';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=20';
-import { pickMobByRay } from './combat-targeting.js?v=20';
-import { cycleHotbarSelection } from './hotbar-select.js?v=20';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=20';
-import { writeProgressReceipt, readProgressReceipt, clearProgressReceipt, writeLastPlayed, readLastPlayed } from './progress-receipt.js?v=20';
-import { tourResumeStep } from './judge-tour-core.js?v=20';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=20';
+import * as B from './blocks.js?v=21';
+import { World, CH, SEA } from './world.js?v=21';
+import { BIOME_NAMES } from './worldgen.js?v=21';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=21';
+import { Sound } from './audio.js?v=21';
+import { Player } from './player.js?v=21';
+import { UI } from './ui.js?v=21';
+import { Mob } from './mobs.js?v=21';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=21';
+import { Weather } from './weather.js?v=21';
+import { initTouch } from './touch.js?v=21';
+import { initFlurry } from './flurry.js?v=21';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=21';
+import { migratePlayerHealth } from './combat-progression.js?v=21';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=21';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=21';
+import { createTitleLens } from './title-lens.js?v=21';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=21';
+import { pickMobByRay } from './combat-targeting.js?v=21';
+import { cycleHotbarSelection } from './hotbar-select.js?v=21';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=21';
+import { writeProgressReceipt, readProgressReceipt, clearProgressReceipt, writeLastPlayed, readLastPlayed } from './progress-receipt.js?v=21';
+import { simStepsFor } from './fixed-timestep.js?v=21';
+import { tourResumeStep } from './judge-tour-core.js?v=21';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=21';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -652,6 +653,24 @@ function saveGame(manual=false) {
   // (chapter + wave, or null), so it cannot throw — and both the data
   // build below and the manual-only trial-key write need the same value.
   const trialSnap = game.adventure?.trialSnapshot?.() || null;
+  // The progress receipt is written FIRST, before the data build, from
+  // the LIVE adventure state — not from the built save object. The
+  // round-20 live test reloaded to an older snapshot (XP 51 -> 35, 3
+  // kills -> 2) after trial kills with no manual save: the receipt used
+  // to be written after the data build, so a serialize() throw in the
+  // build returned early and the receipt was never written, leaving
+  // the reload to fall back to the last good world save. The receipt
+  // is a few dozen bytes and is the only thing that survives a failed
+  // world save, so it must never depend on the big save succeeding.
+  // Writing it first also makes the kill-time save (monsterDefeated)
+  // persist the kill even when the world write fails. See also
+  // game.persistProgressReceipt below, called directly on every kill
+  // so the receipt never waits for a save at all.
+  try {
+    const adv = game.adventure?.serialize?.() || {};
+    writeProgressReceipt(localStorage, currentId, {level: adv.level || 1, xp: adv.xp || 0, kills: adv.kills || 0,
+      shards: Number(player.countItem?.(B.FROST_SHARD) || 0)});
+  } catch {}
   let data;
   try {
     const edits = {}; for (const [k, m] of game.world.edits) { const a = []; for (const [i, v] of m) a.push(i, v); edits[k] = a; }
@@ -680,17 +699,11 @@ function saveGame(manual=false) {
   let worldOk = false;
   try { saveWorldSafely(localStorage,currentId,data); worldOk = true; }
   catch (e) { /* the receipt and the warning below still run */ }
-  // The progress receipt is written on EVERY save attempt, even a
-  // failed one: it is a few dozen bytes, so it lands when the big
-  // world save cannot, and on load it restores the progress the
-  // failed save carried (see js/progress-receipt.js). The last-played
-  // marker makes Continue / Guided Adventure Demo resume THIS world,
-  // not whichever same-named demo has the freshest index date.
-  try {
-    const adv = data.adventure || {};
-    writeProgressReceipt(localStorage, currentId, {level: adv.level || 1, xp: adv.xp || 0, kills: adv.kills || 0,
-      shards: Number(player.countItem?.(B.FROST_SHARD) || 0)});
-  } catch {}
+  // The last-played marker makes Continue / Guided Adventure Demo
+  // resume THIS world, not whichever same-named demo has the freshest
+  // index date. (The progress receipt is now written FIRST, before the
+  // data build — see the top of saveGame — so a build throw cannot
+  // leave it stale.)
   try { writeLastPlayed(localStorage, currentId); } catch {}
   if (worldOk) {
     // The trial-restart record lives in its own per-world key (see
@@ -722,6 +735,19 @@ function saveGame(manual=false) {
 }
 game.saveRewards=saveGame; // World-scoped local points use the normal validated world save.
 game.saveGame=saveGame; // In-game menus (More → Save World) save the same way.
+// Direct receipt write, callable from the adventure module on every
+// kill / trial completion (round 21): the receipt must land the moment
+// progress changes, not only when a (possibly failing) save runs. It
+// reads the live adventure state, so a data-build throw or a missed
+// autosave can never leave it stale; a no-world call is a no-op.
+game.persistProgressReceipt = () => {
+  if (!currentId) return;
+  try {
+    const adv = game.adventure?.serialize?.() || {};
+    writeProgressReceipt(localStorage, currentId, {level: adv.level || 1, xp: adv.xp || 0, kills: adv.kills || 0,
+      shards: Number(player.countItem?.(B.FROST_SHARD) || 0)});
+  } catch {}
+};
 setInterval(() => { if (game.state === 'play' && !player.dead) saveGame(); }, 30000);
 window.addEventListener('beforeunload', () => { if (game.state === 'play' && !player.dead) saveGame(); });
 document.addEventListener('visibilitychange', () => {
@@ -1031,6 +1057,12 @@ function frame(now) {
   requestAnimationFrame(frame);
   const elapsed=(now-last)/1000;last=now;
   const dt=Math.min(.05,Math.max(0,Number.isFinite(elapsed)?elapsed:0));
+  // Fixed-timestep substeps (round 21): dt above is clamped to 0.05 s,
+  // so below 20 fps the game ran slower than real time (0.25x at 5 fps
+  // — the round-20 live trial). Split the frame's real elapsed time
+  // into <=0.05 s substeps and run the simulation once per substep;
+  // rendering, camera, HUD and weather keep the clamped dt.
+  const { steps: simSteps, sdt, simElapsed } = simStepsFor(elapsed);
   // Do not render, adapt graphics or advance time for hidden tabs.
   if(document.visibilityState==='hidden'){fpsAcc=0;fpsN=0;return;}
   if(Number.isFinite(elapsed)&&elapsed>0&&elapsed<.5){fpsAcc+=elapsed;fpsN++;}
@@ -1077,7 +1109,12 @@ function frame(now) {
   // A queued click-attack is stale once a dialog, menu or death intervenes:
   // it must never fire as a surprise swing after the dialog closes.
   if (!active || ui.isOpen || player.dead) attackQueued = false;
-  game.time += dt; $('toasts').style.display = ui.isOpen ? 'none' : 'block';
+  // Game time tracks REAL elapsed time (capped 0.25 s/frame), not the
+  // clamped dt: the take-turns clock, trial timers and every dt-driven
+  // system read game.time, and at 5 fps the old `game.time += dt`
+  // advanced it at 0.25x — the round-20 live trial's 18-real-second
+  // hit spacing.
+  game.time += simElapsed; $('toasts').style.display = ui.isOpen ? 'none' : 'block';
   if (active) {
     const open = ui.isOpen || player.dead || quickMenuOpen;
     input.fwd = open ? 0 : (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0); input.strafe = open ? 0 : (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
@@ -1098,19 +1135,29 @@ function frame(now) {
     if (!open && (keys.ArrowLeft || keys.ArrowRight || keys.ArrowUp || keys.ArrowDown)) { player.yaw += ((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0)) * 2 * dt; player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch + ((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0)) * 1.6 * dt)); }
     if (!open && game.touch) { const T = game.touch; input.attackPressed=!!T.attackPressed||input.attackPressed;T.attackPressed=false; input.fwd = Math.max(-1, Math.min(1, input.fwd + T.fwd)); input.strafe = Math.max(-1, Math.min(1, input.strafe + T.strafe)); input.jump = input.jump || T.jump; input.sneak = input.sneak || T.sneak; input.sprint = input.sprint || T.sprint; input.left = input.left || T.left; input.right = input.right || T.right; input.rightPressed = input.rightPressed || T.rightPressed; input.guard = input.guard || T.guard; T.rightPressed = false; }
     if (game.force) Object.assign(input, game.force);
-    const beforeTravelX=player.x,beforeTravelZ=player.z;
-    player.update(dt, input); player.updateInteraction(dt, input);
-    // Sample genuine physics-resolved on-foot movement; never credit flying,
-    // teleports, tab stalls or a world change. Core travel-step checks bound
-    // each segment. Reward writes are batched to avoid work on every frame.
-    if(!open&&!player.creative&&!player.dead&&!player.flying&&
-       !player.inWater&&Math.abs(input.fwd)+Math.abs(input.strafe)>.12){
-      game.rewards?.recordTravel?.(
-        Math.hypot(player.x-beforeTravelX,player.z-beforeTravelZ),dt);
-    }
     // world time
     game.env.tod = 0.25; // Temporarily lock clear daytime in Survival and Creative.
-    w.processFalls();
+    // Fixed-timestep substeps (round 21): run the player simulation
+    // once per substep so movement, invulnerability, regen and the mob
+    // fight advance in real time at low fps. The input is sampled once
+    // per frame; one-shot edges (attackPressed, rightPressed) fire only
+    // on the first substep so a click cannot swing or place once per
+    // substep. Travel is recorded per substep so the distance is the
+    // physics-resolved movement of that substep.
+    for (let s = 0; s < simSteps; s++) {
+      const stepInput = s === 0 ? input : { ...input, attackPressed: false, rightPressed: false };
+      const beforeTravelX=player.x,beforeTravelZ=player.z;
+      player.update(sdt, stepInput); player.updateInteraction(sdt, stepInput);
+      // Sample genuine physics-resolved on-foot movement; never credit flying,
+      // teleports, tab stalls or a world change. Core travel-step checks bound
+      // each segment. Reward writes are batched to avoid work on every frame.
+      if(!open&&!player.creative&&!player.dead&&!player.flying&&
+         !player.inWater&&Math.abs(input.fwd)+Math.abs(input.strafe)>.12){
+        game.rewards?.recordTravel?.(
+          Math.hypot(player.x-beforeTravelX,player.z-beforeTravelZ),sdt);
+      }
+      w.processFalls();
+    }
   }
   w.maxGen = 1; w.maxMesh = 2;
   if (game.touchEl) game.touchEl.style.display = (!ui.isOpen && !game.paused && !player.dead) ? 'block' : 'none';
@@ -1142,11 +1189,16 @@ function frame(now) {
   if (combatActive) {
     // entities — frozen while any menu or panel is open, so a monster can
     // never hit a player who cannot fight back (see combatActive above).
-    for (const m of game.mobs) { if (Math.hypot(m.x - player.x, m.z - player.z) > 110) m.remove(); else m.update(dt); }
+    // Fixed-timestep substeps (round 21): the mob fight — chase, windup,
+    // orbit, mist-step, take-turns — runs once per substep so it advances
+    // in real time at low fps instead of 0.25x at 5 fps.
+    for (let s = 0; s < simSteps; s++) {
+    for (const m of game.mobs) { if (Math.hypot(m.x - player.x, m.z - player.z) > 110) m.remove(); else m.update(sdt); }
     game.mobs = game.mobs.filter((m) => !m.dead);
     for (let i = 0; i < game.mobs.length; i++) { const a = game.mobs[i]; if (a.deadT > 0) continue; for (let j = i + 1; j < game.mobs.length; j++) { const b2 = game.mobs[j]; if (b2.deadT > 0 || Math.abs(a.y - b2.y) > 1.2) continue; const dx = b2.x - a.x, dz = b2.z - a.z, r = a.hw + b2.hw, d2 = dx * dx + dz * dz; if (d2 < r * r && d2 > 1e-6) { const d = Math.sqrt(d2), push = (r - d) * 0.5; const nx = dx / d * push, nz = dz / d * push; if (!w.collides(a.x - nx, a.y, a.z - nz, a.hw, a.h)) { a.x -= nx; a.z -= nz; } if (!w.collides(b2.x + nx, b2.y, b2.z + nz, b2.hw, b2.h)) { b2.x += nx; b2.z += nz; } } } }
-    for (const e of game.projectiles) e.update(dt); game.projectiles = game.projectiles.filter((e) => !e.dead);
-    spawnT -= dt; if (spawnT <= 0) { spawnT = 2.6; trySpawnHostile(); if (game.env.day > 0.8) for (const m of game.mobs) if (!m.sp.passive && m.sp.creeper && Math.random() < 0.05 && Math.hypot(m.x - player.x, m.z - player.z) > 30) m.remove(); }
+    for (const e of game.projectiles) e.update(sdt); game.projectiles = game.projectiles.filter((e) => !e.dead);
+    spawnT -= sdt; if (spawnT <= 0) { spawnT = 2.6; trySpawnHostile(); if (game.env.day > 0.8) for (const m of game.mobs) if (!m.sp.passive && m.sp.creeper && Math.random() < 0.05 && Math.hypot(m.x - player.x, m.z - player.z) > 30) m.remove(); }
+    }
   }
   else {
     // A windup frozen mid-swing must not resume the moment the menu
@@ -1160,15 +1212,22 @@ function frame(now) {
     for (const m of game.mobs) m.update(dt);
   }
   if (active) {
-    for (const e of game.items) e.update(dt); game.items = game.items.filter((e) => !e.dead);
-    for (const e of game.falling) e.update(dt); game.falling = game.falling.filter((e) => !e.dead);
+    // Fixed-timestep substeps (round 21): items, falling blocks, crops
+    // and furnaces advance in real time at low fps, like the player
+    // and the mobs above. Torch embers and particles are visual, but
+    // their spawn rates are per-second, so substepping keeps the same
+    // total rate.
+    for (let s = 0; s < simSteps; s++) {
+    for (const e of game.items) e.update(sdt); game.items = game.items.filter((e) => !e.dead);
+    for (const e of game.falling) e.update(sdt); game.falling = game.falling.filter((e) => !e.dead);
     if (player.y < 16 && !player.dead) game.achieve('depth');
-    cropT -= dt; if (cropT <= 0) { cropT = 1; for (const c of w.crops.values()) { if (!w.loaded(c[0], c[2])) continue; const b = w.getBlock(c[0], c[1], c[2]); if (b >= B.WHEAT_1 && b < B.WHEAT_4) { let wet = false; for (let dz = -4; dz <= 4 && !wet; dz++) for (let dx = -4; dx <= 4 && !wet; dx++) if (w.getBlock(c[0] + dx, c[1] - 1, c[2] + dz) === B.WATER) wet = true; if (Math.random() < (wet ? 0.09 : 0.03)) w.setBlock(c[0], c[1], c[2], b + 1); } } }
-    ui.tickFurnaces(dt);
+    cropT -= sdt; if (cropT <= 0) { cropT = 1; for (const c of w.crops.values()) { if (!w.loaded(c[0], c[2])) continue; const b = w.getBlock(c[0], c[1], c[2]); if (b >= B.WHEAT_1 && b < B.WHEAT_4) { let wet = false; for (let dz = -4; dz <= 4 && !wet; dz++) for (let dx = -4; dx <= 4 && !wet; dx++) if (w.getBlock(c[0] + dx, c[1] - 1, c[2] + dz) === B.WATER) wet = true; if (Math.random() < (wet ? 0.09 : 0.03)) w.setBlock(c[0], c[1], c[2], b + 1); } } }
+    ui.tickFurnaces(sdt);
     // torch embers + flicker
-    for (const t of w.torches.values()) { if (Math.abs(t[0] - player.x) > 24 || Math.abs(t[2] - player.z) > 24) continue; if (Math.random() < dt * 30) particles.spawn(t[0] + 0.5 + (Math.random() - 0.5) * 0.08, t[1] + 0.84, t[2] + 0.5 + (Math.random() - 0.5) * 0.08, 0, 0.25, 0, Math.random() < 0.5 ? [255, 210, 80] : [255, 150, 30], 0.07, 0.16, 0); }
-    for (const t of w.torches.values()) { if (Math.abs(t[0] - player.x) > 24 || Math.abs(t[2] - player.z) > 24) continue; if (Math.random() < dt * 9) particles.spawn(t[0] + 0.5 + (Math.random() - 0.5) * 0.12, t[1] + 0.8, t[2] + 0.5 + (Math.random() - 0.5) * 0.12, (Math.random() - 0.5) * 0.3, 0.7 + Math.random() * 0.8, (Math.random() - 0.5) * 0.3, Math.random() < 0.6 ? [255, 190, 60] : [255, 110, 30], 0.045, 0.5 + Math.random() * 0.5, -0.5); }
-    particles.update(dt, w, (x, y, z) => game.lightAt(x, y, z));
+    for (const t of w.torches.values()) { if (Math.abs(t[0] - player.x) > 24 || Math.abs(t[2] - player.z) > 24) continue; if (Math.random() < sdt * 30) particles.spawn(t[0] + 0.5 + (Math.random() - 0.5) * 0.08, t[1] + 0.84, t[2] + 0.5 + (Math.random() - 0.5) * 0.08, 0, 0.25, 0, Math.random() < 0.5 ? [255, 210, 80] : [255, 150, 30], 0.07, 0.16, 0); }
+    for (const t of w.torches.values()) { if (Math.abs(t[0] - player.x) > 24 || Math.abs(t[2] - player.z) > 24) continue; if (Math.random() < sdt * 9) particles.spawn(t[0] + 0.5 + (Math.random() - 0.5) * 0.12, t[1] + 0.8, t[2] + 0.5 + (Math.random() - 0.5) * 0.12, (Math.random() - 0.5) * 0.3, 0.7 + Math.random() * 0.8, (Math.random() - 0.5) * 0.3, Math.random() < 0.6 ? [255, 190, 60] : [255, 110, 30], 0.045, 0.5 + Math.random() * 0.5, -0.5); }
+    particles.update(sdt, w, (x, y, z) => game.lightAt(x, y, z));
+    }
   }
   // ---- environment
   if (active) weather.update(dt, camera, player, w, sound); game.raining = weather.raining;

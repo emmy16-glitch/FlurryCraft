@@ -1,6 +1,6 @@
 # FlurryCraft — Full World Backup & Recovery
 
-Updated 18 November 2026. Source implementation on `main`; real Android/Chrome and GitHub Pages QA still needed.
+Updated 18 November 2026 (status note 30 November 2026). Source implementation on `main`; the GitHub Pages site has since been verified live through round 20 (`main.js?v=20`). Real Android/Chrome QA still needed.
 
 ## What this protects
 

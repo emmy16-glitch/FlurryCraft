@@ -115,13 +115,13 @@ test('combat freezes while any interface is open (pause, modal, quick menu, dial
   assert.match(main, /const combatActive = active && !ui\.isOpen && !quickMenuOpen && !game\.tourActive && !player\.dead;/,
     'mob updates are gated on paused/modal/dialog/quick-menu');
   const combatBlock = main.indexOf('if (combatActive)');
-  const mobLoop = main.indexOf('m.update(dt)', combatBlock);
+  const mobLoop = main.indexOf('m.update(sdt)', combatBlock);
   const itemBlock = main.indexOf('for (const e of game.items)', combatBlock);
   assert.ok(combatBlock > 0 && mobLoop > combatBlock && itemBlock > mobLoop,
     'the mob loop runs under combatActive, before the (still live) item loop');
-  assert.match(main, /spawnT -= dt; if \(spawnT <= 0\) \{ spawnT = 2\.6; trySpawnHostile\(\);/,
+  assert.match(main, /spawnT -= sdt; if \(spawnT <= 0\) \{ spawnT = 2\.6; trySpawnHostile\(\);/,
     'hostile spawning still ticks');
-  assert.ok(main.indexOf('spawnT -= dt', combatBlock) > combatBlock,
+  assert.ok(main.indexOf('spawnT -= sdt', combatBlock) > combatBlock,
     'spawning is also inside the combatActive block');
 });
 
@@ -313,15 +313,15 @@ test('round 6 fixes are still wired: tour auto-save, calm drag, trial labels, sl
 });
 
 // --- Cache-bust ------------------------------------------------------------
-test('every game import is cache-busted at ?v=20', () => {
+test('every game import is cache-busted at ?v=21', () => {
   const html = read('index.html');
-  assert.match(html, /js\/main\.js\?v=20/, 'the entry module is ?v=20');
+  assert.match(html, /js\/main\.js\?v=21/, 'the entry module is ?v=21');
   assert.doesNotMatch(html, /\?v=7/, 'no ?v=7 left in the page');
   for (const f of ['js/main.js', 'js/flurry.js', 'js/player.js', 'js/mobs.js',
     'js/adventure.js', 'js/explorer-map.js', 'js/explorer-map-core.js',
     'js/combat-targeting.js', 'js/hotbar-select.js']) {
     assert.doesNotMatch(read(f), /\?v=7/, f + ' has no stale ?v=7 import');
   }
-  assert.match(read('js/main.js'), /combat-targeting\.js\?v=20/, 'the new pick import is ?v=20');
-  assert.match(read('js/flurry.js'), /hotbar-select\.js\?v=20/, 'the new hotbar import is ?v=20');
+  assert.match(read('js/main.js'), /combat-targeting\.js\?v=21/, 'the new pick import is ?v=21');
+  assert.match(read('js/flurry.js'), /hotbar-select\.js\?v=21/, 'the new hotbar import is ?v=21');
 });

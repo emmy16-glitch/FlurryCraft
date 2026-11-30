@@ -1,9 +1,9 @@
 // Fog-of-war exploration scanner. Reads only chunks already loaded by the
 // game and existing live mobs; it never generates terrain or grants rewards.
-import * as B from './blocks.js?v=20';
+import * as B from './blocks.js?v=21';
 import {safeWorldExploration,recordWorldDiscovery,worldDiscoveryStats,
   discoveredWorldPlaces,scanCaveEntrances,scanGeneratedLoot,
-  scanMonsterTerritories} from './world-exploration-core.js?v=20';
+  scanMonsterTerritories} from './world-exploration-core.js?v=21';
 
 export function initWorldExploration({game,notify}){
   let state=safeWorldExploration(null),world=null,tick=0;

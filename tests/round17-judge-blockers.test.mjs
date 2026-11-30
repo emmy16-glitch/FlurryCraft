@@ -664,7 +664,7 @@ test('issue 5 — the minimap label follows the live trial target, not only an a
 });
 
 // --- Cache bust -----------------------------------------------------------------
-test('cache bust — every ?v pin is ?v=20 after round 19', () => {
+test('cache bust — every ?v pin is ?v=21 after round 19', () => {
   const v16 = (html.match(/\?v=16/g) || []).length;
   assert.equal(v16, 0, '?v=16 pins left in index.html: ' + v16);
   const jsSrc = readdirSync('js').filter(f => f.endsWith('.js'))
@@ -672,6 +672,6 @@ test('cache bust — every ?v pin is ?v=20 after round 19', () => {
   assert.equal((jsSrc.match(/\?v=16/g) || []).length, 0, '?v=16 pins left in js/*.js');
   // index.html carries only 2 script tags; the 114 remaining pins live
   // in the js/* imports, so count both.
-  assert.ok((html.match(/\?v=20/g) || []).length >= 1, 'index.html carries ?v=20 pins');
-  assert.ok((jsSrc.match(/\?v=20/g) || []).length >= 100, 'js/*.js carries ?v=20 pins');
+  assert.ok((html.match(/\?v=21/g) || []).length >= 1, 'index.html carries ?v=21 pins');
+  assert.ok((jsSrc.match(/\?v=21/g) || []).length >= 100, 'js/*.js carries ?v=21 pins');
 });

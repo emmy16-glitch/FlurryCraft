@@ -4,7 +4,7 @@ This draft must be checked against the actual deployed game before you submit.
 Never claim an NFT sale, Walrus upload, crypto payout, or winning result that
 has not been independently demonstrated.
 
-**Status — 28 November 2026 (verified run, after user go-ahead):** `npm install` ok (59 packages); `npm test` 232 pass / 0 fail; `npm run check:sui` ok — SUI PACKAGE: UNPUBLISHED, read-only wallet inspector only; `npm run test:chain` 2 pass / 0 fail; `npm run build:chain` ok — `dist/sui-bridge.js` 390.5 KB. Sui CLI testnet-v1.85.1 installed from the official MystenLabs prebuilt release (suiup installer failed with HTTP 403). `sui move build` exit 0 (warnings only: duplicate/unused aliases, self-transfer lints); `sui move test` 8 pass / 0 fail, including the new `seller_cannot_buy_own_listing` test for the self-purchase fix (`ESelfPurchase`, abort 8). Walrus Testnet live upload FAILED again on 28 Nov (second attempt): publisher returned HTTP 500, "could not find WAL coins with sufficient balance" (publisher-side, not a repo code bug); no blob ID / SHA-256 recorded, no live upload claimed. Live site loads as page text only; interactive play, mobile viewport and Android QA not verified. Demo video: not recorded yet — see `docs/DEMO_VIDEO_SCRIPT.md`. Project logo: `assets/flurrycraft-logo-1024.png` (1024×1024, exported from `assets/flurrycraft-brand.svg`, verified visually). Package ID: leave blank. No live NFT trading, crypto payouts, or winning result claimed.
+**Status — 30 November 2026 (round 20, commit `1ea9fc5e`, live site verified serving `main.js?v=20`):** `npm test` **517 pass / 0 fail** locally (506 baseline + 11 new round-20 tests in `tests/round20-judge-blockers.test.mjs`); `npm run check:sui` ok — SUI PACKAGE: UNPUBLISHED, read-only wallet inspector only; `npm run test:chain` 2 pass / 0 fail; `npm run build:chain` ok — `dist/sui-bridge.js` 390.5 KB. Sui CLI testnet-v1.85.1; `sui move build` exit 0; `sui move test` **8 pass / 0 fail**, including `seller_cannot_buy_own_listing` (self-purchase fix, `ESelfPurchase`, abort 8). Walrus Testnet live upload FAILED 28 Nov: publisher returned HTTP 500, "could not find WAL coins with sufficient balance" (publisher-side, not a repo code bug); no blob ID / SHA-256 recorded, no live upload claimed. **Round 20 live re-test (57 min at `?v=20`, 30 Nov): trial engagement front-facing STILL FAILS live — fifth round in a row** (mobs end up behind the central pillar/wall, hits ~10–20 s apart, second mob never engages). **NEW regression: reload keeps progress FAILS without a manual save** — XP/creatures/shards/HP revert to an older snapshot unless the player uses Save World first (manual Save World is exact). Death-screen tests were blocked — standing still cannot die because health regen outpaces damage. Everything else passed live: HP bar tracks the hit mob (13→9→5→1), demo kill twice, Protected pills on both paths, Lofi dialog, minimap/navigation, X flight toggle, Q keeps the sword, HUD survives Return to Spawn. **A round 21 fix has started automatically for the trial-engagement failure and the reload regression — do NOT submit until round 21 lands and is re-tested live.** Demo video: in production separately (live gameplay recording + edit) — see `docs/DEMO_VIDEO_SCRIPT.md`; no YouTube link yet, do not invent one. Project logo: `assets/flurrycraft-logo-1024.png` (1024×1024, exported from `assets/flurrycraft-brand.svg`, verified visually) — local only, not pushed to GitHub (binary). Package ID: leave blank. No live NFT trading, crypto payouts, or winning result claimed.
 
 ## Competition and verified checklist
 
@@ -49,7 +49,7 @@ without a wallet; blockchain features are optional and clearly labelled.
 - Developer guide: docs/SUI_TESTNET.md
 - Walrus guide: docs/CLAY_SUI_STACK_READINESS.md
 - Rewards transparency: docs/REWARDS_HUB.md
-- Demo video: **RECORD AND UPLOAD ACTUAL GAMEPLAY; INSERT LINK** — script in `docs/DEMO_VIDEO_SCRIPT.md`, not recorded yet
+- Demo video: **IN PRODUCTION SEPARATELY** (live gameplay recording + edit) — script in `docs/DEMO_VIDEO_SCRIPT.md`; no YouTube link yet, do not invent one. Insert the link here when it is uploaded.
 - Project logo: `assets/flurrycraft-logo-1024.png` (1024×1024, exported from `assets/flurrycraft-brand.svg`, verified visually)
 - Package ID: **LEAVE BLANK** until published on Sui Testnet and independently verified.
 
@@ -65,8 +65,8 @@ Record real interaction and trim idle/loading time in your editor.
 | 1:05–1:45 | **Menu → Winter Adventure**, actual XP/chapter overview and a dungeon entrance, if accessible | “There are four progressive dungeon chapters with enemy AI and loot. I won't pretend to have cleared a chapter in this new save.” |
 | 1:45–2:25 | Open Blocks, place building pieces, use Walls & Floors, show a real reusable saved blueprint | “Building is the second pillar: create, reuse, preview and save custom structures.” |
 | 2:25–2:55 | Open Rewards Hub and show real missions, local point claim if earned | “Missions and milestones are playable. Local Flurry Points are not cryptocurrency.” |
-| 2:55–3:30 | My Builds, saved designs, Walrus Testnet share/import receipt if a real endpoint works | “Walrus adds opt-in public storage; hashes detect unexpected changes. I only describe successful uploads if the live request really succeeds.” |
-| 3:30–4:00 | Sui Testnet UI, GitHub Move contract/tests; display verified package ID **only if deployed** | “Our Move NFT escrow contract compiles and tests. NFT trading requires the real verified Testnet deployment; no fake mint or sale is shown.” |
+| 2:55–3:30 | My Builds, saved designs; show the Walrus share UI only — a live Walrus upload FAILED on 28 Nov (publisher out of WAL coins), so do NOT show or claim a successful upload unless a retry really succeeds | “Walrus adds opt-in public storage; hashes detect unexpected changes. I only describe successful uploads if the live request really succeeds.” |
+| 3:30–4:00 | **The NFT / selling walkthrough:** build a small structure in Creator Studio, save it as a blueprint, then open **More → Sui Testnet** and walk the marketplace UI end to end — Explore, My NFTs and Create tabs, the mint/list/buy review screens and the read-only wallet check. Then show the Move contract and its 8 passing tests on GitHub. Say plainly that minting, listing and buying are DISABLED until the package is published on Testnet and a verified Package ID is configured — show the NOT LIVE status, never stage a fake sale. | “Here is how selling works: you build, save a blueprint, and list it as an NFT in the marketplace. The contract compiles and its 8 tests pass. Trading unlocks once the package is published on Testnet — no fake mint or sale is shown.” |
 
 If a wallet is unavailable, **don't stall** the video. Demonstrate the
 working game and verifiable source/tests. The organizers mark a Package ID
@@ -92,10 +92,11 @@ two-wallet mint/list/buy/cancel walkthrough strengthens the entry when available
 - [ ] Test all six guided-tour steps and close / reopen behavior.
 - [ ] Verify keyboard, touch look/attack, block placement and sound.
 - [ ] Check dungeon entrance, combat damage, death and respawn in Survival.
-- [ ] Save, reload, export backup and restore without losing original world.
-- [ ] Capture a **real** 3–5 minute video without fake transactions or fake claims.
-- [ ] Provide square logo PNG/JPG and a clear thumbnail.
-- [ ] Verify Walrus Testnet upload and import receipt with live endpoint if demonstrated.
+- [ ] Save, reload, export backup and restore without losing original world. **Round 20 found a regression: reload WITHOUT a manual Save World reverts XP/creatures/shards/HP to an older snapshot; manual Save World is exact. Verify the round 21 fix live before submitting.**
+- [ ] Capture a **real** 3–5 minute video without fake transactions or fake claims. Include the NFT/selling walkthrough (build → save blueprint → marketplace UI → Move source/tests) and say plainly that trading is disabled until the package is published.
+- [ ] Provide square logo PNG/JPG and a clear thumbnail. Logo file is local only (`assets/flurrycraft-logo-1024.png`) — upload it to the form directly; it is not on GitHub.
+- [ ] Verify Walrus Testnet upload and import receipt with live endpoint if demonstrated. **Live upload FAILED 28 Nov (publisher out of WAL coins); do not claim one unless a retry really succeeds.**
+- [ ] **Do NOT submit until round 21 has landed and been re-tested live** (trial engagement + reload regression).
 - [ ] Publish Move with the owner's wallet only; verify source on Sui Testnet.
 - [ ] If published, record exact package ID and live explorer proof, test two wallets.
 - [ ] Do not claim local Flurry Points are valuable or redeemable.

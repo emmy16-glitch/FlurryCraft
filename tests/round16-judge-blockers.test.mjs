@@ -526,14 +526,14 @@ test('issue 3 — regen resumes in a trial once the fight has been over for 20 s
   assert.ok(p.health >= 23, 'once 20 s have passed with no damage, regen resumes in the trial, HP ' + p.health);
 });
 
-// --- Cache-bust ?v=20 ---
-test('round-16 imports are cache-busted at ?v=20', () => {
-  assert.match(html, /js\/main\.js\?v=20/, 'the entry module is ?v=20');
+// --- Cache-bust ?v=21 ---
+test('round-16 imports are cache-busted at ?v=21', () => {
+  assert.match(html, /js\/main\.js\?v=21/, 'the entry module is ?v=21');
   assert.doesNotMatch(html, /\?v=15/, 'no ?v=15 left in the page');
-  assert.match(mobsSrc, /from '\.\/blocks\.js\?v=20'/, 'the mobs blocks import is ?v=20');
-  assert.match(playerSrc, /from '\.\/blocks\.js\?v=20'/, 'the player blocks import is ?v=20');
-  assert.match(adventureSrc, /from '\.\/frost-dungeon\.js\?v=20'/, 'the adventure frost-dungeon import is ?v=20');
-  assert.match(flurrySrc, /from '\.\/demo-frostling\.js\?v=20'/, 'the flurry demo-frostling import is ?v=20');
+  assert.match(mobsSrc, /from '\.\/blocks\.js\?v=21'/, 'the mobs blocks import is ?v=21');
+  assert.match(playerSrc, /from '\.\/blocks\.js\?v=21'/, 'the player blocks import is ?v=21');
+  assert.match(adventureSrc, /from '\.\/frost-dungeon\.js\?v=21'/, 'the adventure frost-dungeon import is ?v=21');
+  assert.match(flurrySrc, /from '\.\/demo-frostling\.js\?v=21'/, 'the flurry demo-frostling import is ?v=21');
   assert.doesNotMatch(mobsSrc, /\?v=15/, 'mobs.js has no stale ?v=15 import');
   assert.doesNotMatch(playerSrc, /\?v=15/, 'player.js has no stale ?v=15 import');
   assert.doesNotMatch(adventureSrc, /\?v=15/, 'adventure.js has no stale ?v=15 import');

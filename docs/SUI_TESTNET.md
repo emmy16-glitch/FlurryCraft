@@ -4,7 +4,7 @@
 
 ## Implemented
 
-- Move source: move/flurrycraft/sources/market.move — Blueprint NFT containing real voxel geometry, onchain SHA2-256, mint, shared escrow listing, seller cancellation and atomic exact-price Testnet SUI purchase. Seven Move scenario tests cover successful transfers and invalid actions. Pinned Testnet CLI tests run in .github/workflows/move-validation.yml.
+- Move source: move/flurrycraft/sources/market.move — Blueprint NFT containing real voxel geometry, onchain SHA2-256, mint, shared escrow listing, seller cancellation and atomic exact-price Testnet SUI purchase. Eight Move scenario tests cover successful transfers and invalid actions, including the self-purchase fix (`seller_cannot_buy_own_listing`, `ESelfPurchase`, abort 8). Pinned Testnet CLI tests run in .github/workflows/move-validation.yml.
 - Browser: js/sui-bridge.js — official @mysten/sui v2 and @mysten/dapp-kit-core wallet-standard integration, dynamically bundled for GitHub Pages.
 - UI: Menu → Sui Testnet or My Builds → More options → NFT Testnet. Three clean tabs for Explore, My NFTs and Create. Verified escrowed voxel geometry is previewable before buying; mint/list/buy/cancel use review screens and explicit wallet approval. Owned buildings are checked again before installation.
 - JS safety: invalid block rejection, max 24KB canonical geometry payload, deterministic hash, integer MIST price conversion, onchain escrow integrity checks, and mandatory wallet approval for transactions. The configured package's Move ABI is checked on Testnet and the client waits for transaction indexing before ownership refresh.
@@ -54,7 +54,7 @@ Normal gameplay and **Menu → Adventure → ✦ Rewards Hub** do not require us
 
 ## Before real Testnet transactions are possible
 
-The Move contract has **NOT** been compiled with a Sui CLI, audited or published. SUI_PACKAGE_ID is intentionally empty. No NFT has been minted or sold by this implementation. Do NOT claim the Testnet feature is operational until verified.
+The Move contract has been compiled and tested with Sui CLI testnet-v1.85.1 (28 Nov 2026: `sui move build` exit 0, `sui move test` 8 pass / 0 fail). It has NOT been audited or published. SUI_PACKAGE_ID is intentionally empty. No NFT has been minted or sold by this implementation. Do NOT claim the Testnet feature is operational until verified.
 
 Follow the official Sui docs:
 https://docs.sui.io/develop/publish-upgrade-packages
@@ -96,4 +96,4 @@ Do not paste recovery phrases, seed phrases, private keys or other sensitive wal
 - Ownership checks are refreshed before installing, but edits already placed in local worlds remain even if a token is later sold.
 - Event-based marketplace discovery only covers recent event history; a complete live product needs an indexer. It is not production-ready.
 - Local browser world files and blueprints are not synchronized to cloud. Back them up.
-- Move code, contracts and Android wallet interactions are not yet end-to-end or independently audited. Sui CLI was not available in the assistant's runtime.
+- Move code, contracts and Android wallet interactions are not yet end-to-end or independently audited. Sui CLI testnet-v1.85.1 is installed in the assistant's runtime (from the official MystenLabs prebuilt release, 28 Nov 2026).

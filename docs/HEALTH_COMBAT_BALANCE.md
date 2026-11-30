@@ -1,6 +1,6 @@
 # FlurryCraft — Survival Health & Combat Balance (18 November 2026)
 
-**Status:** Source-code implementation committed to `main`. Simulated JavaScript integration/pure-logic checks passed; GitHub Actions `npm test`, real phone/WebGL visual QA and human difficulty playtests must still be checked.
+**Status — 30 November 2026 (round 20):** Source-code implementation committed to `main`. Local `npm test`: **517 pass / 0 fail**. Live browser re-tests run after every round; round 20 (57 min at `?v=20`, 30 Nov) passed the HP-bar check (13→9→5→1 on the hit mob) and the demo kill, but **trial engagement front-facing still fails live — fifth round in a row** (mobs behind the pillar/wall, hits ~10–20 s apart), and **death-screen verification is blocked live** because standing still cannot die (health regen ~+1/15 s outpaces hits of ~-1/10–20 s, HP stalls at 20–24). A round 21 fix is in progress. Real phone/WebGL visual QA and human difficulty playtests must still be checked.
 
 ## Player HP grows with level
 

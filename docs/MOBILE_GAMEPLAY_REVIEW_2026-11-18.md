@@ -23,11 +23,11 @@ Survival players may spend 2 Frost Shards to restore up to 6 HP, with a 12-secon
 2. Resume an existing Survival save and verify the LV pill and new HP/Food panel do not cover the map or attack controls.
 3. Equip a sword; approach a Frostling. Confirm the mobile action switches between MINE and ATTACK while aiming at terrain or a creature.
 4. Fight near an old and a newly loaded spruce tree; note that procedural foliage may regenerate differently, while edits and player-built blocks should remain.
-5. Gather at least 2 Frost Shards, lose health, press HEAL. Expect +6 HP (up to 20), 2 shards removed, and a 12-second cooldown.
+5. Gather at least 2 Frost Shards, lose health, press HEAL. Expect +6 HP (up to the level-scaled max — 24 at Level 1), 2 shards removed, and a 12-second cooldown.
 6. Open Winter Adventure and confirm the recovery button reflects the same resources and cooldown.
 7. Fight at night and check screen visibility, player damage flashes, and whether the camera can still track attacking enemies.
 8. Enter Frost Ruins and clear all three chambers; verify progress, loot, and Winter Ward protection. Save, quit, and reload.
 
 ## Verification status
 
-JavaScript syntax, recovery rule checks, canopy headroom and a mock gameplay recovery interaction were checked during implementation. Full browser/WebGL and physical-device QA, and the post-push GitHub Pages workflow result, remain **unverified** until tested externally. The game remains pre-alpha.
+JavaScript syntax, recovery rule checks, canopy headroom and a mock gameplay recovery interaction were checked during implementation. The GitHub Pages site has since been verified live through round 20 (`main.js?v=20`, 30 Nov 2026), with live browser re-tests after every round. Full browser/WebGL and physical-device QA remain **unverified** until tested externally. The game remains pre-alpha.
