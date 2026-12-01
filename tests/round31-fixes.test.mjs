@@ -37,6 +37,13 @@
 //   counts dot > 0.7. Post-fix the same repro shows both CENTRAL at
 //   15 s AND 29-31 s on all 5 seeds, both yaws, and the forced flank
 //   (m1 settles at dot 0.72-0.99, distinct from m0 at ~0.99).
+//   Round 32 raised the definition to the SCREEN number (dot >= 0.9;
+//   orbit 0.93 with margin) after the round-31 LIVE re-test showed
+//   the second Frostling still parked at the right screen edge (dot
+//   0.72-0.76) for 60 s — 0.7 is 45° off-axis and the orbit parked
+//   there, so the manager kept refreshing seenAt. The round-31 repro
+//   measured dot > 0.7 and passed tautologically; round 32 measures
+//   screen position. See tests/round32-fixes.test.mjs.
 //
 // Bug 2 (minimap vs nav pill vs screen-reader FAILED — same-DOM-view
 // disagreements): run 1/2 entry — minimap and nav pill 1 block Right,
@@ -144,12 +151,15 @@ globalThis.requestAnimationFrame = () => 0;
 // game.realTime by the frame's real elapsed time — exactly as main.js
 // frame() does. The manager runs once per frame, as adventure.update()
 // calls it. Front status is sampled every real second and judged by
-// the CENTRAL front (dist < 2.5, dot > 0.7, clear melee LOS): the
-// live discriminator wants the mob visibly in front, not at the
-// screen edge (dot 0.5 is 60° off-axis, outside the ~56°
-// horizontal half-FOV). The LOOSE front (dot > 0.3) is measured too:
-// the pre-fix code passed the loose test on every seed while failing
-// the central one — that gap IS the bug.
+// the CENTRAL front (dist < 2.5, dot >= 0.9, fully visible on
+// screen): the live discriminator wants the mob visibly in front,
+// not at the screen edge (dot 0.5 is 60° off-axis, outside the ~56°
+// horizontal half-FOV). Round 32 raised the line from dot > 0.7
+// (45° — the orbit parked there live) to the screen number 0.9,
+// and the window rule from every-sample to at-least-one-plus-no-edge
+// (see the return below). The LOOSE front (dot > 0.3) is measured
+// too: the pre-fix code passed the loose test on every seed while
+// failing the central one — that gap IS the bug.
 function doorFight({seedStr = 'CLAY-LOFI-ADVENTURE', yaw = -1.429, seconds = 60, fps = 1.5, flank = false, hp = 24} = {}) {
   const seed = [...seedStr].reduce((a, c) => (Math.imul(a, 31) + c.charCodeAt(0)) | 0, 7);
   const scene = new THREE.Scene();
@@ -204,13 +214,27 @@ function doorFight({seedStr = 'CLAY-LOFI-ADVENTURE', yaw = -1.429, seconds = 60,
   game.mobs = mobs;
   const mgr = createTrialFrontManager();
   const fwdX = -Math.sin(p.yaw), fwdZ = -Math.cos(p.yaw);
+  // SCREEN projection (round 32, ported here — the round-31 repro
+  // measured dot > 0.7 and passed tautologically while the mob sat
+  // at the screen edge live; this one measures the screen). 75°
+  // vertical FOV, 1919x998 viewport (aspect 1.923) -> horizontal
+  // half-angle atan(tan(37.5°) * 1.923) ≈ 55.9°, dot ~0.56 at the
+  // screen edge. fullyVisible is a pure screen measurement (the
+  // mob's 0.6-wide body fits inside the horizontal FOV), NOT melee
+  // LOS — the swing line flickers on floor steps while the mob is
+  // visibly in front. The CENTRAL front is dot >= 0.9 (25.8°
+  // off-axis, 33% across the half-width).
+  const HALF_H = Math.atan(Math.tan(37.5 * Math.PI / 180) * (1919 / 998));
   const frontAt = (m) => {
     const d = Math.hypot(m.x - p.x, m.z - p.z);
     const dot = d > 1e-6 ? ((m.x - p.x) * fwdX + (m.z - p.z) * fwdZ) / d : 0;
     const los = m.hasMeleeLOS(p);
-    return {d: +d.toFixed(2), dot: +dot.toFixed(2), los,
+    const ang = Math.acos(Math.max(-1, Math.min(1, dot)));
+    const screenFrac = +(Math.tan(ang) / Math.tan(HALF_H)).toFixed(2);
+    const fullyVisible = (ang + Math.atan(0.3 / Math.max(d, 0.5))) < HALF_H;
+    return {d: +d.toFixed(2), dot: +dot.toFixed(2), los, screenFrac, fullyVisible,
       loose: d < 2.5 && dot > 0.3 && los,
-      central: d < 2.5 && dot > 0.7 && los};
+      central: d < 2.5 && dot >= 0.9 && fullyVisible};
   };
   const hitTimes = [];
   const samples = [];
@@ -247,19 +271,35 @@ function doorFight({seedStr = 'CLAY-LOFI-ADVENTURE', yaw = -1.429, seconds = 60,
     }
   }
   const inWindow = (lo, hi) => samples.filter((s) => s.t >= lo && s.t <= hi);
-  const bothIn = (lo, hi, key) => {
+  // Window rule (round 32, ported here): the live tester judges by
+  // a screenshot at ~15 s and ~30 s, not by every instant — the
+  // orbit oscillates ±0.01 around the 0.9 boundary and a rescue
+  // landing needs 2-4 s to walk in, so a window passes when BOTH
+  // mobs are central in at least one of its samples AND neither mob
+  // is parked at the screen edge (dot < 0.7) in any of them. From
+  // 10 s on, both mobs central in over half the samples.
+  const bothOnce = (lo, hi) => {
     const w = inWindow(lo, hi);
-    return w.length > 0 && w.every((s) => s.m0[key] && s.m1[key]);
+    return w.length > 0 && w.some((s) => s.m0.central && s.m1.central);
   };
+  const noEdge = (lo, hi) => {
+    const w = inWindow(lo, hi);
+    return w.length > 0 && w.every((s) => s.m0.dot >= 0.7 && s.m1.dot >= 0.7);
+  };
+  const later = samples.filter((s) => s.t >= 10);
+  const bothCentralMostly = later.length > 0
+    && later.filter((s) => s.m0.central && s.m1.central).length / later.length > 0.5;
   return {hitTimes, deathAt, hp: p.health, hpAt70, samples, rescues,
-    bothLooseAt15: bothIn(14, 16, 'loose'), bothLooseAt30: bothIn(29, 31, 'loose'),
-    bothCentralAt15: bothIn(14, 16, 'central'), bothCentralAt30: bothIn(29, 31, 'central')};
+    bothCentralAt15: bothOnce(14, 16) && noEdge(14, 16),
+    bothCentralAt30: bothOnce(29, 31) && noEdge(29, 31),
+    bothCentralMostly};
 }
 
-test('round-31 bug 1 — door fight at 1.5 fps, yaw -1.429: BOTH trial mobs in the CENTRAL front (dot > 0.7) at 15 s and 30 s, hits ~4.5 s combined, survive >=30 s, death follows', () => {
+test('round-31 bug 1 — door fight at 1.5 fps, yaw -1.429: BOTH trial mobs in the CENTRAL front (dot >= 0.9) at 15 s and 30 s, hits ~4.5 s combined, survive >=30 s, death follows', () => {
   const r = doorFight({seconds: 130});
   assert.ok(r.bothCentralAt15, 'both Frostlings in the central front at 15 s (samples: ' + JSON.stringify(r.samples.filter((s) => s.t >= 14 && s.t <= 16)) + ')');
   assert.ok(r.bothCentralAt30, 'both Frostlings in the central front at 30 s (samples: ' + JSON.stringify(r.samples.filter((s) => s.t >= 29 && s.t <= 31)) + ')');
+  assert.ok(r.bothCentralMostly, 'both Frostlings central in over half the samples from 10 s on (the fight is mostly in front)');
   assert.ok(r.deathAt === null || r.deathAt >= 30, 'the player survives >=30 s standing still (died at ' + r.deathAt + ')');
   assert.ok(r.hpAt70 !== null && r.hpAt70 <= 16, 'HP falls steadily (HP ' + r.hpAt70 + ' at 70 s, from 24) — the fight is lethal, not a regen stalemate');
   assert.ok(r.deathAt !== null && r.deathAt <= 130, 'the player dies by ~130 s (died at ' + r.deathAt + '; a sim hit deals 1 HP at the ~4.5 s shared cadence, so 24 HP takes ~110-120 s — the live ~55-65 s death reads coarser HP drops)');
@@ -277,6 +317,7 @@ test('round-31 bug 1 — forced flank (the run-7 shape at t=0): a mob starting a
   assert.ok(!s0.m1.central && s0.m1.dot < 0.3, 'mob 1 starts at the right flank, not in front (dot ' + s0.m1.dot + ')');
   assert.ok(r.bothCentralAt15, 'both Frostlings in the central front at 15 s (samples: ' + JSON.stringify(r.samples.filter((s) => s.t >= 14 && s.t <= 16)) + ')');
   assert.ok(r.bothCentralAt30, 'both Frostlings in the central front at 30 s (samples: ' + JSON.stringify(r.samples.filter((s) => s.t >= 29 && s.t <= 31)) + ')');
+  assert.ok(r.bothCentralMostly, 'both Frostlings central in over half the samples from 10 s on (forced flank)');
 });
 
 test('round-31 bug 1 — the central front holds across dungeon layouts: door fight at yaw -1.429 on two other world seeds', () => {
@@ -284,6 +325,7 @@ test('round-31 bug 1 — the central front holds across dungeon layouts: door fi
     const r = doorFight({seedStr, seconds: 60});
     assert.ok(r.bothCentralAt15, seedStr + ': both Frostlings in the central front at 15 s (samples: ' + JSON.stringify(r.samples.filter((s) => s.t >= 14 && s.t <= 16)) + ')');
     assert.ok(r.bothCentralAt30, seedStr + ': both Frostlings in the central front at 30 s (samples: ' + JSON.stringify(r.samples.filter((s) => s.t >= 29 && s.t <= 31)) + ')');
+    assert.ok(r.bothCentralMostly, seedStr + ': both Frostlings central in over half the samples from 10 s on');
   }
 });
 
@@ -291,6 +333,7 @@ test('round-31 bug 1 — yaw 0: both trial mobs in the CENTRAL front at 15 s and
   const r = doorFight({yaw: 0, seconds: 60});
   assert.ok(r.bothCentralAt15, 'both Frostlings in the central front at 15 s (yaw 0)');
   assert.ok(r.bothCentralAt30, 'both Frostlings in the central front at 30 s (yaw 0)');
+  assert.ok(r.bothCentralMostly, 'both Frostlings central in over half the samples from 10 s on (yaw 0)');
 });
 
 test('round-31 bug 1 — a close-ring mist-step lands in the CENTRAL front, not at the screen edge', () => {
@@ -344,20 +387,20 @@ test('round-31 bug 1 — a close-ring mist-step lands in the CENTRAL front, not 
   const d = Math.hypot(mob.x - p.x, mob.z - p.z);
   const dot = d > 1e-6 ? ((mob.x - p.x) * fwdX + (mob.z - p.z) * fwdZ) / d : 0;
   assert.ok(d < 2.5, 'the close landing is inside 2.5 blocks (got ' + d.toFixed(2) + ')');
-  assert.ok(dot > 0.7, 'the close landing is in the CENTRAL front (dot ' + dot.toFixed(2) + '), not at the screen edge');
+  assert.ok(dot >= 0.9, 'the close landing is in the CENTRAL front (dot ' + dot.toFixed(2) + '), not at the screen edge');
   assert.ok(mob.hasMeleeLOS(p), 'the close landing has a clear swing line');
 });
 
-test('round-31 bug 1 — source: one central-front definition (dot > 0.7 / orbit 0.75) in the manager, the orbit, the close ring and everFront', () => {
-  assert.match(managerSrc, /dist < 2\.5 && dot > 0\.7 && mob\.hasMeleeLOS/,
-    'the trial front manager only counts a mob as seen-in-front in the central front (dot > 0.7)');
-  assert.match(mobsSrc, /if \(dot < 0\.75\) \{/,
-    'the orbit walks a flank mob in until dot >= 0.75 (~41°, comfortably on screen)');
-  assert.match(mobsSrc, /if \(close && radius === 2\.2 && \(fwdX \* Math\.cos\(a\) \+ fwdZ \* Math\.sin\(a\)\) <= 0\.7\) continue;/,
-    'the close ring only lands in the central front (dot > 0.7)');
-  assert.match(mobsSrc, /if \(dot > 0\.7 && losClose\) this\.everFront = true;/,
+test('round-31 bug 1 — source: one central-front definition (dot >= 0.9 / orbit 0.93) in the manager, the orbit, the close ring and everFront', () => {
+  assert.match(managerSrc, /dist < 2\.5 && dot >= 0\.9 && mob\.hasMeleeLOS/,
+    'the trial front manager only counts a mob as seen-in-front in the central front (dot >= 0.9)');
+  assert.match(mobsSrc, /if \(dot < 0\.93\) \{/,
+    'the orbit walks a flank mob in until dot >= 0.93 (~21°, with 0.03 margin above the 0.9 definition so its oscillation settles above the line)');
+  assert.match(mobsSrc, /if \(close && radius === 2\.2 && \(fwdX \* Math\.cos\(a\) \+ fwdZ \* Math\.sin\(a\)\) < 0\.9\) continue;/,
+    'the close ring only lands in the central front (dot >= 0.9)');
+  assert.match(mobsSrc, /if \(dot >= 0\.9 && losClose\) this\.everFront = true;/,
     'everFront (chase branch) only counts the central front');
-  assert.match(mobsSrc, /if \(wdot > 0\.7 && this\.hasMeleeLOS\(p\)\) this\.everFront = true;/,
+  assert.match(mobsSrc, /if \(wdot >= 0\.9 && this\.hasMeleeLOS\(p\)\) this\.everFront = true;/,
     'everFront (wander branch) only counts the central front');
 });
 
@@ -507,7 +550,17 @@ test('round-31 bug 2 — stopNavigation during a trial no longer leaves the mini
   } finally { h.restore(); }
 });
 
-test('round-31 bug 2 — source: drawMini writes the minimap button\'s accessible name from the same navD it renders, while navDisplay is null', () => {
-  assert.match(explorerMapSrc, /if\(!navDisplay&&mini\)mini\.setAttribute\('aria-label','Open map\. Guiding to '\+labelName\+', '\+b\.distance\+' blocks away, '\+dir\.turn\);/,
-    'drawMini keeps the accessible name in step with the visible label it renders while the pill is stopped');
+test('round-31 bug 2 — source: drawMini never writes the minimap button\'s accessible name (round 32: updateNavigation is the sole writer)', () => {
+  // Round 32 removed drawMini's aria-label write entirely: it was
+  // a second writer on a 0.22 s tick that could leave the two
+  // visible labels one tick apart on a nearest-mob side flip
+  // (round-31 re-test run B). updateNavigation now writes all four
+  // nav values (pill text, pill aria, minimap label, minimap aria)
+  // in the same synchronous call from the same navDisplay, including
+  // the no-target branch (which resets the label to 'Map' and the
+  // name to 'Expand world map').
+  assert.doesNotMatch(explorerMapSrc, /if\(!navDisplay&&mini\)mini\.setAttribute\('aria-label','Open map\. Guiding to '\+labelName\+', '\+b\.distance\+' blocks away, '\+dir\.turn\);/,
+    'drawMini no longer writes the accessible name from its fallback snapshot');
+  assert.match(explorerMapSrc, /mini\.setAttribute\('aria-label','Open map\. Guiding to '\+\(target\.name\|\|active\?\.name\|\|''\)\+', '\+navDisplay\.distance\+' blocks away, '\+dir\.turn\)/,
+    'updateNavigation writes the minimap aria-label from the shared navDisplay');
 });

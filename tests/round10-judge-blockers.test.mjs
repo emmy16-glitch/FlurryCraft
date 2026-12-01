@@ -501,12 +501,20 @@ test('the pill, its text and the minimap all render through the one shared navDi
   // navDisplayFromSnapshot (which calls navDirection exactly once),
   // and the pill renders from that object; the minimap renders the
   // same object, so the two can never disagree on a sector boundary.
+  // Round 32: the minimap label is written by updateNavigation too
+  // (drawMini no longer calls navDirection at all — it renders the
+  // ring from navD and updateNavigation writes the label from the
+  // same navDisplay), so the one navDirection call is in the core
+  // helper and explorer-map.js calls it nowhere directly.
   assert.match(mapSrc, /navDisplay=navDisplayFromSnapshot\(\{target,bearing\}\)/,
     'the guiding pill renders the shared display');
   assert.match(mapSrc, /const dir=navDisplay\.dir;/, 'the pill reads its turn/arrow from the shared display');
   assert.match(mapCoreSrc, /const dir = navDirection\(snapshot\.bearing\.angle\);/,
     'the shared display helper is the one navDirection call for pill + minimap');
-  assert.match(mapSrc, /navDirection\(b\.angle\)/, 'the minimap label uses navDirection');
+  assert.match(mapSrc, /miniLabel\.textContent=miniText/,
+    'the minimap label renders the shared display (round 32: updateNavigation writes it)');
+  assert.doesNotMatch(mapSrc, /navDirection\(/,
+    'explorer-map.js no longer calls navDirection directly — the one call is navDisplayFromSnapshot in the core');
   assert.doesNotMatch(mapSrc, /Math\.abs\(bearing\.angle\)>2\.5\?'Behind'/, 'no inline turn computation left in the pill');
   assert.doesNotMatch(mapSrc, /Math\.abs\(b\.angle\)>2\.5\?'Behind'/, 'no inline turn computation left in the minimap');
   assert.match(mapCoreSrc, /pillRotation:-a/, 'the pill rotation is the negated bearing');

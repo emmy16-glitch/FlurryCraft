@@ -4,27 +4,27 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds }
-from './adventure-core.js?v=31';
-import {mergeProgressReceipt} from './progress-receipt.js?v=31';
+from './adventure-core.js?v=32';
+import {mergeProgressReceipt} from './progress-receipt.js?v=32';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=31';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=31';
-import { createTrialFrontManager } from './trial-front-manager.js?v=31';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=31';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=32';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=32';
+import { createTrialFrontManager } from './trial-front-manager.js?v=32';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=32';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=31';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=32';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=31';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=32';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=31';
+  from './stormspire-dungeon.js?v=32';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=31';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=32';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=31';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=32';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -983,6 +983,13 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   function startTrial(chapter='frost',opts={}){
     if(game.player.creative){notify(game,'Enter a Survival world for dungeon combat');return;}
     if(trial||siege){notify(game,'Finish your current fight before entering a dungeon');return;}
+    // A new trial is a new fight (round 32): the previous fight's
+    // last-hit target must not carry over — a wild LV1 Frostling hit
+    // by the trial entrance stayed the bar target through the trial
+    // (shown as LV1 12/12) until the player hit a trial mob. Clear
+    // it (and the attacker fallback) so the bar follows the live
+    // fight from the moment the trial starts.
+    lastHitMob=null;attacker=null;attackerT=0;
     const abyss=chapter==='abyss',aurora=chapter==='aurora',storm=chapter==='storm',p=game.player;
     let enterFrost=false;
     if(abyss){
@@ -1461,6 +1468,14 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     // entry fired, must not be yanked into the trial the moment they
     // respawn — the entry was part of the run that just ended.
     if(game.player.dead)pendingFrostEntry=false;
+    // Stale bar target (round 32): lastHitMob is sticky until its mob
+    // dies, the player hits a different mob, or it gets >16 blocks
+    // away — it is never cleared on death, so after a trial death and
+    // respawn the bar kept showing the last-hit Frostling (LV2 13/13)
+    // at spawn with no Frostling in view. Death ends the fight:
+    // clear it (and the attacker fallback) so the bar falls back to
+    // the live crosshair target on respawn.
+    if(game.player.dead){lastHitMob=null;attacker=null;attackerT=0;}
     const play=game.state==='play'&&!game.paused&&!game.player.dead&&!isInterfaceBusy();
     const unobstructed=play&&!game.ui.isOpen;
     pill.style.display=unobstructed&&!game.player.creative?'flex':'none';

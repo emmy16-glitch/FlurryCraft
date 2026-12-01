@@ -228,6 +228,9 @@ test('issue 1 — trial Frostlings reach a player standing east of the gate gap,
   // reads as two creatures. A wider separation radius was tried and
   // changed nothing — the equilibrium is set by the perpendicular
   // separation balancing the central orbit, not by the radius.
+  // Round 32 raised the orbit to 0.93 (margin above the 0.9
+  // definition); the separation still exceeds 0.7 in this geometry,
+  // so the threshold and its reasoning are unchanged.
   assert.ok(sim.finalSep > 0.7, 'the two Frostlings end at distinct positions, ' + sim.finalSep.toFixed(2) + ' blocks apart (at baseline they shared identical coordinates)');
   for (let i = 0; i < 2; i++) {
     assert.ok(sim.finalDist[i] <= 2.5, 'mob ' + i + ' ends in reach, dist ' + sim.finalDist[i].toFixed(2));

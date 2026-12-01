@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=31';
-import { Arrow } from './entities.js?v=31';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=31';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=31';
-import { borealPulse } from './aurora-citadel.js?v=31';
-import { abyssPulse } from './frostbound-abyss.js?v=31';
-import { monsterMaxHealth } from './combat-progression.js?v=31';
+import * as B from './blocks.js?v=32';
+import { Arrow } from './entities.js?v=32';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=32';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=32';
+import { borealPulse } from './aurora-citadel.js?v=32';
+import { abyssPulse } from './frostbound-abyss.js?v=32';
+import { monsterMaxHealth } from './combat-progression.js?v=32';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -750,12 +750,12 @@ export class Mob {
             // Converged: in reach, in the forward view, with a clear
             // swing — the fight the player can see. The convergence
             // watchdog below stops counting once this is true. The
-            // threshold is the CENTRAL front (dot > 0.7, ~45°): an
-            // edge visit at dot 0.3-0.7 is 45-72° off-axis, at or
+            // threshold is the CENTRAL front (dot >= 0.9, ~26°): an
+            // edge visit at dot 0.7-0.9 is 26-45° off-axis, at or
             // beyond the screen edge, and must not count as having
-            // reached the front (round 31: the orbit parks a mob at
-            // dot ~0.5 and the watchdog went silent for it).
-            if (dot > 0.7 && losClose) this.everFront = true;
+            // reached the front (round 32: the orbit parks a mob at
+            // dot ~0.75 and the watchdog went silent for it).
+            if (dot >= 0.9 && losClose) this.everFront = true;
             if (dot > (this.frontBest ?? -1) + 0.05) { this.frontBest = dot; this.frontStaleT = 0; }
             else this.frontStaleT = (this.frontStaleT || 0) + dt;
             if (dot < 0.2 && (this.frontStaleT || 0) > 8 && (this.frontStepCd || 0) <= 0) {
@@ -949,16 +949,26 @@ export class Mob {
             const fwdX = -Math.sin(p.yaw), fwdZ = -Math.cos(p.yaw);
             const dot = ((this.x - p.x) * fwdX + (this.z - p.z) * fwdZ) / dist;
             // Orbit until the mob is clearly IN the forward view (within
-            // ~41° of the player's facing, dot >= 0.75), not merely out of
-            // the rear half: the old 0.5 threshold stopped the orbit at
-            // ~60° off-axis — the screen edge (75° vertical FOV at 16:9
-            // is ~56° horizontal half-angle, dot ~0.56 at the edge) —
-            // so the round-30 live test kept losing the Frostling as "a
-            // blue edge at the right" for 30 s while every mechanism
-            // counted it as front (the manager's 0.3, the orbit's 0.5).
-            // A mob parked at the edge is not the fight the player can
-            // see; the orbit walks it well inside the view instead.
-            if (dot < 0.75) {
+            // ~21° of the player's facing, dot >= 0.93), not merely out of
+            // the rear half. The 0.93 stop is DELIBERATELY 0.03 above
+            // the 0.9 central-front definition: the orbit's equilibrium
+            // oscillates ±0.01-0.02 around its stop (separation pushes
+            // the mob back, the orbit re-engages), so a 0.9 stop parks
+            // the mob AT the definition — dot 0.88-0.90, half its
+            // samples just below the line the manager and the tests
+            // judge by (round 32: both-central only 32-49% of samples
+            // with a 0.9 stop, though every mob was visibly in front).
+            // At 0.93 the oscillation is 0.91-0.94, clearly above the
+            // 0.9 line. The old 0.75 stop parked the mob at ~41°
+            // off-axis — 57-61% across the half-width, the mob's body
+            // spanning to the screen edge — so the round-31 live test
+            // kept losing the Frostling as "a blue edge at the right"
+            // for 60 s while every mechanism counted it as front
+            // (the manager's 0.7, the orbit's 0.75, the close ring's
+            // 0.7). A mob parked at the edge is not the fight the
+            // player can see; the orbit walks it well inside the view
+            // instead, with margin above the line it is judged by.
+            if (dot < 0.93) {
               // Orbit AROUND the player, never through them: steer
               // tangentially (perpendicular to the player->mob radius),
               // in the direction that turns the mob toward the front,
@@ -1328,7 +1338,7 @@ export class Mob {
         if (this.trialId && !this.everFront) {
           if (dist < 2.5 && Number.isFinite(p.yaw)) {
             const wdot = ((this.x - p.x) * -Math.sin(p.yaw) + (this.z - p.z) * -Math.cos(p.yaw)) / dist;
-            if (wdot > 0.7 && this.hasMeleeLOS(p)) this.everFront = true;
+            if (wdot >= 0.9 && this.hasMeleeLOS(p)) this.everFront = true;
           }
           this.watchdogTick(dt, dist);
         }
@@ -1446,10 +1456,10 @@ export class Mob {
     // off-axis, at/beyond the ~56° horizontal half-FOV) and the
     // manager counted it as front, so the second Frostling sat at
     // the right edge for 30 s. So a close-ring candidate whose dot is
-    // not in the central front (<= 0.7, ~45°) is skipped, and the
+    // not in the central front (< 0.9, ~26°) is skipped, and the
     // search falls through to the standard rings.
     for (const radius of radii) for (const a of angles) {
-      if (close && radius === 2.2 && (fwdX * Math.cos(a) + fwdZ * Math.sin(a)) <= 0.7) continue;
+      if (close && radius === 2.2 && (fwdX * Math.cos(a) + fwdZ * Math.sin(a)) < 0.9) continue;
       const x = p.x + Math.cos(a) * radius, z = p.z + Math.sin(a) * radius;
       const bx = Math.floor(x), bz = Math.floor(z);
       let ground = null;

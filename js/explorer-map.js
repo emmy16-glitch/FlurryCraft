@@ -3,9 +3,9 @@
 import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
  markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress,
- clusterMapLabels,planMapLabels,navDirection,chooseNavSnapshot,navDisplayFromSnapshot
-} from './explorer-map-core.js?v=31';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=31';
+ clusterMapLabels,planMapLabels,chooseNavSnapshot,navDisplayFromSnapshot
+} from './explorer-map-core.js?v=32';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=32';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
@@ -17,17 +17,26 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
   // blocks the "nearest" flips between the pill's frame and the
   // minimap's redraw, so the pill said "Right" while the minimap said
   // "Ahead" for what looked like the same Frostling (round-25 live).
-  // drawMini reuses this snapshot for its ring AND its label instead
-  // of re-measuring (see chooseNavSnapshot). Round 27: the pill and
+  // drawMini reuses this snapshot for its ring instead of
+  // re-measuring (see chooseNavSnapshot). Round 27: the pill and
   // the minimap read ONE shared display object (navDisplay), computed
   // once per frame by updateNavigation from the pill's live bearing —
-  // the minimap never recomputes a bearing for the label, so a mob
+  // the minimap never recomputes a bearing for the ring, so a mob
   // crossing the Ahead/Right boundary yields one agreed label in both
   // places instead of the pill reading one side of the boundary and
   // the minimap the other (round-26 live: pill "Ahead", minimap
   // "Right" in the same screenshot). navDisplay is only ever written
   // by updateNavigation and cleared by stopNavigation (or when there
   // is no target), so it cannot outlive the navigation it came from.
+  // Round 32: updateNavigation is also the SOLE writer of the
+  // minimap's VISIBLE label (and of both accessible names) — drawMini
+  // used to re-render the label from navD on its own 0.22 s tick,
+  // falling back to a stale/fresh snapshot when navDisplay was null,
+  // which left the two visible labels one tick apart on a
+  // nearest-mob side flip (round-31 re-test run B). The label is
+  // now written only here, in the same call as the pill text, from
+  // the same navDisplay — including the no-target branch, which
+  // resets it to 'Map'.
   let activeMob=null,lastBearing=null,lastTarget=null,navDisplay=null;
   let zoom=2,renderToken=0,mapOpened=false,renderClock=0;
   let mapRefreshTick=0,refreshOpenMap=null;
@@ -88,9 +97,13 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     notify(game,'Following '+clean.name);
     updateNavigation();drawMini();
   }
+  // Round 32: updateNavigation owns all four nav values (pill text,
+  // pill aria-label, minimap label, minimap aria-label) and rewrites
+  // them consistently on its next tick — stopNavigation no longer
+  // writes the aria-label (or the label) itself, so no second writer
+  // can leave them disagreeing for a tick.
   function stopNavigation(){
     active=null;activeMob=null;lastBearing=null;lastTarget=null;navDisplay=null;nav.hidden=true;
-    if(mini)mini.setAttribute('aria-label','Expand world map');
     drawMini();
   }
   // A guided monster is a MOVING target: the map pin is a snapshot of
@@ -150,7 +163,17 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     }
     // A defeated target ends the guide instead of pointing at a corpse.
     const target=liveTarget();
-    if(!target){ if(active)stopNavigation(); else {navDisplay=null;nav.hidden=true;if(mini)mini.setAttribute('aria-label','Expand world map');} return; }
+    if(!target){
+      if(active)stopNavigation();
+      navDisplay=null;nav.hidden=true;
+      if(mini)mini.setAttribute('aria-label','Expand world map');
+      // Round 32: updateNavigation owns the minimap label in every
+      // path — with drawMini no longer writing it, the no-target
+      // branch must reset it, or it would keep guiding to a mob the
+      // pill has stopped guiding to.
+      if(miniLabel){miniLabel.textContent='Map';miniLabel.dataset.guiding='false';}
+      return;
+    }
     const bearing=directionTo(game.player.x,game.player.z,target.x,target.z,game.player.yaw);
     // The minimap label reuses this exact bearing AND this exact
     // target (see drawMini): the pill updates every frame while the
@@ -171,7 +194,7 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
     // (↗/↘) while the text said "Right" and the minimap said "→" —
     // the continuous rotation is more precise than the coarse turn
     // word, so the two disagreed. Glyph, text and minimap all render
-    // the one navDirection() now.
+    // the one shared display now.
     navArrow.textContent=dir.arrow;navArrow.style.transform='';
     navTitle.textContent=target.name||active?.name||'';
     navDistance.textContent=navDisplay.distance+' blocks · '+dir.turn;
@@ -419,61 +442,19 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       miniCtx.fillStyle='#ffd76a';miniCtx.fill();
     }
     miniCtx.font='bold 10px system-ui';miniCtx.fillStyle='#effcff';miniCtx.fillText('N',6,12);
-    if(active||liveTarget()){
-      // The minimap label is measured from the PILL's snapshot, never
-      // a fresh nearest-mob measurement and never a pin snapshot: the
-      // pill reads liveTarget() every frame, so the two can never
-      // disagree again. A monster pin is where the creature WAS
-      // (round-13 live: the map said 39 blocks while the pill and the
-      // minimap agreed on 19); the snapshot is at most one frame old
-      // and is cleared by stopNavigation(), so it cannot outlive the
-      // navigation it came from. When the pill has no snapshot (before
-      // the first frame, or navigation stopped), the live target is
-      // measured fresh — during a trial liveTarget() points at the
-      // nearest trial mob while `active` is null (no guide was set),
-      // which is what the round-16 fix needed (the old gate left the
-      // minimap reading plain "Map" with no distance at all while the
-      // pill showed the trial mob's distance).
-      // The label renders the SAME shared display as the ring above
-      // and the pill (navD — the pill's navDisplay when it exists):
-      // never a fresh nearest-mob measurement and never a pin
-      // snapshot. A monster pin is where the creature WAS (round-13
-      // live: the map said 39 blocks while the pill and the minimap
-      // agreed on 19); the shared display is at most one frame old
-      // and is cleared by stopNavigation(), so it cannot outlive the
-      // navigation it came from. When the pill has no display (before
-      // the first frame, or navigation stopped), navD falls back to
-      // the pill's snapshot via chooseNavSnapshot, exactly as before.
-      const live=navD?.target||null;
-      const b=navD?navD.bearing
-        :directionTo(game.player.x,game.player.z,active.x,active.z,game.player.yaw);
-      const dir=navD?navD.dir:navDirection(b.angle);
-      const labelName=live?.name||active.name;
-      miniLabel.textContent=labelName+' · '+dir.arrow+' '+b.distance+'b';
-      miniLabel.title='Guiding to '+labelName+' · '+dir.turn;
-      miniLabel.dataset.guiding='true';
-      // The button's accessible name follows the SAME display the label
-      // renders (round 31): updateNavigation owns it every frame while
-      // the pill runs, but drawMini is the only writer while the pill
-      // is stopped — stopNavigation() calls drawMini() right after
-      // nulling navDisplay, and its fallback still renders a guiding
-      // label — so without this the label guides to a mob while the
-      // accessible name says 'Expand world map'. The write below only
-      // fires while navDisplay is null, so it can never fight
-      // updateNavigation's per-frame value: when the pill runs, navD
-      // IS navDisplay and the values are identical anyway.
-      if(!navDisplay&&mini)mini.setAttribute('aria-label','Open map. Guiding to '+labelName+', '+b.distance+' blocks away, '+dir.turn);
-      // No aria-label write here (round 29): updateNavigation sets
-      // the minimap button's accessible name every frame from the
-      // shared navDisplay, and this 0.22 s draw falls back to a fresh
-      // nearest-mob measurement when navDisplay is null — that
-      // fallback once wrote '1 blocks away, Right' while the label
-      // and the pill said Left 2 blocks.
-    }else{
-      miniLabel.textContent='Map';
-      miniLabel.dataset.guiding='false';
-      mini.setAttribute('aria-label','Expand world map');
-    }
+    // The minimap LABEL is not rendered here (round 32): it has one
+    // writer only — updateNavigation(), which writes the pill text
+    // and the minimap label (and both accessible names) in the same
+    // synchronous call from the same navDisplay, every frame. This
+    // draw used to re-render the label from navD on its own 0.22 s
+    // tick, falling back to the pill's last snapshot or a fresh
+    // liveTarget measurement whenever navDisplay was null — a
+    // second writer that could leave the two visible labels one
+    // tick apart on a nearest-mob side flip (round-31 re-test run
+    // B: minimap "← 1b" vs pill "→ 1 blocks · Right" in one
+    // frame). The ring above still renders from navD; the text
+    // label is updateNavigation's alone, in every path (including
+    // its no-target branch, which resets it to 'Map').
   }
   function scheduleMiniTerrain(){
     // A world without terrain generation cannot paint a minimap: the

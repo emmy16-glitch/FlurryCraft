@@ -704,11 +704,19 @@ test('round-27 bug 3 — the pill writes the shared display, the minimap renders
   assert.match(explorerMapSrc, /navDisplay=navDisplayFromSnapshot\(\{target,bearing\}\)/,
     'updateNavigation computes the shared display once per frame from the pill’s live bearing');
   assert.match(explorerMapSrc, /const navD = navDisplay \|\| navDisplayFromSnapshot\(chooseNavSnapshot\(/,
-    'drawMini computes the shared display once and reuses it for the ring and the label');
+    'drawMini computes the shared display once and reuses it for the ring (round 32: the label is no longer rendered here)');
   assert.match(explorerMapSrc, /const liveDest=navD\?\.target\|\|null;/,
     'the minimap ring tracks the shared display');
-  assert.match(explorerMapSrc, /const live=navD\?\.target\|\|null;/,
-    'the minimap label renders the shared display');
+  // Round 32: the minimap label is no longer rendered by drawMini
+  // at all — it was a second writer on a 0.22 s tick that left the
+  // two visible labels one tick apart on a nearest-mob side flip
+  // (round-31 re-test run B). updateNavigation writes it every
+  // frame, in the same call as the pill text, from the same
+  // navDisplay.
+  assert.doesNotMatch(explorerMapSrc, /const live=navD\?\.target\|\|null;/,
+    'drawMini no longer renders the minimap label from the shared display (round 32: updateNavigation owns it)');
+  assert.match(explorerMapSrc, /miniLabel\.textContent=miniText/,
+    'updateNavigation writes the minimap label from the shared navDisplay');
   assert.match(explorerMapSrc, /navDisplay=null;nav\.hidden=true;(\s*if\(mini\)mini\.setAttribute\('aria-label','Expand world map'\);)?\s*drawMini\(\);/,
     'stopNavigation clears the shared display (and resets the minimap aria-label, round 29)');
 });

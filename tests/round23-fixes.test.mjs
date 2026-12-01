@@ -422,12 +422,23 @@ test('round-23 front manager: a mob added later gets its own 12 s, and dead/remo
 });
 
 // --- Bug 1: the live flank shape, simulated -----------------------------
-test('round-23 live flank: WITHOUT the manager, the bobbing flank mob never reaches the front and no per-mob rescue fires', () => {
+test('round-23 live flank: WITHOUT the manager, the bobbing flank mob is not in front by 30 s (the per-mob backstop fires only at ~40 s, too late)', () => {
   const r = liveStanceFight({bobPin: true});
   assert.ok(r.firstFront[0] !== null && r.firstFront[0] < 30, 'mob #1 reaches the front');
-  assert.equal(r.firstFront[1], null, 'mob #2 never reaches the front in 60 s');
-  assert.deepEqual(r.mistCalls.filter((c) => c.mob === 1), [],
-    'no per-mob rescue (watchdog / front-visibility / stall) fires for the flank mob');
+  // Round 32: with the 0.93 orbit the per-mob front-visibility
+  // rescue DOES eventually fire for the pinned mob (first at
+  // ~40 s) and it reaches the loose front at ~48 s — the orbit
+  // alone brings it front, but far too slowly for the live
+  // discriminator (both mobs central by 30 s). The manager is
+  // still what makes it fast (rescue at ~12 s, in front by 30 s —
+  // see the WITH test below). So the live-relevant claim is not
+  // "never" but "not by 30 s", and no per-mob rescue fires inside
+  // the 30 s window.
+  assert.ok(r.firstFront[1] === null || r.firstFront[1] >= 30,
+    'mob #2 is not in front by 30 s without the manager (firstFront=' + JSON.stringify(r.firstFront) + ')');
+  const mob1Rescues = r.mistCalls.filter((c) => c.mob === 1);
+  assert.ok(!mob1Rescues.some((c) => c.t < 30),
+    'no per-mob rescue (watchdog / front-visibility / stall) fires for the flank mob inside the 30 s live window (first at ' + (mob1Rescues[0] ? mob1Rescues[0].t + ' s' : 'never') + ')');
 });
 
 test('round-23 live flank: WITH the manager, the bobbing flank mob is rescued to the front within 30 s', () => {

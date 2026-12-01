@@ -301,8 +301,14 @@ test('round-29 bug 3 — source: drawMini no longer writes the aria-label from i
   // label can never disagree in the same instant. The stale-value
   // write (a fresh liveTarget() measurement into the aria-label while
   // the label came from navDisplay) is gone.
-  assert.match(mapSrc, /if\(!navDisplay&&mini\)mini\.setAttribute\('aria-label','Open map\. Guiding to '\+labelName\+', '\+b\.distance\+' blocks away, '\+dir\.turn\);/,
-    'drawMini writes the aria-label from the same navD it renders, only while navDisplay is null');
+  // Round 32 removed drawMini's aria-label write entirely: it was
+  // a second writer on a 0.22 s tick that could leave the two
+  // VISIBLE labels one tick apart on a nearest-mob side flip
+  // (round-31 re-test run B). updateNavigation is now the SOLE
+  // writer of both visible labels and both accessible names, all
+  // in the same synchronous call from the same navDisplay.
+  assert.doesNotMatch(mapSrc, /if\(!navDisplay&&mini\)mini\.setAttribute\('aria-label','Open map\. Guiding to '\+labelName\+', '\+b\.distance\+' blocks away, '\+dir\.turn\);/,
+    'drawMini no longer writes the aria-label from its fallback snapshot (round 32: updateNavigation owns it)');
   assert.match(mapSrc, /mini\.setAttribute\('aria-label','Open map\. Guiding to '\+\(target\.name\|\|active\?\.name\|\|''\)\+', '\+navDisplay\.distance\+' blocks away, '\+dir\.turn\)/,
     'updateNavigation writes the minimap aria-label from the shared navDisplay');
   assert.match(mapSrc, /if\(mini\)mini\.setAttribute\('aria-label','Expand world map'\)/,

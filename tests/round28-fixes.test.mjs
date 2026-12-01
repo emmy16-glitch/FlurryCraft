@@ -782,11 +782,12 @@ test('round-28 bug C — source: every trial rescue uses the close ring', () => 
     'the close ring allows a landing 2+ blocks from the player');
   // The close ring is FRONT-ONLY: a non-front angle at 2.2 blocks is
   // skipped so a wall-blocked front never lands the mob close-behind.
-  // Round 31 raised the front to the CENTRAL front (dot <= 0.7):
-  // 0.3 is 72° off-axis, outside the camera's ~56° half-FOV, so a
-  // landing at the screen edge counted as front and was never fixed.
-  assert.match(mobsSrc, /if \(close && radius === 2\.2 && \(fwdX \* Math\.cos\(a\) \+ fwdZ \* Math\.sin\(a\)\) <= 0\.7\) continue;/,
-    'the close ring skips any angle that is not in the central front (dot <= 0.7)');
+  // Round 32 raised the front to the CENTRAL front (dot < 0.9):
+  // 0.7 is 45° off-axis and the orbit parked a mob there (round-31
+  // live: right screen edge for 60 s), so a landing at the edge
+  // counted as front and was never fixed.
+  assert.match(mobsSrc, /if \(close && radius === 2\.2 && \(fwdX \* Math\.cos\(a\) \+ fwdZ \* Math\.sin\(a\)\) < 0\.9\) continue;/,
+    'the close ring skips any angle that is not in the central front (dot < 0.9)');
   // The per-mob rescues pass close only for trial mobs.
   const closeCalls = (mobsSrc.match(/mistStepToPlayer\(this\.trialId \? \{close: true\} : undefined\)/g) || []).length;
   assert.equal(closeCalls, 3, 'the stall, front-visibility and watchdog rescues all pass close for trial mobs (3 call sites)');

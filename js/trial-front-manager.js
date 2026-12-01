@@ -24,17 +24,20 @@
 //
 // This manager runs in adventure.update() once per frame, independent
 // of each mob's branch/state. It tracks, per trial mob, the last
-// game.time it was seen IN FRONT (within 2.5 blocks, dot > 0.7, clear
+// game.time it was seen IN FRONT (within 2.5 blocks, dot >= 0.9, clear
 // melee LOS) and mist-steps any trial mob that has not been seen there
 // for 12 s. The front is the CENTRAL front, not the loose dot > 0.3
-// the manager used before round 31: 0.3 is 72° off-axis, and the
-// orbit's old 0.5 stop is 60° — both outside the camera's ~56°
-// horizontal half-FOV at 75° FOV, so a mob parked at the screen edge
-// (dot ~0.5, "a blue edge at the right" in the round-30 live test)
-// refreshed seenAt every frame and was never rescued, while the
-// player could not see it. 0.7 is ~45° off-axis, comfortably on
-// screen. No distance gate, no branch gate, no timer the mob's own
-// movement can reset. The mist-step itself validates the landing
+// the manager used before round 31, and not the dot > 0.7 round 31
+// used: 0.7 is 45° off-axis, and the orbit parks a mob at dot
+// 0.72-0.76 — 41-44° off-axis, 57-61% across the half-width at the
+// 1919x998 viewport, its body spanning to the screen edge — while
+// the manager counted it as front, so the second Frostling sat at
+// the right edge for 60 s live (round-31 re-test run A) and the
+// round-31 Node repro passed anyway, because it measured dot > 0.7
+// instead of screen position. 0.9 is ~26° off-axis, 33% across the
+// half-width: at 1 block the mob spans ~9°-43°, fully on screen and
+// clearly visible, not at the edge. No distance gate, no branch gate,
+// no timer the mob's own movement can reset. The mist-step itself validates the landing
 // (front-first, clear LOS, distinct from the mate); a failed landing
 // retries after the cooldown. 12 s leaves ~18 s for the walk in from
 // a front-first landing — inside the 30 s discriminator — and a
@@ -83,7 +86,7 @@ export function createTrialFrontManager({frontWindow = 12, rescueCooldown = 10, 
         const dx = mob.x - player.x, dz = mob.z - player.z;
         const dist = Math.hypot(dx, dz);
         const dot = dist > 1e-6 ? (dx * fwdX + dz * fwdZ) / dist : 0;
-        if (dist < 2.5 && dot > 0.7 && mob.hasMeleeLOS?.(player)) {
+        if (dist < 2.5 && dot >= 0.9 && mob.hasMeleeLOS?.(player)) {
           seenAt.set(mob, now);
           continue;
         }

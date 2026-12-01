@@ -543,8 +543,8 @@ test('issue 2 — the stall only accumulates when the mob stops closing on the p
     'the old anchor, which reset the stall on any sideways slide, is gone');
   assert.match(mobsSrc, /orbits around the player toward the front/,
     'a trial mob in reach with clear LOS steers toward the front of the player');
-  assert.match(mobsSrc, /dot < 0\.75\) \{/,
-    'the orbit runs until the mob is within ~41° of the player\'s facing (round 31: 0.5 was 60° off-axis — at/beyond the camera\'s ~56° half-FOV — so a mob parked at the screen edge and counted as front)');
+  assert.match(mobsSrc, /dot < 0\.93\) \{/,
+    'the orbit runs until the mob is within ~21° of the player\'s facing (round 32: a 0.9 stop parked the mob AT the line, dot 0.88-0.90, so the stop sits 0.03 above the 0.9 definition; round 31: 0.5 was 60° off-axis — at/beyond the camera\'s ~56° half-FOV — so a mob parked at the screen edge and counted as front)');
   assert.match(mobsSrc, /frontStepCd/,
     'a mob whose front-dot has not improved in 8 s mist-steps to a front-first landing, on a 20 s cooldown');
   assert.match(mobsSrc, /const wallStuck = this\.trialId && !losClose/,
@@ -656,12 +656,19 @@ test('issue 4 — the central Spawn / Frost Ruins / Wayfarer Refuge cluster fans
 // --- Issue 5: trial mob distance on the minimap -------------------------------
 // Round 16 showed the trial mob's distance only in the nav pill. Round
 // 17 drives the minimap label from the same live target, so the distance
-// shows on the minimap too.
+// shows on the minimap too. Round 32 made updateNavigation the SOLE
+// writer of the minimap label (drawMini used to re-render it from navD
+// on its own 0.22 s tick, which left the two visible labels one tick
+// apart on a nearest-mob side flip — round-31 re-test run B): the
+// label is now written every frame, in the same call as the pill text,
+// from the shared navDisplay, whose target comes from liveTarget().
 test('issue 5 — the minimap label follows the live trial target, not only an active guide', () => {
-  assert.match(mapSrc, /if\(active\|\|liveTarget\(\)\)\{/,
-    'the minimap label is drawn whenever a live target exists, guide or trial');
-  assert.match(mapSrc, /drawMini.*liveTarget|liveTarget.*drawMini/s,
-    'the minimap label is fed by liveTarget');
+  assert.match(mapSrc, /miniLabel\.textContent=miniText/,
+    'updateNavigation writes the minimap label every frame, from the same navDisplay as the pill text');
+  assert.match(mapSrc, /const target=liveTarget\(\);/,
+    'updateNavigation takes its target from liveTarget (nearest trial mob during a trial, guided target otherwise)');
+  assert.doesNotMatch(mapSrc, /miniLabel\.textContent=labelName\+' · '\+dir\.arrow/,
+    'drawMini no longer re-renders the minimap label on its own tick (round 32: single writer)');
 });
 
 // --- Cache bust -----------------------------------------------------------------
