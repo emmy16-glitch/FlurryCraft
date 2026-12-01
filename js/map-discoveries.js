@@ -1,7 +1,7 @@
 // FlurryCraft world-map discoveries. No network, geolocation or fabricated
 // monster locations: only saved/scouted dungeon sites and currently loaded mobs.
-import {worldToMap} from './explorer-map-core.js?v=39';
-import {ENTRANCE_OFFSET} from './frost-dungeon.js?v=39';
+import {worldToMap} from './explorer-map-core.js?v=40';
+import {ENTRANCE_OFFSET} from './frost-dungeon.js?v=40';
 export const MAX_MAP_MONSTERS=12;
 export const MONSTER_REVEAL_RADIUS=96; // chunks in actual memory, not a world radar
 const safe=o=>o&&typeof o==='object'&&!Array.isArray(o)?o:{};

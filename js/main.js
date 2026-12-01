@@ -1,30 +1,30 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=39';
-import { World, CH, SEA } from './world.js?v=39';
-import { BIOME_NAMES } from './worldgen.js?v=39';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=39';
-import { Sound } from './audio.js?v=39';
-import { Player } from './player.js?v=39';
-import { UI } from './ui.js?v=39';
-import { Mob, clampTrialPersonalSpace } from './mobs.js?v=39';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=39';
-import { Weather } from './weather.js?v=39';
-import { initTouch } from './touch.js?v=39';
-import { initFlurry } from './flurry.js?v=39';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=39';
-import { migratePlayerHealth } from './combat-progression.js?v=39';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=39';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=39';
-import { createTitleLens } from './title-lens.js?v=39';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=39';
-import { pickMobByRay } from './combat-targeting.js?v=39';
-import { cycleHotbarSelection } from './hotbar-select.js?v=39';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=39';
-import { writeProgressReceipt, readProgressReceipt, readProgressReceiptDate, clearProgressReceipt, writeLastPlayed, readLastPlayed, claimWorldOwner, ownsWorld, receiptAppliesToSave, claimActiveTab, isActiveTab } from './progress-receipt.js?v=39';
-import { simStepsFor } from './fixed-timestep.js?v=39';
-import { tourResumeStep } from './judge-tour-core.js?v=39';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=39';
-import { resolveResumeWorld } from './resume-world.js?v=39';
+import * as B from './blocks.js?v=40';
+import { World, CH, SEA } from './world.js?v=40';
+import { BIOME_NAMES } from './worldgen.js?v=40';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=40';
+import { Sound } from './audio.js?v=40';
+import { Player } from './player.js?v=40';
+import { UI } from './ui.js?v=40';
+import { Mob, clampTrialPersonalSpace } from './mobs.js?v=40';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=40';
+import { Weather } from './weather.js?v=40';
+import { initTouch } from './touch.js?v=40';
+import { initFlurry } from './flurry.js?v=40';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=40';
+import { migratePlayerHealth } from './combat-progression.js?v=40';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=40';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=40';
+import { createTitleLens } from './title-lens.js?v=40';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=40';
+import { pickMobByRay } from './combat-targeting.js?v=40';
+import { cycleHotbarSelection } from './hotbar-select.js?v=40';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=40';
+import { writeProgressReceipt, readProgressReceipt, readProgressReceiptDate, clearProgressReceipt, writeLastPlayed, readLastPlayed, claimWorldOwner, ownsWorld, receiptAppliesToSave, claimActiveTab, isActiveTab } from './progress-receipt.js?v=40';
+import { simStepsFor } from './fixed-timestep.js?v=40';
+import { tourResumeStep } from './judge-tour-core.js?v=40';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=40';
+import { resolveResumeWorld } from './resume-world.js?v=40';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -176,7 +176,10 @@ game.onKill = (kind) => { if (kind !== 'pig' && kind !== 'cow' && kind !== 'shee
 game.onEquip = () => game.achieve('suit');
 
 // ---------------------------------------------------------------- input
-const keys = {}; let mouseL = false, mouseR = false, rightPressed = false, lastSpace = 0;
+const keys = {}; let mouseL = false, mouseR = false, rightPressed = false, lastSpace = 0, placeHeld = false, placePressed = false;
+// Round 40 — the desktop PLACE button's own input flags (see the
+// tbPlace wiring below): the button must place even when pointer
+// lock never engaged, which leaves controlOn() false.
 // Edge-triggered desktop attack: a mousedown queues one swing that the next
 // frame consumes, even if the button is released before that frame runs.
 // (Level-triggered mouseL alone missed every quick click.) The queue also
@@ -325,8 +328,22 @@ document.addEventListener('mouseup', (e) => { if (e.button === 0) mouseL = false
 // and touch devices keep their hold() path in touch.js.
 const tbPlaceEl = $('tbPlace');
 if (tbPlaceEl) {
-  tbPlaceEl.addEventListener('pointerdown', (e) => { e.preventDefault(); mouseR = true; rightPressed = true; });
-  const placeEnd = () => { mouseR = false; };
+  // Round 40 — the button drives its OWN flags, not just mouseR: the
+  // frame loop gates mouseR on controlOn() (pointer locked, or a
+  // failed lock attempt), and controlOn() is false whenever pointer
+  // lock never engaged and lockFail never got set — the cloud browser
+  // (lock never engages) and the guided tour (requestPointer is
+  // skipped while tourActive, so lockFail stays false). The round-39
+  // live test clicked PLACE 13+ times plus a 7.5 s hold with Snow
+  // equipped and nothing placed, in both worlds, because input.right
+  // was false for the whole session while the button sat there
+  // visible. A UI button is not a canvas mouse state: placeHeld /
+  // placePressed bypass the controlOn gate in the frame loop below
+  // (the button's visibility sync already gates on !open and a
+  // placeable held item). mouseR/rightPressed are still set too, so
+  // a real right-click and a PLACE hold stay the same input.
+  tbPlaceEl.addEventListener('pointerdown', (e) => { e.preventDefault(); mouseR = true; rightPressed = true; placeHeld = true; placePressed = true; });
+  const placeEnd = () => { mouseR = false; placeHeld = false; };
   tbPlaceEl.addEventListener('pointerup', placeEnd);
   tbPlaceEl.addEventListener('pointercancel', placeEnd);
   tbPlaceEl.addEventListener('pointerleave', placeEnd);
@@ -340,7 +357,7 @@ document.addEventListener('wheel', (e) => {
   if (!controlOn() || ui.isOpen || document.getElementById('flurryModal')?.style.display === 'flex') return;
   player.sel = cycleHotbarSelection(player.inv, player.sel, e.deltaY > 0 ? 1 : -1);
 }, { passive: true });
-window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseL = mouseR = false; attackQueued = false; dragging = false; dragPrimed = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseL = mouseR = placeHeld = false; attackQueued = false; dragging = false; dragPrimed = false; });
 document.addEventListener('keydown', (e) => {
   if (e.target && e.target.tagName === 'INPUT') return;
   if (game.state !== 'play') return;
@@ -1452,7 +1469,15 @@ function frame(now) {
     // must not also disable combat: a click on the canvas during the tour
     // is still a swing (see input.left above).
     input.attackPressed = attackQueued && !open; attackQueued = false;
-    input.right = !open && mouseR && controlOn(); input.rightPressed = rightPressed && !open; rightPressed = false;
+    // Round 40 — the PLACE button bypasses the controlOn gate (see the
+    // tbPlace wiring): placeHeld is a UI-button hold, not a canvas
+    // mouse state, so it places even when pointer lock never engaged.
+    // A real right-click keeps the controlOn gate, with the same
+    // tourActive fallback input.left has — during the tour
+    // requestPointer is skipped, so lockFail never sets and a
+    // right-click would otherwise be dead for the whole tour while
+    // left clicks still swing.
+    input.right = !open && ((mouseR && (controlOn() || game.tourActive)) || placeHeld); input.rightPressed = (rightPressed || placePressed) && !open; rightPressed = false; placePressed = false;
     // No positional fallback steering: steering from an idle cursor's
     // distance from screen centre pitched the camera to the sky in under
     // a second whenever a HUD button / tour panel / map closed under a
@@ -1532,7 +1557,16 @@ function frame(now) {
     for (let s = 0; s < simSteps; s++) {
     for (const m of game.mobs) { if (Math.hypot(m.x - player.x, m.z - player.z) > 110) m.remove(); else m.update(sdt); }
     game.mobs = game.mobs.filter((m) => !m.dead);
-    for (let i = 0; i < game.mobs.length; i++) { const a = game.mobs[i]; if (a.deadT > 0) continue; for (let j = i + 1; j < game.mobs.length; j++) { const b2 = game.mobs[j]; if (b2.deadT > 0 || Math.abs(a.y - b2.y) > 1.2) continue; const dx = b2.x - a.x, dz = b2.z - a.z, r = a.hw + b2.hw, d2 = dx * dx + dz * dz; if (d2 < r * r && d2 > 1e-6) { const d = Math.sqrt(d2), push = (r - d) * 0.5; const nx = dx / d * push, nz = dz / d * push; if (!w.collides(a.x - nx, a.y, a.z - nz, a.hw, a.h)) { a.x -= nx; a.z -= nz; } if (!w.collides(b2.x + nx, b2.y, b2.z + nz, b2.hw, b2.h)) { b2.x += nx; b2.z += nz; } } } }
+    // Round 40 — trial-fight mobs keep a VISIBLE gap, not just
+    // non-overlap: the pass radius (hw sum) leaves two 0.6-wide
+    // Frostlings touching edge-to-edge at 0.6 centre distance — one
+    // wide body, the round-39 live shape when a wild Frostling joins
+    // (Node: 0.63 with one joiner, 0.48 with two — bodies
+    // interpenetrating). In a trial fight the radius carries +0.4, so
+    // mobs hold ~1.0 apart (a visible gap between bodies); the fight
+    // itself is unchanged (hit rate and death window verified in the
+    // round-40 tests). Open-world mobs keep the plain hw-sum radius.
+    for (let i = 0; i < game.mobs.length; i++) { const a = game.mobs[i]; if (a.deadT > 0) continue; for (let j = i + 1; j < game.mobs.length; j++) { const b2 = game.mobs[j]; if (b2.deadT > 0 || Math.abs(a.y - b2.y) > 1.2) continue; const dx = b2.x - a.x, dz = b2.z - a.z, r = a.hw + b2.hw + ((a.trialId || b2.trialId || game.adventure?.isDungeonActive?.()) ? 0.4 : 0), d2 = dx * dx + dz * dz; if (d2 < r * r && d2 > 1e-6) { const d = Math.sqrt(d2), push = (r - d) * 0.5; const nx = dx / d * push, nz = dz / d * push; if (!w.collides(a.x - nx, a.y, a.z - nz, a.hw, a.h)) { a.x -= nx; a.z -= nz; } if (!w.collides(b2.x + nx, b2.y, b2.z + nz, b2.hw, b2.h)) { b2.x += nx; b2.z += nz; } } } }
     // Round 35/37 — hard personal-space clamp, after the separation
     // pass: the separation shove is the last position change in
     // the substep, and it can push a mob inside display distance

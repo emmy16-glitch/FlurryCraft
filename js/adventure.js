@@ -4,27 +4,27 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds,formatTrialElapsed }
-from './adventure-core.js?v=39';
-import {mergeProgressReceipt} from './progress-receipt.js?v=39';
+from './adventure-core.js?v=40';
+import {mergeProgressReceipt} from './progress-receipt.js?v=40';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=39';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=39';
-import { createTrialFrontManager } from './trial-front-manager.js?v=39';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=39';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=40';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=40';
+import { createTrialFrontManager } from './trial-front-manager.js?v=40';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=40';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=39';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=40';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=39';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=40';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=39';
+  from './stormspire-dungeon.js?v=40';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=39';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=40';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=39';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=40';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -379,8 +379,14 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     refreshPill();refreshVitals();
   }
   function refreshPill(){
-    pillLevel.textContent='LV '+progress.level;
-    barFill.style.width=(needed()?Math.min(100,progress.xp/needed()*100):100)+'%';
+    // Round 40 — the level and XP-bar writes are change-guarded like
+    // the trial label below: refreshPill now runs every in-play frame
+    // (see update()), so an unguarded textContent write would replace
+    // the text node every frame for no visible change.
+    const levelText='LV '+progress.level;
+    if(pillLevel.textContent!==levelText)pillLevel.textContent=levelText;
+    const barWidth=(needed()?Math.min(100,progress.xp/needed()*100):100)+'%';
+    if(barFill.style.width!==barWidth)barFill.style.width=barWidth;
     // Round 39 — the trial label carries a live elapsed timer (e.g.
     // "WAVE 1/3 · 0:42"). The round-38 hit-rate dispute came down to
     // the tester having no wall clock inside a trial; the re-test now
@@ -1519,6 +1525,16 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     if(game.state==='play'){
       recoveryCooldown=Math.max(0,recoveryCooldown-dt);
       refreshVitals();
+      // Round 40 — refresh the pill every in-play frame, not only on
+      // events: the trial timer in the pill is time-driven, but
+      // refreshPill used to run only on spawnWave / kills / wave
+      // clears, so during a stand-still trial the label froze at the
+      // value spawnWave wrote ("WAVE 1/3 · 0:00" for the whole
+      // round-39 trial; the one 0:28 reading came from a kill firing
+      // refreshPill). The change guards inside refreshPill keep the
+      // DOM writes to when a value actually changes (once per second
+      // for the timer).
+      refreshPill();
     }
     // Trial-restart spawn protection. Entrance safe zone: while a
     // restarted trial is armed and the player stands at the restart

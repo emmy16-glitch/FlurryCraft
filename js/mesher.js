@@ -1,6 +1,6 @@
-import { CS, CH } from './worldgen.js?v=39';
-import * as B from './blocks.js?v=39';
-import { TINT_TABLE } from './worldgen.js?v=39';
+import { CS, CH } from './worldgen.js?v=40';
+import * as B from './blocks.js?v=40';
+import { TINT_TABLE } from './worldgen.js?v=40';
 
 const PW = 18, LAY = PW * PW, PH = CH + 2;
 const pb = new Uint8Array(LAY * PH), pl = new Uint8Array(LAY * PH);

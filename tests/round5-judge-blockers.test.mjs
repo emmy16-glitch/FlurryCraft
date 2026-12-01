@@ -372,6 +372,12 @@ test('game modules are cache-busted with ?v=23 from the title page down', () => 
   assert.match(main, pinRegex('from \'./spawn-guard.js', '\''));
   assert.match(main, pinRegex('from \'./judge-tour-core.js', '\''));
   assert.match(flurry, pinRegex('from \'./demo-frostling.js', '\''));
-  assert.doesNotMatch(main, /\?v=4/);
-  assert.doesNotMatch(flurry, /\?v=4/);
+  // Round 40 — the old hard-coded /\?v=4/ guard (round 5, written when
+  // the current version was 23 to catch leftover v=4 pins) false-positives
+  // now that the current version IS 40 (?v=40 matches ?v=4). The
+  // no-stale-pins check lives in the round-20 structural test, which
+  // derives the version from index.html; here the same intent is kept
+  // in derived form: every pin in these two modules is the current one.
+  for (const m of main.matchAll(/\?v=(\d+)/g)) assert.equal(m[1], CACHE_BUST_VERSION, 'no stale pin in main.js');
+  for (const m of flurry.matchAll(/\?v=(\d+)/g)) assert.equal(m[1], CACHE_BUST_VERSION, 'no stale pin in flurry.js');
 });
