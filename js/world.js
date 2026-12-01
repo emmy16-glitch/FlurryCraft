@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Gen, CS, CH, SEA, BIOME } from './worldgen.js?v=35';
-import * as B from './blocks.js?v=35';
-import { meshChunk } from './mesher.js?v=35';
+import { Gen, CS, CH, SEA, BIOME } from './worldgen.js?v=36';
+import * as B from './blocks.js?v=36';
+import { meshChunk } from './mesher.js?v=36';
 
 export { CS, CH, SEA };
 const key = (cx, cz) => ((cx + 32768) * 65536) + (cz + 32768);
@@ -333,7 +333,14 @@ export class World {
   }
 
   // ------------------------------------------------------------ raycast (voxel DDA)
-  raycast(ox, oy, oz, dx, dy, dz, maxD, includeLiquid = false) {
+  // solidsOnly (round 36): a line-of-sight / swing-line check must
+  // ignore blocks you can walk through — tall grass, flowers, a
+  // torch. They are TARGETABLE (the player can punch them) so the
+  // default raycast hits them, but a blade of grass at (-36,41,12)
+  // blocked both trial Frostlings' chest rays in the round-36 door
+  // fight and the fight stalled for 10 s+ until a mist-step rescued
+  // a mob. Block targeting (main.js, player.js) keeps the default.
+  raycast(ox, oy, oz, dx, dy, dz, maxD, includeLiquid = false, solidsOnly = false) {
     let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
     const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
     const tdx = dx === 0 ? Infinity : Math.abs(1 / dx), tdy = dy === 0 ? Infinity : Math.abs(1 / dy), tdz = dz === 0 ? Infinity : Math.abs(1 / dz);
@@ -343,7 +350,7 @@ export class World {
     let nx = 0, ny = 0, nz = 0, t = 0;
     for (let i = 0; i < 200; i++) {
       const b = this.getBlock(x, y, z);
-      if (b && (B.TARGETABLE[b] || (includeLiquid && (b === B.WATER || b === B.LAVA)))) return { x, y, z, block: b, nx, ny, nz, t };
+      if (b && (solidsOnly ? B.SOLID[b] : (B.TARGETABLE[b] || (includeLiquid && (b === B.WATER || b === B.LAVA))))) return { x, y, z, block: b, nx, ny, nz, t };
       if (tmx < tmy && tmx < tmz) { t = tmx; if (t > maxD) return null; x += sx; tmx += tdx; nx = -sx; ny = 0; nz = 0; }
       else if (tmy < tmz) { t = tmy; if (t > maxD) return null; y += sy; tmy += tdy; nx = 0; ny = -sy; nz = 0; }
       else { t = tmz; if (t > maxD) return null; z += sz; tmz += tdz; nx = 0; ny = 0; nz = -sz; }

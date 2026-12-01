@@ -175,7 +175,8 @@ function runDungeonSim(fight, seconds) {
       m.update(dt);
       const d = Math.hypot(m.x - p.x, m.z - p.z);
       minDist[i] = Math.min(minDist[i], d);
-      if (firstClose[i] === null && d <= 2) firstClose[i] = t;
+      // Round 36: "close to melee" is the 2.2 display distance (was 2.0).
+      if (firstClose[i] === null && d <= 2.2) firstClose[i] = t;
     }
   }
   return {hitTimes, hp: p.health, minDist, firstClose, dead: p.dead,

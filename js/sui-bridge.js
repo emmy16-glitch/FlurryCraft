@@ -6,11 +6,11 @@ import { createDAppKit } from '@mysten/dapp-kit-core';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { Transaction } from '@mysten/sui/transactions';
 import { bcs } from '@mysten/sui/bcs';
-import { SUI_TESTNET_RPC } from './sui-config.js?v=35';
-import { packageId, toMist, fromMist, canonicalBytes, parseOnchainContent, hashBytes, toHex } from './sui-market-core.js?v=35';
-import { validatePublishManifest } from './sui-publish-core.js?v=35';
+import { SUI_TESTNET_RPC } from './sui-config.js?v=36';
+import { packageId, toMist, fromMist, canonicalBytes, parseOnchainContent, hashBytes, toHex } from './sui-market-core.js?v=36';
+import { validatePublishManifest } from './sui-publish-core.js?v=36';
 import { successfulSuiDigest,boundedSuiBcs,
-  SUI_NFT_BCS_MAX_BYTES,SUI_LISTING_BCS_MAX_BYTES } from './sui-response-guard.js?v=35';
+  SUI_NFT_BCS_MAX_BYTES,SUI_LISTING_BCS_MAX_BYTES } from './sui-response-guard.js?v=36';
 
 const kit=createDAppKit({
   networks:['testnet'],defaultNetwork:'testnet',

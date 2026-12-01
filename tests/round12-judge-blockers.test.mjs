@@ -264,7 +264,10 @@ function runDungeonSim(fight, seconds) {
 test('issue 1 — trial Frostlings close to melee AND keep hitting in the real dungeon', () => {
   const fight = buildRealDungeonTrial();
   const sim = runDungeonSim(fight, 30);
-  assert.ok(sim.minDist <= 2.0, 'a trial Frostling must close to melee through the real dungeon walls, closest ' + sim.minDist.toFixed(2) + ' blocks');
+  // Round 36: trial melee is now the 2.2 display distance / 2.6
+  // attack range (was 1.65 / 1.9), so "close to melee" is 2.5 —
+  // inside the attack range, matching the "ends in reach" tests.
+  assert.ok(sim.minDist <= 2.5, 'a trial Frostling must close to melee through the real dungeon walls, closest ' + sim.minDist.toFixed(2) + ' blocks');
   assert.ok(sim.hitTimes.length >= 4, 'the trial fight must land repeated melee hits, got ' + sim.hitTimes.length + ' in 30 s');
   assert.ok(fight.mobs[0].lastHitAt > 0 && fight.mobs[1].lastHitAt > 0,
     'BOTH trial mobs must take a turn (no deadlock), lastHits ' + fight.mobs.map(m => (m.lastHitAt ?? 'never')).join(','));

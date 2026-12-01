@@ -324,8 +324,8 @@ test('issue 1 — door fight facing south into the dungeon (π, regression): bot
 test('issue 1 — a windup is held at the attack edge only once the mob is demonstrably stuck in the reset loop', () => {
   const fight = buildDungeonFight({x: (door) => door.x, y: (door) => door.y, z: (door) => door.z, yaw: Math.PI});
   const {game, p, mobs} = fight;
-  // Park one mob just past the attack edge (1.9) with a half-wound
-  // swing and clear LOS, alone (no mate to veto it). A FRESH mob
+  // Park one mob just past the attack edge (2.6, round 36 — was 1.9)
+  // with a half-wound swing and clear LOS, alone (no mate to veto it). A FRESH mob
   // loses that windup when it steps out — that is the round-17 wall
   // behaviour, and it must stay: a healthy mob lands regularly and
   // its windup rarely resets, so the decay must not change its
@@ -340,7 +340,10 @@ test('issue 1 — a windup is held at the attack edge only once the mob is demon
   const parkAndStep = () => {
     // Re-park just past the attack edge each frame: the mob chases
     // toward the player and would otherwise drift into reach.
-    m.x = p.x + 2.1; m.z = p.z; m.y = p.y;
+    // Round 36: 2.8 is just past the 2.6 trial attack edge (was 2.1
+    // past the old 1.9 edge) — inside the reach-edge decay band
+    // (2.6–2.85), so a fresh mob resets and a stuck mob decays.
+    m.x = p.x + 2.8; m.z = p.z; m.y = p.y;
     p.update(dt, {fwd: 0, strafe: 0});
     m.update(dt);
   };

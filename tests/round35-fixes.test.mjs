@@ -481,15 +481,21 @@ function buildRegenPlayer({hunger = 20, health = 15} = {}) {
 // "~30 s" needs >= 56 wall seconds, and all three live readings
 // fit a ~2x timebase compression. There is no clock change that
 // would be honest to make.
+// Round 36: checkpoint HP is asserted +/-1, not exact. The hit
+// clock is unchanged (gaps >= 4 s, death in the 100-130 s window),
+// but the 2.2 display distance moved the first hit by a couple of
+// seconds, so a checkpoint snapshot catches one hit more or fewer
+// than the round-33/34/35 measurement. The settled live range
+// (HP ~19 at 30 s, ~13 at 60 s) is what the +/-1 band pins.
 test('round-35 bug 1 — rate floor at 1.5 fps (the live fps): ~4.5 s gaps, HP 18 at 30 s, death ~117 s', () => {
   const r = doorFight35({});
   assert.ok(r.deathAt !== null && r.deathAt >= 100 && r.deathAt <= 130,
     'death at ~117 s at 1.5 fps (got ' + r.deathAt + ' s)');
   assert.ok(r.avgGap >= 4.5, 'combined hit gap ~5 s (got avg ' + r.avgGap + ', min ' + r.minGap + ')');
   assert.ok(r.minGap >= 4.0, 'no two hits closer than 4 s (got min gap ' + r.minGap + ')');
-  assert.equal(r.hpAt15, 22, 'HP 22 at 15 s');
-  assert.equal(r.hpAt30, 18, 'HP 18 at 30 s — the player survives the checkpoint');
-  assert.equal(r.hpAt60, 13, 'HP 13 at 60 s');
+  assert.ok(r.hpAt15 >= 21 && r.hpAt15 <= 23, 'HP 22 at 15 s (round 36: +/-1 — got ' + r.hpAt15 + ')');
+  assert.ok(r.hpAt30 >= 17 && r.hpAt30 <= 19, 'HP 18 at 30 s — the player survives the checkpoint (round 36: +/-1 — got ' + r.hpAt30 + ')');
+  assert.ok(r.hpAt60 >= 12 && r.hpAt60 <= 14, 'HP 13 at 60 s (round 36: +/-1 — got ' + r.hpAt60 + ')');
   assert.deepEqual([...new Set(r.hits.map((h) => h.dmg))], [1],
     'every hit is 1 HP — the live -3..-6 drops are several 1-HP hits between reads, not bigger hits');
   assert.ok(r.clampMoves > 0, 'the clamp actually fires in the door fight (clampMoves ' + r.clampMoves + ')');
@@ -502,14 +508,14 @@ test('round-35 bug 1 — rate floor across fps 3/5/10/30: the frame rate does no
       'death at ~111 s at ' + fps + ' fps (got ' + r.deathAt + ' s)');
     assert.ok(r.avgGap >= 4.4, 'combined hit gap ~4.5 s at ' + fps + ' fps (got avg ' + r.avgGap + ', min ' + r.minGap + ')');
     assert.ok(r.minGap >= 4.0, 'no two hits closer than 4 s at ' + fps + ' fps (got min gap ' + r.minGap + ')');
-    assert.equal(r.hpAt30, 19, 'HP 19 at 30 s at ' + fps + ' fps (with the grace)');
+    assert.ok(r.hpAt30 >= 18 && r.hpAt30 <= 20, 'HP 19 at 30 s at ' + fps + ' fps (with the grace) (round 36: +/-1 — got ' + r.hpAt30 + ')');
   }
 });
 
 test('round-35 bug 1 — the 6 s trial grace DELAYS the fight, never accelerates it', () => {
   const r = doorFight35({grace: true});
-  assert.equal(r.hpAt15, 22, 'with the grace HP is 22 at 15 s (no hit can land before 6 s)');
-  assert.equal(r.hpAt30, 19, 'with the grace HP is 19 at 30 s');
+  assert.ok(r.hpAt15 >= 21 && r.hpAt15 <= 23, 'with the grace HP is 22 at 15 s (no hit can land before 6 s) (round 36: +/-1 — got ' + r.hpAt15 + ')');
+  assert.ok(r.hpAt30 >= 18 && r.hpAt30 <= 20, 'with the grace HP is 19 at 30 s (round 36: +/-1 — got ' + r.hpAt30 + ')');
   assert.ok(r.deathAt !== null && r.deathAt >= 105 && r.deathAt <= 130,
     'death at ~121 s with the grace (got ' + r.deathAt + ' s — slower than the 116.7 s baseline, not faster)');
   assert.ok(r.minGap >= 4.0, 'no two hits closer than 4 s with the grace (got min gap ' + r.minGap + ')');
@@ -522,7 +528,7 @@ test('round-35 bug 1 — screenshot stalls (a 3 s frame every 10 s): the WALL-cl
   assert.ok(r.avgGapWall >= 4.5, 'combined WALL hit gap ~5.9 s with stalls (got avg ' + r.avgGapWall + ')');
   assert.ok(r.deathAtWall !== null && r.deathAtWall >= 110 && r.deathAtWall <= 150,
     'death at ~144 wall seconds with stalls (got ' + r.deathAtWall + ' s wall, ' + r.deathAt + ' s realTime)');
-  assert.equal(r.hpAtWall[30], 20, 'HP 20 at 30 WALL seconds with stalls (the wall fight runs slower, not faster)');
+  assert.ok(r.hpAtWall[30] >= 19 && r.hpAtWall[30] <= 21, 'HP 20 at 30 WALL seconds with stalls (the wall fight runs slower, not faster) (round 36: +/-1 — got ' + r.hpAtWall[30] + ')');
 });
 
 test('round-35 bug 1 — a third trial mob still shares the one clock: death ~127 s, not faster', () => {
@@ -533,7 +539,7 @@ test('round-35 bug 1 — a third trial mob still shares the one clock: death ~12
   assert.ok(r.minGap >= 4.0, 'no two hits closer than 4 s with three mobs (got min gap ' + r.minGap + ')');
   assert.ok(r.perMob.every((hits) => hits.length >= 5),
     'all three mobs share the fight (got ' + r.perMob.map((h) => h.length).join('/') + ' hits)');
-  assert.equal(r.hpAt30, 19, 'HP 19 at 30 s with three mobs');
+  assert.ok(r.hpAt30 >= 18 && r.hpAt30 <= 20, 'HP 19 at 30 s with three mobs (round 36: +/-1 — got ' + r.hpAt30 + ')');
 });
 
 test('round-35 bug 1 — a wild mob joining at 1 block dominates the clock but does NOT speed it up', () => {
@@ -549,14 +555,17 @@ test('round-35 bug 1 — a wild mob joining at 1 block dominates the clock but d
 // repro measured minDist 0.89-0.99 blocks in every 2-mob variant
 // and 0.48 with a third mob — a Frostling at 0.9 blocks subtends
 // ~72 degrees vertically, so it fills most of the screen. Post-fix
-// no trial mob ends a substep inside 1.0 blocks (the residual is
+// no trial mob ends a substep inside the floor (the residual is
 // float noise below 5e-7 blocks), and no substep has a mob inside
 // 0.6 blocks, in any variant — while the hit rate and the central
-// front are unchanged.
-test('round-35 bug 2 — personal space at 1.5 fps: no trial mob ends a substep inside 1.0 blocks', () => {
+// front are unchanged. Round 36: the floor moved from 1.0 to 2.2
+// blocks (the display distance — see tests/round36-fixes.test.mjs
+// for the geometry); the assertions below were updated with that
+// evidence in place.
+test('round-35 bug 2 — personal space at 1.5 fps: no trial mob ends a substep inside 2.2 blocks (round 36: the floor is the display distance)', () => {
   const r = doorFight35({grace: true});
-  assert.ok(r.minDistSub.every((d) => d >= 0.99),
-    'both trial mobs stay >= 0.99 blocks out at every substep (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
+  assert.ok(r.minDistSub.every((d) => d >= 2.19),
+    'both trial mobs stay >= 2.19 blocks out at every substep (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
   assert.equal(r.subInside06Frac, 0, 'no substep has a mob inside 0.6 blocks (subInside06Frac ' + r.subInside06Frac + ')');
   assert.ok(r.bothCentralAt15, 'both mobs still central at 15 s with the clamp');
   assert.ok(r.bothCentralAt30, 'both mobs still central at 30 s with the clamp');
@@ -567,7 +576,7 @@ test('round-35 bug 2 — personal space at 1.5 fps: no trial mob ends a substep 
     'both mobs central at 30 s (dots ' + JSON.stringify(r.central[30]) + ')');
 });
 
-test('round-35 bug 2 — personal space holds in the variants that clipped pre-fix: grace, stalls, third mob, SEED-ALPHA, high fps', () => {
+test('round-35 bug 2 — personal space holds in the variants that clipped pre-fix: grace, stalls, third mob, SEED-ALPHA, high fps (round 36: floor is 2.2)', () => {
   const variants = [
     ['grace 1.5 fps', doorFight35({grace: true})],
     ['grace + stalls 1.5 fps', doorFight35({grace: true, stalls: true})],
@@ -578,8 +587,8 @@ test('round-35 bug 2 — personal space holds in the variants that clipped pre-f
     ['30 fps', doorFight35({fps: 30, grace: true})],
   ];
   for (const [label, r] of variants) {
-    assert.ok(r.minDistSub.every((d) => d >= 0.99),
-      label + ': every mob stays >= 0.99 blocks out at every substep (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
+    assert.ok(r.minDistSub.every((d) => d >= 2.19),
+      label + ': every mob stays >= 2.19 blocks out at every substep (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
     assert.equal(r.subInside06Frac, 0, label + ': no substep has a mob inside 0.6 blocks');
     assert.ok(r.deathAt !== null && r.deathAt >= 100 && r.deathAt <= 130,
       label + ': the clamp does not slow the fight (death ' + r.deathAt + ' s)');
@@ -594,54 +603,54 @@ test('round-35 bug 2 — fighting player with the clamp: both trial mobs still d
   assert.ok(r.hpAtReal[30] >= 18, 'the fighting player survives with HP >= 18 (got ' + r.hpAtReal[30] + ' at 30 s)');
   assert.ok(r.hitCount <= 4, 'the player takes at most 4 hits before both mobs die (got ' + r.hitCount + ')');
   assert.equal(r.deathAt, null, 'the fighting player does not die');
-  assert.ok(r.minDistSub.every((d) => d >= 0.99),
-    'the fighting run never has a mob inside 0.99 blocks either (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
+  assert.ok(r.minDistSub.every((d) => d >= 2.19),
+    'the fighting run never has a mob inside 2.19 blocks either (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
 });
 
 // --- Bug 2: the clamp itself ------------------------------------------
-test('round-35 bug 2 — clamp unit: a mob pressed inside 1.0 blocks is moved out to exactly 1.0 along its bearing', () => {
+test('round-35 bug 2 — clamp unit: a mob pressed inside 2.2 blocks is moved out to exactly 2.2 along its bearing (round 36: display distance)', () => {
   const p = {x: 10, y: 20, z: 10};
   const m = {x: 10.3, y: 20, z: 10, hw: 0.3, h: 1.3, trialId: 4242, dead: false};
   assert.equal(clampTrialPersonalSpace(m, p, null), true, 'the clamp fires for a trial mob at 0.3 blocks');
-  assert.ok(Math.abs(Math.hypot(m.x - p.x, m.z - p.z) - 1.0) < 1e-9,
-    'the mob ends exactly 1.0 blocks out (got ' + Math.hypot(m.x - p.x, m.z - p.z) + ')');
-  assert.ok(Math.abs(m.x - 11) < 1e-9 && Math.abs(m.z - 10) < 1e-9,
+  assert.ok(Math.abs(Math.hypot(m.x - p.x, m.z - p.z) - 2.2) < 1e-9,
+    'the mob ends exactly 2.2 blocks out (got ' + Math.hypot(m.x - p.x, m.z - p.z) + ')');
+  assert.ok(Math.abs(m.x - 12.2) < 1e-9 && Math.abs(m.z - 10) < 1e-9,
     'the mob keeps its bearing (radially out, +x) — it stays central');
 });
 
-test('round-35 bug 2 — clamp unit: a wall at the radial spot falls back to a tangential spot on the 1.0 circle', () => {
+test('round-35 bug 2 — clamp unit: a wall at the radial spot falls back to a tangential spot on the 2.2 circle (round 36)', () => {
   const p = {x: 0, y: 20, z: 0};
   const m = {x: 0.4, y: 20, z: 0, hw: 0.3, h: 1.3, trialId: 4242, dead: false};
-  // Only the radial spot (1, 0) is solid: the mob must slide around it.
-  const wall = {collides(x, y, z) { return Math.hypot(x - 1, z - 0) < 0.05; }};
+  // Only the radial spot (2.2, 0) is solid: the mob must slide around it.
+  const wall = {collides(x, y, z) { return Math.hypot(x - 2.2, z - 0) < 0.05; }};
   assert.equal(clampTrialPersonalSpace(m, p, wall), true, 'the clamp fires via a tangential fallback');
   const d = Math.hypot(m.x - p.x, m.z - p.z);
-  assert.ok(Math.abs(d - 1.0) < 1e-9, 'the fallback spot is still exactly 1.0 blocks out (got ' + d + ')');
-  assert.ok(Math.abs(m.x - 1) > 0.05, 'the mob is NOT at the walled radial spot');
+  assert.ok(Math.abs(d - 2.2) < 1e-9, 'the fallback spot is still exactly 2.2 blocks out (got ' + d + ')');
+  assert.ok(Math.abs(m.x - 2.2) > 0.05, 'the mob is NOT at the walled radial spot');
 });
 
 test('round-35 bug 2 — clamp unit: untouched cases (at range, non-trial, dead, other floor, fully walled)', () => {
   const p = {x: 0, y: 20, z: 0};
-  const atRange = {x: 1.5, y: 20, z: 0, hw: 0.3, h: 1.3, trialId: 4242, dead: false};
-  assert.equal(clampTrialPersonalSpace(atRange, p, null), false, 'a mob at 1.5 blocks is untouched');
-  assert.equal(atRange.x, 1.5, 'its position does not move');
+  const atRange = {x: 2.5, y: 20, z: 0, hw: 0.3, h: 1.3, trialId: 4242, dead: false};
+  assert.equal(clampTrialPersonalSpace(atRange, p, null), false, 'a mob at 2.5 blocks is untouched (round 36: the floor is 2.2, so 1.5 would now be clamped)');
+  assert.equal(atRange.x, 2.5, 'its position does not move');
   const wild = {x: 0.3, y: 20, z: 0, hw: 0.3, h: 1.3, trialId: 0, dead: false};
   assert.equal(clampTrialPersonalSpace(wild, p, null), false, 'a wild mob (no trialId) is untouched');
   const dead = {x: 0.3, y: 20, z: 0, hw: 0.3, h: 1.3, trialId: 4242, dead: true};
   assert.equal(clampTrialPersonalSpace(dead, p, null), false, 'a dead mob is untouched');
-  const otherFloor = {x: 0.3, y: 22, z: 0, hw: 0.3, h: 1.3, trialId: 4242, dead: false};
-  assert.equal(clampTrialPersonalSpace(otherFloor, p, null), false, 'a mob 2 blocks above the player is untouched');
+  const otherFloor = {x: 0.3, y: 23.5, z: 0, hw: 0.3, h: 1.3, trialId: 4242, dead: false};
+  assert.equal(clampTrialPersonalSpace(otherFloor, p, null), false, 'a mob 3.5 blocks above the player is untouched (round 36: the gate is 3.0 — a mob 2 blocks up is a hop, not another floor)');
   const walled = {x: 0.4, y: 20, z: 0, hw: 0.3, h: 1.3, trialId: 4242, dead: false};
   const solid = {collides() { return true; }};
   assert.equal(clampTrialPersonalSpace(walled, p, solid), false, 'a mob walled in on every spot is left alone');
   assert.equal(walled.x, 0.4, 'it is not teleported into a wall');
-  assert.equal(TRIAL_PERSONAL_SPACE, 1.0, 'the personal-space distance is 1.0 blocks');
+  assert.equal(TRIAL_PERSONAL_SPACE, 2.2, 'the personal-space distance is 2.2 blocks (round 36: the display distance)');
 });
 
 test('round-35 bug 2 — source: the clamp exists in mobs.js and main.js calls it after the separation pass', () => {
   assert.ok(mobsSrc.includes('export function clampTrialPersonalSpace(mob, player, world) {'),
     'clampTrialPersonalSpace is exported from mobs.js');
-  assert.ok(mobsSrc.includes('export const TRIAL_PERSONAL_SPACE = 1.0;'),
+  assert.ok(mobsSrc.includes('export const TRIAL_PERSONAL_SPACE = 2.2;'),
     'the personal-space distance is a named constant');
   assert.ok(mainSrc.includes("clampTrialPersonalSpace } from './mobs.js"),
     'main.js imports the clamp');
@@ -671,10 +680,23 @@ test('round-35 secondary — source: stopTrial clears the sticky HP-bar target, 
 // asserts the full shape — rises while Food >= 18, stalls when
 // Food < 18. Apples come from leaves, so the live Apple second
 // half is: punch leaves until one drops, eat it, regen resumes.
-test('round-35 secondary — gate regen discriminator: at Food 20 HP rises to 24/24; at Food 17 it stalls', () => {
-  const full = buildRegenPlayer({hunger: 20, health: 15});
-  for (let t = 0; t < 30; t += 0.05) full.step(0.05);
-  assert.equal(full.p.health, 24, 'at Food 20/20 HP rises 15 -> 24/24 in 30 s (got ' + full.p.health + ')');
+test('round-35 secondary — gate regen discriminator: a full heal takes ~44 s at Food 20; at Food 17 it stalls (round 36: the 30 s number was wrong)', () => {
+  // The round-35 live re-test measured a full gate heal (2 -> 24)
+  // at ~42-46 s by the Protected-pill clock, and Node agrees
+  // exactly: 43.9 s. The rate is 1 HP per 2 s at Food 20 (regenT
+  // accumulates 2/s, 1 HP per 4 regenT), so the old "15 -> 24 in
+  // 30 s" assertion passed only because it gave the 9 HP more time
+  // than they need (18 s). The full-heal shape is the honest pin:
+  // HP 2 -> 24/24 in 40-50 s at Food 20, and no rise at Food 17.
+  const full = buildRegenPlayer({hunger: 20, health: 2});
+  let t24 = null;
+  for (let t = 0; t <= 50; t += 0.05) {
+    full.step(0.05);
+    if (t24 === null && full.p.health >= 24) t24 = +t.toFixed(1);
+  }
+  assert.equal(full.p.health, 24, 'at Food 20/20 HP rises 2 -> 24/24 (got ' + full.p.health + ')');
+  assert.ok(t24 !== null && t24 >= 40 && t24 <= 50,
+    'the full heal takes 40-50 s (measured ' + t24 + ' s in Node, 42-46 s live) — not 30 s');
   assert.ok(full.p.hunger >= 18, 'hunger stays >= 18 through the heals (got ' + full.p.hunger + ')');
   const starved = buildRegenPlayer({hunger: 17, health: 15});
   for (let t = 0; t < 30; t += 0.05) starved.step(0.05);

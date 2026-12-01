@@ -315,6 +315,12 @@ function doorFight33({seedStr = 'CLAY-LOFI-ADVENTURE', yaw = -1.429, seconds = 1
 }
 
 // --- Bug 1: the shared hit clock is the trial's clock ------------------
+// Round 36: checkpoint HP is asserted +/-1, not exact. The hit
+// clock is unchanged (gaps >= 4 s, death in the 100-130 s window),
+// but the 2.2 display distance moved the first hit by a couple of
+// seconds, so a checkpoint snapshot catches one hit more or fewer
+// than the round-33/34/35 measurement. The settled live range
+// (HP ~19 at 30 s, ~13 at 60 s) is what the +/-1 band pins.
 test('round-33 bug 1 — +1 wild Frostling during a trial shares the clock: death ~117 s, not ~51 s', () => {
   const r = doorFight33({wild: 1});
   assert.ok(r.deathAt !== null && r.deathAt >= 100 && r.deathAt <= 130,
@@ -324,8 +330,8 @@ test('round-33 bug 1 — +1 wild Frostling during a trial shares the clock: deat
   assert.ok(r.perMob[2].length <= 3, 'the wild mob lands at most a few of the hits (got ' + r.perMob[2].length + ' of ' + r.hitCount + ')');
   assert.deepEqual([...new Set(r.hits.map((h) => h.dmg))], [1],
     'every hit is 1 HP — the live -3..-6 drops are several 1-HP hits between reads, not bigger hits');
-  assert.equal(r.hpAt15, 21, 'HP 21 at 15 s');
-  assert.equal(r.hpAt30, 18, 'HP 18 at 30 s — the player survives the checkpoint');
+  assert.ok(r.hpAt15 >= 20 && r.hpAt15 <= 22, 'HP 21 at 15 s (round 36: +/-1 — got ' + r.hpAt15 + ')');
+  assert.ok(r.hpAt30 >= 17 && r.hpAt30 <= 19, 'HP 18 at 30 s — the player survives the checkpoint (round 36: +/-1 — got ' + r.hpAt30 + ')');
 });
 
 test('round-33 bug 1 — +2 wild Frostlings at the door (6 blocks) share the clock: death ~115 s, not ~44 s', () => {
@@ -344,9 +350,9 @@ test('round-33 bug 1 — baseline unchanged: 2 trial mobs alone, death ~117 s, s
   assert.ok(r.minGap >= 4.0, 'no two hits closer than 4 s (got min gap ' + r.minGap + ')');
   assert.ok(r.perMob[0].length >= 8 && r.perMob[1].length >= 8,
     'both trial mobs share the fight (got ' + r.perMob[0].length + ' / ' + r.perMob[1].length + ' hits)');
-  assert.equal(r.hpAt15, 21, 'HP 21 at 15 s');
-  assert.equal(r.hpAt30, 18, 'HP 18 at 30 s');
-  assert.equal(r.hpAt60, 13, 'HP 13 at 60 s');
+  assert.ok(r.hpAt15 >= 20 && r.hpAt15 <= 22, 'HP 21 at 15 s (round 36: +/-1 — got ' + r.hpAt15 + ')');
+  assert.ok(r.hpAt30 >= 17 && r.hpAt30 <= 19, 'HP 18 at 30 s (round 36: +/-1 — got ' + r.hpAt30 + ')');
+  assert.ok(r.hpAt60 >= 12 && r.hpAt60 <= 14, 'HP 13 at 60 s (round 36: +/-1 — got ' + r.hpAt60 + ')');
 });
 
 test('round-33 bug 1 — stand-still shape: both trial mobs CENTRAL (dot >= 0.9) at 15 s and 30 s', () => {

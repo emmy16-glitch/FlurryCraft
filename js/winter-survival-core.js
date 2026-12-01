@@ -1,5 +1,5 @@
 // Pure Survival UI and recovery rules. No renderer or storage dependencies.
-import {playerMaxHealth,PLAYER_BASE_HEALTH} from './combat-progression.js?v=35';
+import {playerMaxHealth,PLAYER_BASE_HEALTH} from './combat-progression.js?v=36';
 export const MAX_HEALTH = PLAYER_BASE_HEALTH; // Starting cap, not a permanent ceiling.
 export const FROST_RECOVERY_COST = 2;
 export const FROST_RECOVERY_HEAL = 6;
@@ -62,4 +62,45 @@ export function winterMeleeSpacing(kind) {
   if (kind === 'snow_prowler') return { stop: 1.65, attack: 1.9 };
   if (kind === 'frostling') return { stop: 1.65, attack: 1.9 };
   return { stop: 1.15, attack: 1.3 };
+}
+
+// Display distance (round 36): the distance at which a trial mob is
+// FULLY visible in the first-person camera. The camera is 75 degrees
+// vertical FOV (main.js), eye 1.62 blocks above the feet (camY), and
+// level in the stand-still (pitch 0). A mob's feet enter the frame
+// only when d >= 1.62 / tan(37.5 deg) = 2.11 blocks — the feet are at
+// ground level for every kind, so 2.11 is kind-independent. At 1.0
+// blocks only ~34% of a 1.30-tall Frostling is visible (head and
+// shoulders; the feet sit 58 degrees below centre against a 37.5
+// degree half-FOV), and at 0.9 blocks only ~29%. The round-35 claim
+// that "a mob at 1.0 blocks is big but complete, with a visible
+// outline" was wrong, and the live round-35 re-test showed exactly
+// that shape: heads-only blue blocks cut off at the bottom of the
+// frame, with the near-white horns floating separately in mid-frame.
+// Trial mobs therefore fight from 2.2 blocks (0.09 of margin over
+// 2.11; the nav pill reads Math.round(2.2) = 2 blocks) with an
+// attack range of 2.6, so they wind up and land from display
+// distance. The hit clock, windup, cooldown and damage are
+// untouched — only where the mob stands when it swings. Kinds
+// whose base stop is already >= 2.2 (glacier_guardian 2.35,
+// boreal_sovereign 2.8, abyss_keeper 3.0) keep their own spacing.
+export const TRIAL_DISPLAY_DISTANCE = 2.2;
+export function trialMeleeSpacing(kind) {
+  const base = winterMeleeSpacing(kind);
+  if (base.stop >= TRIAL_DISPLAY_DISTANCE) return base;
+  // The attack range is the stop + 0.4, not + 0.2. The margin
+  // matters: a mob that starts its windup the instant it is in
+  // reach crawls at 0.3x speed while winding up, and the pairwise
+  // separation pushes it ~0.2 blocks out — with only a 0.2 margin
+  // (attack 2.4) a third trial mob bobbed at 2.38-2.42 blocks,
+  // just outside reach, its windup dying at 0.35-0.45 again and
+  // again while it never landed (Node: the 3-mob fight never
+  // killed the player in 130 s). At 2.6 the mob stays in reach
+  // through the windup's crawl and the separation drift, and it
+  // still lands from a fully visible distance (2.6 needs only
+  // 2.11 for full visibility).
+  // Rounded to 2 decimals: 2.2 + 0.4 is 2.6000000000000001 in
+  // float arithmetic, and deepEqual in the tests (and any exact
+  // comparison) sees the difference.
+  return {stop: TRIAL_DISPLAY_DISTANCE, attack: +(Math.max(base.attack, TRIAL_DISPLAY_DISTANCE + 0.4)).toFixed(2)};
 }

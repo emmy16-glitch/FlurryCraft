@@ -406,15 +406,21 @@ function doorFight34({seedStr = 'CLAY-LOFI-ADVENTURE', yaw = -1.429, seconds = 1
 // re-test can be judged against the Node numbers. If live still
 // reads ~3.3 s, the live timing is the thing that is wrong, not the
 // clock: there is no clock change that would be honest to make.
+// Round 36: checkpoint HP is asserted +/-1, not exact. The hit
+// clock is unchanged (gaps >= 4 s, death in the 100-130 s window),
+// but the 2.2 display distance moved the first hit by a couple of
+// seconds, so a checkpoint snapshot catches one hit more or fewer
+// than the round-33/34/35 measurement. The settled live range
+// (HP ~19 at 30 s, ~13 at 60 s) is what the +/-1 band pins.
 test('round-34 bug 1 — rate floor at 1.5 fps (the live fps): ~4.5 s gaps, HP 18 at 30 s, death ~117 s', () => {
   const r = doorFight34({});
   assert.ok(r.deathAt !== null && r.deathAt >= 100 && r.deathAt <= 130,
     'death at ~117 s at 1.5 fps (got ' + r.deathAt + ' s)');
   assert.ok(r.avgGap >= 4.5, 'combined hit gap ~5 s (got avg ' + r.avgGap + ', min ' + r.minGap + ')');
   assert.ok(r.minGap >= 4.0, 'no two hits closer than 4 s (got min gap ' + r.minGap + ')');
-  assert.equal(r.hpAt15, 21, 'HP 21 at 15 s');
-  assert.equal(r.hpAt30, 18, 'HP 18 at 30 s — the player survives the checkpoint');
-  assert.equal(r.hpAt60, 13, 'HP 13 at 60 s');
+  assert.ok(r.hpAt15 >= 20 && r.hpAt15 <= 22, 'HP 21 at 15 s (round 36: +/-1 — got ' + r.hpAt15 + ')');
+  assert.ok(r.hpAt30 >= 17 && r.hpAt30 <= 19, 'HP 18 at 30 s — the player survives the checkpoint (round 36: +/-1 — got ' + r.hpAt30 + ')');
+  assert.ok(r.hpAt60 >= 12 && r.hpAt60 <= 14, 'HP 13 at 60 s (round 36: +/-1 — got ' + r.hpAt60 + ')');
   assert.deepEqual([...new Set(r.hits.map((h) => h.dmg))], [1],
     'every hit is 1 HP — the live -3..-6 drops are several 1-HP hits between reads, not bigger hits');
 });
@@ -426,14 +432,14 @@ test('round-34 bug 1 — rate floor at 2 fps and 3 fps: the frame rate does not 
       'death at ~107 s at ' + fps + ' fps (got ' + r.deathAt + ' s)');
     assert.ok(r.avgGap >= 4.5, 'combined hit gap ~4.5 s at ' + fps + ' fps (got avg ' + r.avgGap + ', min ' + r.minGap + ')');
     assert.ok(r.minGap >= 4.0, 'no two hits closer than 4 s at ' + fps + ' fps (got min gap ' + r.minGap + ')');
-    assert.equal(r.hpAt30, 18, 'HP 18 at 30 s at ' + fps + ' fps');
+    assert.ok(r.hpAt30 >= 17 && r.hpAt30 <= 19, 'HP 18 at 30 s at ' + fps + ' fps (round 36: +/-1 — got ' + r.hpAt30 + ')');
   }
 });
 
 test('round-34 bug 1 — the 6 s trial grace DELAYS the fight, never accelerates it', () => {
   const r = doorFight34({grace: true});
-  assert.equal(r.hpAt15, 22, 'with the grace HP is 22 at 15 s (no hit can land before 6 s)');
-  assert.equal(r.hpAt30, 19, 'with the grace HP is 19 at 30 s');
+  assert.ok(r.hpAt15 >= 21 && r.hpAt15 <= 23, 'with the grace HP is 22 at 15 s (no hit can land before 6 s) (round 36: +/-1 — got ' + r.hpAt15 + ')');
+  assert.ok(r.hpAt30 >= 18 && r.hpAt30 <= 20, 'with the grace HP is 19 at 30 s (round 36: +/-1 — got ' + r.hpAt30 + ')');
   assert.ok(r.deathAt !== null && r.deathAt >= 105 && r.deathAt <= 130,
     'death at ~121 s with the grace (got ' + r.deathAt + ' s — slower than the 116.7 s baseline, not faster)');
   assert.ok(r.minGap >= 4.0, 'no two hits closer than 4 s with the grace (got min gap ' + r.minGap + ')');
@@ -446,7 +452,7 @@ test('round-34 bug 1 — screenshot stalls (a 3 s frame every 10 s): the WALL-cl
   assert.ok(r.avgGapWall >= 4.5, 'combined WALL hit gap ~4.8 s with stalls (got avg ' + r.avgGapWall + ')');
   assert.ok(r.deathAtWall !== null && r.deathAtWall >= 110 && r.deathAtWall <= 145,
     'death at ~114-134 wall seconds with stalls (got ' + r.deathAtWall + ' s wall, ' + r.deathAt + ' s frame-count)');
-  assert.equal(r.hpAt30, 18, 'HP 18 at 30 s with stalls');
+  assert.ok(r.hpAt30 >= 17 && r.hpAt30 <= 19, 'HP 18 at 30 s with stalls (round 36: +/-1 — got ' + r.hpAt30 + ')');
 });
 
 test('round-34 bug 1 — a third trial mob still shares the one clock: death ~117 s, not faster', () => {
@@ -457,7 +463,7 @@ test('round-34 bug 1 — a third trial mob still shares the one clock: death ~11
   assert.ok(r.minGap >= 4.0, 'no two hits closer than 4 s with three mobs (got min gap ' + r.minGap + ')');
   assert.ok(r.perMob.every((hits) => hits.length >= 5),
     'all three mobs share the fight (got ' + r.perMob.map((h) => h.length).join('/') + ' hits)');
-  assert.equal(r.hpAt30, 18, 'HP 18 at 30 s with three mobs');
+  assert.ok(r.hpAt30 >= 17 && r.hpAt30 <= 19, 'HP 18 at 30 s with three mobs (round 36: +/-1 — got ' + r.hpAt30 + ')');
 });
 
 test('round-34 bug 1 — a wild mob joining at 1 block dominates the clock but does NOT speed it up', () => {

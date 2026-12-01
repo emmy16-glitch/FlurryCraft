@@ -1,5 +1,25 @@
 // A small, unobtrusive touch-only melee aim assist.
 // Works in world coordinates; walls still block hits.
+//
+// Round 36: the lateral budget is HORIZONTAL only, and the vertical
+// drop is gated separately. The old single 3D lateral conflated
+// them, and the two broke in opposite directions when the trial
+// fight moved from 1.65 to 2.2 blocks: a Frostling parked at the
+// orbit stop (dot 0.93, 21 deg off-axis) sits 0.81 blocks sideways
+// of the level ray at 2.2 blocks — outside the old 0.69 budget —
+// so a held sword swing whiffed forever on a mob that was central,
+// fully visible and 2.2 blocks out (Node: mobTarget null for 90 s
+// while the mob kept hitting the player). But widening the single
+// budget enough to cover it also let the assist reach a Frostling
+// standing in a dip 0.5 m below the player (round 7: the assist
+// must NOT reach it — that is the click-pick's job). The two cases
+// differ vertically, not horizontally: the parked mob's aim point
+// is 0.39 blocks below the level ray, the dipped mob's is 0.89
+// below. So the horizontal angle is forgiven up to the game's own
+// central-front line (dot >= 0.9) at melee range, while an aim
+// point more than 0.5 blocks below (or above) the ray is never an
+// assist target — a mob in a dip, or on a ledge, still needs an
+// aimed click.
 export function assistedMeleeTarget(origin,dir,mobs,blockDistance=Infinity,maxReach=5.2){  if(!origin||!dir||!Array.isArray(mobs))return null;
   const [ox,oy,oz]=origin,[dx,dy,dz]=dir;
   if(![ox,oy,oz,dx,dy,dz].every(Number.isFinite))return null;
@@ -13,9 +33,18 @@ export function assistedMeleeTarget(origin,dir,mobs,blockDistance=Infinity,maxRe
       if(forward<.05||forward>maxReach+radius)continue;
       // The block raycast must not terminate in front of the creature.
       if(Number.isFinite(blockDistance)&&blockDistance<forward-Math.max(.4,radius))continue;
-      const lateral=Math.hypot(ax-dx*forward,ay-dy*forward,az-dz*forward);
-      const allowed=radius+.28+Math.min(.32,forward*.055);
+      // Horizontal lateral only: how far off-axis the mob is, in the
+      // plane the player is looking across. The vertical drop of the
+      // aim point below the ray is gated separately below.
+      const lateral=Math.hypot(ax-dx*forward,az-dz*forward);
+      const allowed=radius+.28+Math.min(.45,forward*.20);
       if(lateral>allowed)continue;
+      // Vertical gate: the aim point must be within half a block of
+      // the ray's height at that distance. A same-floor Frostling's
+      // 95% point is 0.39 below a level ray; a Frostling in a 0.5 m
+      // dip is 0.89 below it and stays a click-pick target only.
+      const rayY=oy+dy*forward;
+      if(Math.abs(m.y+height*proportion-rayY)>.5)continue;
       const score=lateral/allowed+forward*.16;
       if(score<bestScore){bestScore=score;best=m;}
     }

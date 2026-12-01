@@ -304,11 +304,13 @@ test('issue 1a — small mid-swing windups count toward the stuck reset loop, so
   // the mob wound up forever without landing. A reset counts from
   // 0.05 up: the first three still zero the windup (the round-19
   // "fresh mob loses its swing" behaviour), the fourth decays.
-  const mob = new Mob(game, 'frostling', p.x, p.y, p.z + 1.8, {level: 2, trialId: 4242});
+  const mob = new Mob(game, 'frostling', p.x, p.y, p.z + 2.7, {level: 2, trialId: 4242});
   game.mobs = [mob];
   const dt = 1 / 60;
   const parkAndStep = () => {
-    mob.x = p.x; mob.z = p.z + 1.95; mob.y = den.y + 0.05;
+    // Round 36: 2.8 is just past the 2.6 trial attack edge (was 1.95
+    // past the old 1.9 edge) — inside the reach-edge decay band.
+    mob.x = p.x; mob.z = p.z + 2.8; mob.y = den.y + 0.05;
     p.update(dt, {fwd: 0, strafe: 0});
     mob.update(dt);
   };

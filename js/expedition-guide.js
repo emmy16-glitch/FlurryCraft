@@ -1,6 +1,6 @@
 // Quest-giver presentation and world guidance. Pure functions, no wallet or saved state.
 // Never guess a destination for randomized monster spawns or player-built shelters.
-import {ENTRANCE_OFFSET} from './frost-dungeon.js?v=35';
+import {ENTRANCE_OFFSET} from './frost-dungeon.js?v=36';
 const finite=(x)=>Number.isFinite(x);
 export const LOFI_TALK_RADIUS=6.2;
 export function nearLofi(player,npc,radius=LOFI_TALK_RADIUS){

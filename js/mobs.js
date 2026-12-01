@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=35';
-import { Arrow } from './entities.js?v=35';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=35';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=35';
-import { borealPulse } from './aurora-citadel.js?v=35';
-import { abyssPulse } from './frostbound-abyss.js?v=35';
-import { monsterMaxHealth } from './combat-progression.js?v=35';
+import * as B from './blocks.js?v=36';
+import { Arrow } from './entities.js?v=36';
+import { winterMeleeSpacing, trialMeleeSpacing } from './winter-survival-core.js?v=36';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=36';
+import { borealPulse } from './aurora-citadel.js?v=36';
+import { abyssPulse } from './frostbound-abyss.js?v=36';
+import { monsterMaxHealth } from './combat-progression.js?v=36';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -593,7 +593,12 @@ export class Mob {
         // hall wall with the player 1 block away on the other side
         // must not look "in reach" to the progress tracker while it
         // can never swing.
-        const spacing = winterMeleeSpacing(this.kind);
+        // Round 36: trial mobs fight from display distance
+        // (trialMeleeSpacing) — 2.2 blocks, where the mob is fully
+        // visible — not from the wild 1.65-block stop, where only
+        // ~34% of it fits in the frame. Wild mobs keep the base
+        // spacing.
+        const spacing = this.trialId ? trialMeleeSpacing(this.kind) : winterMeleeSpacing(this.kind);
         // Point-blank swing: at under ~1.25 blocks the creature is
         // touching the player — a one-block floor step between them
         // cannot block a swing at that range, but the chest ray reads
@@ -618,7 +623,8 @@ export class Mob {
           const hx = this.x, hy = this.y + this.h - 0.1, hz = this.z;
           const tx = p.x, ty = p.y + 1.1, tz = p.z;
           const dx = tx - hx, dy = ty - hy, dz = tz - hz, d = Math.hypot(dx, dy, dz);
-          stepOnly = d > 1e-6 && !w.raycast(hx, hy, hz, dx / d, dy / d, dz / d, d);
+          // Round 36: solids only — tall grass is not a step.
+          stepOnly = d > 1e-6 && !w.raycast(hx, hy, hz, dx / d, dy / d, dz / d, d, false, true);
         }
         // Chase-progress tracking (trial mobs only): a mob that stops
         // closing in on the player is stuck on dungeon geometry, not
@@ -895,7 +901,19 @@ export class Mob {
             if (this.wallFollowT > 2) { this.wallFollowT = 0; this.wallSide = -side; }
           }
           if (sp.spider && dist < 4 && dist > 1.6 && this.onGround && this.cool <= 0) { this.vy = 6.5; this.vx = wantX * 7; this.vz = wantZ * 7; this.cool = 1.2; }
-          const inReach = dist < (sp.spider ? 1.45 : spacing.attack) && Math.abs(dyp) < (sp.boss ? 2.9 : 1.7);
+          // Round 36: a trial mob HOPS to climb the door threshold —
+          // its y peaks ~2.5 blocks above the player's — and at a
+          // 1.7 gate the hop killed its windup mid-swing (inReach
+          // false) and made mateCanFight flicker, which kept
+          // resetting its mate's 8 s turn-wait cap: after one hit
+          // neither mob could ever land again (Node: HP frozen at
+          // 17 for 90 s, both windups cycling 0-0.5 and resetting —
+          // the round-12 deadlock shape, re-triggered by the hop).
+          // A trial mob within 3.0 vertically is hopping on the
+          // same flat chamber floor, not attacking from another
+          // floor — the same 3.0 the clamp uses. Wild mobs keep
+          // 1.7; wild bosses keep 2.9.
+          const inReach = dist < (sp.spider ? 1.45 : spacing.attack) && Math.abs(dyp) < (this.trialId ? 3.0 : (sp.boss ? 2.9 : 1.7));
           // Melee needs a clear swing: a creature behind a wall, a tree
           // or a snowbank must not hit the player through solid terrain.
           // (Ranged creatures and boss pulses already check line of sight.)
@@ -1190,8 +1208,16 @@ export class Mob {
           const trialNow = (typeof g.realTime === 'number' ? g.realTime : (typeof g.time === 'number' ? g.time : this.age));
           const trialMates = this.trialId ? g.mobs.filter(m => m !== this && !m.dead &&
             m.trialId === this.trialId && Math.hypot(m.x - p.x, m.z - p.z) < 12) : [];
-          const mateCanFight = (m) => Math.hypot(m.x - p.x, m.z - p.z) < winterMeleeSpacing(m.kind).attack &&
-            Math.abs(m.y - p.y) < 1.7 && (m.cool || 0) <= 0 && m.hasMeleeLOS(p);
+          // Round 36: the vertical gate is 3.0 for a trial mate, not
+          // 1.7. A mate mid-hop is 2.5 blocks above the player; at
+          // 1.7 mateCanFight flickered with the hop, and every
+          // flicker reset the waiting mob's 8 s turn-wait cap to 0
+          // — so the waiting mob waited forever for a turn that
+          // never came (Node: HP frozen at 17 for 90 s). A trial
+          // mate within 3.0 is hopping on the same floor and can
+          // take its turn. Wild mates keep 1.7.
+          const mateCanFight = (m) => Math.hypot(m.x - p.x, m.z - p.z) < (m.trialId ? trialMeleeSpacing(m.kind).attack : winterMeleeSpacing(m.kind).attack) &&
+            Math.abs(m.y - p.y) < (m.trialId ? 3.0 : 1.7) && (m.cool || 0) <= 0 && m.hasMeleeLOS(p);
           // Shared hit clock (round 13): the 4 s spacing used to be
           // measured against a MATE's last hit only, so a lone mob — or a
           // mob whose mate was stuck behind geometry — re-hit every 1.6 s,
@@ -1566,7 +1592,7 @@ export class Mob {
       // spot the mob can actually fight from.
       const dx = p.x - x, dy = (p.y + 1.1) - (ground + 0.85), dz = p.z - z;
       const d = Math.hypot(dx, dy, dz);
-      if (d > 1e-6 && w.raycast(x, ground + 0.85, z, dx / d, dy / d, dz / d, d)) continue;
+      if (d > 1e-6 && w.raycast(x, ground + 0.85, z, dx / d, dy / d, dz / d, d, false, true)) continue;
       g.particles?.burst?.(this.x, this.y + 0.5, this.z, [150, 220, 255], 14, 2);
       this.x = x; this.z = z; this.y = ground; this.vx = 0; this.vz = 0; this.vy = 0;
       this.windup = 0; this.cool = Math.max(this.cool || 0, 0.5);
@@ -1594,7 +1620,9 @@ export class Mob {
   hasLOS(p) {
     const w = this.game.world, ex = this.x, ey = this.y + 1.6, ez = this.z, tx = p.x, ty = p.y + 1.4, tz = p.z;
     const dx = tx - ex, dy = ty - ey, dz = tz - ez, d = Math.hypot(dx, dy, dz);
-    const hit = w.raycast(ex, ey, ez, dx / d, dy / d, dz / d, d);
+    // Round 36: solids only — tall grass, flowers and torches do
+    // not block sight.
+    const hit = w.raycast(ex, ey, ez, dx / d, dy / d, dz / d, d, false, true);
     return !hit;
   }
   hasMeleeLOS(p) {
@@ -1602,12 +1630,15 @@ export class Mob {
     // creature and the player blocks the hit. Eye height would clear a
     // one-block step, so the swing is checked at chest height instead.
     // A creature must never hit the player through solid terrain.
+    // Round 36: solids only — a blade of tall grass blocked the swing
+    // line in the door fight and stalled the trial for 10 s+ (the
+    // grass is walk-through, so it cannot block a swing).
     const w = this.game.world;
     const ex = this.x, ey = this.y + this.h * 0.65, ez = this.z;
     const tx = p.x, ty = p.y + 1.1, tz = p.z;
     const dx = tx - ex, dy = ty - ey, dz = tz - ez, d = Math.hypot(dx, dy, dz);
     if (d < 1e-6) return true;
-    return !w.raycast(ex, ey, ez, dx / d, dy / d, dz / d, d);
+    return !w.raycast(ex, ey, ez, dx / d, dy / d, dz / d, d, false, true);
   }
   shoot(p) {
     const g = this.game, ex = this.x, ey = this.y + 1.55, ez = this.z;
@@ -1668,23 +1699,43 @@ export class Mob {
 // separation, orbit overshoot) is faster than the walk-back, so
 // the guarantee must be POSITIONAL, applied after every movement
 // in the substep (player knockback, mob update, separation pass).
+// Round 36 — the clamp distance is the DISPLAY distance, not 1.0:
+// a mob at 1.0 blocks is only ~34% visible with a level camera
+// (eye 1.62, FOV 75 deg, Frostling 1.30 tall — the feet need
+// d >= 2.11 to enter the frame), so the round-35 claim that "a mob
+// at 1.0 blocks is big but complete" was wrong and the live
+// round-35 re-test showed heads-only blue blocks with the
+// near-white horns floating separately in mid-frame. The clamp
+// therefore holds trial mobs at 2.2 blocks — the same distance
+// the trial spacing stops at — so no position change in the
+// substep can leave a trial mob inside display distance at the
+// end of it. 2.2 is inside the trial attack range (2.6), so the
+// mob can still wind up and land from the clamped distance — the
+// clamp changes no hit, only where the mob stands when it swings.
 // clampTrialPersonalSpace moves a trial mob that ended a substep
 // inside TRIAL_PERSONAL_SPACE back out to exactly that distance
 // along the radius — preserving its bearing, so it stays central
 // — unless the spot is inside solid terrain, in which case it
 // tries tangential spots on the same circle (±0.6 and ±1.2 rad)
 // and leaves the mob alone if every spot is walled in (a pocket
-// the front manager's watchdog already rescues from). 1.0 blocks
-// is still inside melee reach (1.9), so the mob can still wind up
-// and land from the clamped distance — the clamp changes no hit,
-// only where the mob stands when it swings. It runs in main.js
-// after the separation pass, once per substep, so no position
-// change in the substep can leave a trial mob inside 1.0 at the
-// end of it. Returns true when it moved the mob.
-export const TRIAL_PERSONAL_SPACE = 1.0;
+// the front manager's watchdog already rescues from). It runs in
+// main.js after the separation pass, once per substep. Returns
+// true when it moved the mob.
+export const TRIAL_PERSONAL_SPACE = 2.2;
 export function clampTrialPersonalSpace(mob, player, world) {
   if (!mob || !player || mob.dead || !mob.trialId) return false;
-  if (Math.abs((mob.y ?? 0) - (player.y ?? 0)) >= 1.7) return false;
+  // Round 36: the floor gate is 3.0 blocks, not 1.7. A trial mob
+  // HOPS to climb the door threshold — its y peaks ~2.5 blocks
+  // above the player's while it keeps closing horizontally — and
+  // at a 1.7 gate the clamp disengaged exactly during the hop,
+  // letting the mob close from 2.2 to ~1.99 blocks before the
+  // clamp re-engaged on landing (Node: minDistSub 1.988). The
+  // clamp only moves the mob horizontally (x, z) — it never
+  // changes y — so a wider gate cannot push a mob off a ledge; it
+  // just keeps the display distance while the mob is airborne on
+  // the same floor. The trial chamber is flat, so 3.0 covers the
+  // hop apex (2.54 observed) with margin.
+  if (Math.abs((mob.y ?? 0) - (player.y ?? 0)) >= 3.0) return false;
   const dx = mob.x - player.x, dz = mob.z - player.z;
   const d = Math.hypot(dx, dz);
   if (!(d < TRIAL_PERSONAL_SPACE) || d < 1e-6) return false;
