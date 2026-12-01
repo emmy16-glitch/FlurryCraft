@@ -1,30 +1,30 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=38';
-import { World, CH, SEA } from './world.js?v=38';
-import { BIOME_NAMES } from './worldgen.js?v=38';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=38';
-import { Sound } from './audio.js?v=38';
-import { Player } from './player.js?v=38';
-import { UI } from './ui.js?v=38';
-import { Mob, clampTrialPersonalSpace } from './mobs.js?v=38';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=38';
-import { Weather } from './weather.js?v=38';
-import { initTouch } from './touch.js?v=38';
-import { initFlurry } from './flurry.js?v=38';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=38';
-import { migratePlayerHealth } from './combat-progression.js?v=38';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=38';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=38';
-import { createTitleLens } from './title-lens.js?v=38';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=38';
-import { pickMobByRay } from './combat-targeting.js?v=38';
-import { cycleHotbarSelection } from './hotbar-select.js?v=38';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=38';
-import { writeProgressReceipt, readProgressReceipt, readProgressReceiptDate, clearProgressReceipt, writeLastPlayed, readLastPlayed, claimWorldOwner, ownsWorld, receiptAppliesToSave, claimActiveTab, isActiveTab } from './progress-receipt.js?v=38';
-import { simStepsFor } from './fixed-timestep.js?v=38';
-import { tourResumeStep } from './judge-tour-core.js?v=38';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=38';
-import { resolveResumeWorld } from './resume-world.js?v=38';
+import * as B from './blocks.js?v=39';
+import { World, CH, SEA } from './world.js?v=39';
+import { BIOME_NAMES } from './worldgen.js?v=39';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=39';
+import { Sound } from './audio.js?v=39';
+import { Player } from './player.js?v=39';
+import { UI } from './ui.js?v=39';
+import { Mob, clampTrialPersonalSpace } from './mobs.js?v=39';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=39';
+import { Weather } from './weather.js?v=39';
+import { initTouch } from './touch.js?v=39';
+import { initFlurry } from './flurry.js?v=39';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=39';
+import { migratePlayerHealth } from './combat-progression.js?v=39';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=39';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=39';
+import { createTitleLens } from './title-lens.js?v=39';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=39';
+import { pickMobByRay } from './combat-targeting.js?v=39';
+import { cycleHotbarSelection } from './hotbar-select.js?v=39';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=39';
+import { writeProgressReceipt, readProgressReceipt, readProgressReceiptDate, clearProgressReceipt, writeLastPlayed, readLastPlayed, claimWorldOwner, ownsWorld, receiptAppliesToSave, claimActiveTab, isActiveTab } from './progress-receipt.js?v=39';
+import { simStepsFor } from './fixed-timestep.js?v=39';
+import { tourResumeStep } from './judge-tour-core.js?v=39';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=39';
+import { resolveResumeWorld } from './resume-world.js?v=39';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -243,7 +243,7 @@ document.addEventListener('mousedown', (e) => {
   // The tour is a guide panel, not a modal: only clicks ON the panel itself
   // are interactive UI. A bare tourActive here blocked every canvas click
   // (including sword attacks) for the whole tour.
-  const interactiveUI=(e.target&&e.target.closest&&e.target.closest('#pause,#screen,#death,#touch,#flurryModal,#fcJudgeTour,#fcQuickMenu,#flurryActions,#fcAdventurePill,#fcDungeonEntry,#fcMiniMap,#fcNavBeacon,#fcInspectLandmark,#fcTalkLofi,#hotbar,#fcBlueprintPreview,#fcSurvivalVitals,#fcSiegeHUD,#fcExpeditionTracker'));
+  const interactiveUI=(e.target&&e.target.closest&&e.target.closest('#pause,#screen,#death,#touch,#tbPlace,#flurryModal,#fcJudgeTour,#fcQuickMenu,#flurryActions,#fcAdventurePill,#fcDungeonEntry,#fcMiniMap,#fcNavBeacon,#fcInspectLandmark,#fcTalkLofi,#hotbar,#fcBlueprintPreview,#fcSurvivalVitals,#fcSiegeHUD,#fcExpeditionTracker'));
   // Click-pick first: a click whose ray lands on a creature is an
   // attack, even if Lofi is nearby. Lofi's talk cone used to swallow
   // combat clicks whenever he stood between the player and the
@@ -313,6 +313,24 @@ document.addEventListener('mousedown', (e) => {
   if (e.button === 1) { e.preventDefault(); pickBlock(); }
 });
 document.addEventListener('mouseup', (e) => { if (e.button === 0) mouseL = false; if (e.button === 2) mouseR = false; if (!e.buttons) { dragging = false; dragPrimed = false; mouseOverCanvas = false; } });
+// Round 39 — the desktop PLACE button: on a non-touch device the
+// touch layer never initialises, so #tbPlace (now a child of #hud,
+// visible whenever a placeable block is held) had no input path at
+// all — the Blocks toast told the player to "Tap PLACE to build" with
+// no PLACE button anywhere on desktop (round-38 live: #tbPlace never
+// appeared in the DOM). A hold on the button is a right-mouse hold,
+// the same input right-click placement reads (input.right /
+// rightPressed, merged into the frame loop below). The document
+// mousedown handler above ignores the click (it is in interactiveUI),
+// and touch devices keep their hold() path in touch.js.
+const tbPlaceEl = $('tbPlace');
+if (tbPlaceEl) {
+  tbPlaceEl.addEventListener('pointerdown', (e) => { e.preventDefault(); mouseR = true; rightPressed = true; });
+  const placeEnd = () => { mouseR = false; };
+  tbPlaceEl.addEventListener('pointerup', placeEnd);
+  tbPlaceEl.addEventListener('pointercancel', placeEnd);
+  tbPlaceEl.addEventListener('pointerleave', placeEnd);
+}
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('wheel', (e) => {
   // The wheel cycles the hotbar only through slots the player holds,
@@ -1442,6 +1460,17 @@ function frame(now) {
     // drag-only (see the mousemove handler) at the pointer-lock rate.
     if (!open && (keys.ArrowLeft || keys.ArrowRight || keys.ArrowUp || keys.ArrowDown)) { player.yaw += ((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0)) * 2 * dt; player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch + ((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0)) * 1.6 * dt)); }
     if (!open && game.touch) { const T = game.touch; input.attackPressed=!!T.attackPressed||input.attackPressed;T.attackPressed=false; input.fwd = Math.max(-1, Math.min(1, input.fwd + T.fwd)); input.strafe = Math.max(-1, Math.min(1, input.strafe + T.strafe)); input.jump = input.jump || T.jump; input.sneak = input.sneak || T.sneak; input.sprint = input.sprint || T.sprint; input.left = input.left || T.left; input.right = input.right || T.right; input.rightPressed = input.rightPressed || T.rightPressed; input.guard = input.guard || T.guard; T.rightPressed = false; }
+    // Round 39 — PLACE button visibility, one rule for both platforms:
+    // show it only while a placeable block is held (held.id < 256 with
+    // a BLOCKS entry — the same rule rightAction places by). On touch
+    // it used to sit inside #touch and be always visible; on desktop
+    // it never existed at all. The display write is guarded so the
+    // DOM is touched only when the state actually changes.
+    if (tbPlaceEl) {
+      const held = player.held();
+      const showPlace = !open && !!held && held.id < 256 && !!B.BLOCKS[held.id];
+      if ((tbPlaceEl.style.display === 'flex') !== showPlace) tbPlaceEl.style.display = showPlace ? 'flex' : 'none';
+    }
     if (game.force) Object.assign(input, game.force);
     // world time
     game.env.tod = 0.25; // Temporarily lock clear daytime in Survival and Creative.

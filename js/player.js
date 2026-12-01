@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=38';
-import { Arrow } from './entities.js?v=38';
-import { assistedMeleeTarget } from './combat-targeting.js?v=38';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=38';
+import * as B from './blocks.js?v=39';
+import { Arrow } from './entities.js?v=39';
+import { assistedMeleeTarget } from './combat-targeting.js?v=39';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=39';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=38';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=39';
 
 const REACH = 5.0;
 // Earned progress is not loot to lose on death: a Frost Shard (and the
@@ -133,7 +133,15 @@ export class Player {
     // no sword at all. Other dropped items stay where they fell
     // and can still be recovered.
     const isSword = (s) => s && B.ITEMS[s.id]?.tool?.type === 'sword';
-    for (let i = 0; i < 36; i++) { const s = this.inv[i]; if (s && !KEPT_ON_DEATH.has(s.id) && !isSword(s)) { g.spawnItem(s.id, s.n, this.x, this.y + 1, this.z, s.d); this.inv[i] = null; } }
+    // Round 39 — unlimited builder blocks are kit, not survival loot:
+    // they stay with the player through death. Before this, dying
+    // dropped Snow infinity as a ground item inside the trial, where it
+    // could not be recovered after Respawn, and the autosave persisted
+    // the loss — the round-38 live "Respawn wiped the hotbar" report.
+    // (No shard is lost on death: no shard-on-death rule exists in
+    // code, text or docs, and the round-37 claim that Respawn loses 1
+    // shard by design was a misread of the death tip.)
+    for (let i = 0; i < 36; i++) { const s = this.inv[i]; if (s && !KEPT_ON_DEATH.has(s.id) && !isSword(s) && !s.flurryUnlimited) { g.spawnItem(s.id, s.n, this.x, this.y + 1, this.z, s.d); this.inv[i] = null; } }
     for (let i = 0; i < 4; i++) { const s = this.armor[i]; if (s) { g.spawnItem(s.id, 1, this.x, this.y + 1, this.z, s.d); this.armor[i] = null; } }
     g.ui.dirtyInv = true; g.onPlayerDeath();
   }

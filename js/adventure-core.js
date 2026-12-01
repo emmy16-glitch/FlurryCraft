@@ -211,3 +211,11 @@ export function withinWard(x,z,beacons,radius=10){
   for(const b of beacons||[])if(Math.hypot(b.x+.5-x,b.z+.5-z)<=radius)return true;
   return false;
 }
+// Round 39 — trial elapsed time, M:SS, for the trial pill. The hit-rate
+// arguments of rounds 35-38 all came down to the tester having no wall
+// clock inside a trial (observe intervals compress ~2x), so the pill
+// now shows trial time and the re-test reads HP against it.
+export function formatTrialElapsed(startedAt, now){
+  const s = Math.max(0, Math.floor((Number(now) || 0) - (Number(startedAt) || 0)));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}

@@ -3,28 +3,28 @@
 // Future chapters can reuse the 1–100 rules without cluttering gameplay.
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
-  graceRemainingSeconds }
-from './adventure-core.js?v=38';
-import {mergeProgressReceipt} from './progress-receipt.js?v=38';
+  graceRemainingSeconds,formatTrialElapsed }
+from './adventure-core.js?v=39';
+import {mergeProgressReceipt} from './progress-receipt.js?v=39';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=38';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=38';
-import { createTrialFrontManager } from './trial-front-manager.js?v=38';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=38';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=39';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=39';
+import { createTrialFrontManager } from './trial-front-manager.js?v=39';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=39';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=38';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=39';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=38';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=39';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=38';
+  from './stormspire-dungeon.js?v=39';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=38';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=39';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=38';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=39';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -381,13 +381,18 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   function refreshPill(){
     pillLevel.textContent='LV '+progress.level;
     barFill.style.width=(needed()?Math.min(100,progress.xp/needed()*100):100)+'%';
-    if(siege)activeLabel.textContent='DEF '+(siege.wave+1)+'/3';
-    else if(trial)activeLabel.textContent=
-      (trial.chapter==='abyss'?'ABYSS ':trial.chapter==='aurora'?'AURORA ':trial.chapter==='storm'?'SPIRE ':'WAVE ')+
-      (trial.wave+1)+'/'+(['abyss','aurora'].includes(trial.chapter)?4:3);
-    else activeLabel.textContent='';
+    // Round 39 — the trial label carries a live elapsed timer (e.g.
+    // "WAVE 1/3 · 0:42"). The round-38 hit-rate dispute came down to
+    // the tester having no wall clock inside a trial; the re-test now
+    // reads HP against this timer. The guard keeps the DOM write to
+    // once per second instead of once per frame.
+    const trialTime=trial?formatTrialElapsed(trial.startedAt,(typeof game.realTime==='number'?game.realTime:game.time)):'';
+    const label=siege?'DEF '+(siege.wave+1)+'/3':
+      trial?(trial.chapter==='abyss'?'ABYSS ':trial.chapter==='aurora'?'AURORA ':trial.chapter==='storm'?'SPIRE ':'WAVE ')+
+      (trial.wave+1)+'/'+(['abyss','aurora'].includes(trial.chapter)?4:3)+' · '+trialTime:'';
+    if(activeLabel.textContent!==label)activeLabel.textContent=label;
     pill.setAttribute('aria-label','Level '+progress.level+', '+progress.xp+
-      ' of '+needed()+' XP. Open Winter Adventure');
+      ' of '+needed()+' XP. Open Winter Adventure'+(trial?', trial time '+trialTime:''));
   }
   function refreshVitals(){
     const p=game.player;
