@@ -1,6 +1,6 @@
-import * as B from './blocks.js?v=32';
-import { displayHealth } from './winter-survival-core.js?v=32';
-import { normalizeHotbarSelection } from './hotbar-select.js?v=32';
+import * as B from './blocks.js?v=33';
+import { displayHealth } from './winter-survival-core.js?v=33';
+import { normalizeHotbarSelection } from './hotbar-select.js?v=33';
 
 const $ = (id) => document.getElementById(id);
 function patURL(rows, pal, outline = true) {

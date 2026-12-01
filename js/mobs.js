@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=32';
-import { Arrow } from './entities.js?v=32';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=32';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=32';
-import { borealPulse } from './aurora-citadel.js?v=32';
-import { abyssPulse } from './frostbound-abyss.js?v=32';
-import { monsterMaxHealth } from './combat-progression.js?v=32';
+import * as B from './blocks.js?v=33';
+import { Arrow } from './entities.js?v=33';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=33';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=33';
+import { borealPulse } from './aurora-citadel.js?v=33';
+import { abyssPulse } from './frostbound-abyss.js?v=33';
+import { monsterMaxHealth } from './combat-progression.js?v=33';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -1157,7 +1157,28 @@ export class Mob {
           // and two 1.5-HP hits read as one "-3" drop between screenshots.
           // No trial mob may start a windup within 4 s of ANY trial mob's
           // last hit, its own included: one hit at a time, ~4.5 s apart.
-          const sharedHitHot = this.trialId && (trialNow - (g.lastTrialHitAt ?? -1e9)) < 4;
+          // Round 33: the clock is the TRIAL's clock, not the trial
+          // mobs' clock. A wild Frostling that wanders into an active
+          // trial (they loiter at the Frost Ruins entrance — the
+          // round-29 live test tracked one across runs 10-16) used to
+          // hit on its own ~2 s cycle, outside the gate entirely,
+          // because every rule here required this.trialId. Node proof
+          // with the real modules at 1.5 fps: 2 trial mobs alone kill
+          // a stationary LV1 player in ~117 s (strictly alternating,
+          // ~5 s apart, 1 HP per hit); +1 wild Frostling cuts it to
+          // 51 s, +2 to 42 s — the round-9 design ("at most one hit
+          // per ~4.5 s combined") is broken by any extra attacker, and
+          // the live round-32 deaths (~15-25 s) are that shape now
+          // that the round-32 fix has both trial mobs in reach. While
+          // a trial is active every mob that can reach the player
+          // shares the one 4 s clock, and any mob's landing sets it;
+          // the trial mobs keep their turn-taking rules (trialMates),
+          // a wild mob is spaced by the clock alone, and its windup
+          // still resets when the gate closes (round-12 invariant,
+          // final else below). Outside a trial nothing changes: wild
+          // mobs keep their own cycles.
+          const inTrialFight = this.trialId || g.adventure?.isDungeonActive?.();
+          const sharedHitHot = inTrialFight && (trialNow - (g.lastTrialHitAt ?? -1e9)) < 4;
           // A mate only holds the turn when it is COMMITTED to a swing
           // (windup past 0.3 of 0.5, ~0.2 s from landing) AND can
           // actually land it — in reach, clear swing, off cooldown.
@@ -1184,7 +1205,7 @@ export class Mob {
           // the shared 4 s clock still spaces the landings once both
           // mobs are landing. The wait resets the moment I land a hit
           // or the mate lands one.
-          const busyShared = this.trialId && sharedHitHot;
+          const busyShared = inTrialFight && sharedHitHot;
           const busyCommitted = this.trialId && trialMates.some(m =>
             (((m.windup || 0) > 0.3 && mateCanFight(m)) || (m.cool || 0) > 0) ||
             (trialNow - (m.lastHitAt ?? -1e9)) < 4);
@@ -1193,7 +1214,7 @@ export class Mob {
           if (busyTurn && !busyShared && !busyCommitted) this.turnWaitT = (this.turnWaitT || 0) + dt;
           else this.turnWaitT = 0;
           const trialBusy = busyShared || busyCommitted || (busyTurn && (this.turnWaitT || 0) <= 8);
-          if (inReach && los && this.cool <= 0 && !trialBusy) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.windupResets = 0; this.turnWaitT = 0; this.cool = 1.1; this.lastHitAt = (typeof g.realTime === 'number' ? g.realTime : (typeof g.time === 'number' ? g.time : this.age)); if (this.trialId) g.lastTrialHitAt = trialNow; if(raidTarget){
+          if (inReach && los && this.cool <= 0 && !trialBusy) { this.windup = (this.windup || 0) + dt; speed *= 0.3; this.armSwing = Math.max(this.armSwing || 0, 0.15); if (this.windup > 0.5) { this.windup = 0; this.windupResets = 0; this.turnWaitT = 0; this.cool = 1.1; this.lastHitAt = (typeof g.realTime === 'number' ? g.realTime : (typeof g.time === 'number' ? g.time : this.age)); if (inTrialFight) g.lastTrialHitAt = trialNow; if(raidTarget){
               g.adventure?.siegeWardHit?.(this,sp.dmg*this.attackScale*g.difficulty);
             }else{
               // A swing blocked by invulnerability deals no damage —
