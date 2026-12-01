@@ -4,27 +4,27 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds }
-from './adventure-core.js?v=34';
-import {mergeProgressReceipt} from './progress-receipt.js?v=34';
+from './adventure-core.js?v=35';
+import {mergeProgressReceipt} from './progress-receipt.js?v=35';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=34';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=34';
-import { createTrialFrontManager } from './trial-front-manager.js?v=34';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=34';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=35';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=35';
+import { createTrialFrontManager } from './trial-front-manager.js?v=35';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=35';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=34';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=35';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=34';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=35';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=34';
+  from './stormspire-dungeon.js?v=35';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=34';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=35';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=34';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=35';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -968,6 +968,19 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
     // every end-of-trial path (rescue, death, walking away) and the
     // load() call below re-arms the zone after this anyway.
     restartGrace=false;restartDoor=null;guideArmedDist=0;trialRestarted=false;graceT=0;graceDeadline=0;entranceDeadline=0;graceShield.style.display='none';
+    // Stale bar target (round 35): the round-32 clear covers death
+    // and trial start, but NOT the end of a trial — after Return to
+    // Spawn the round-34 live test watched a 'Frostling LV 1 ·
+    // 12/12 HP' bar at spawn with no Frostling in view. Return to
+    // Spawn calls stopTrial (with no trial active, so the early
+    // return below would skip a clear placed after it), and the
+    // attacker fallback (2.5 s) and a wild mob hit before the trial
+    // both survive the teleport. A trial ending ends the fight:
+    // clear the sticky target (and the attacker fallback) here, at
+    // the top, so it covers every end-of-trial path — rescue,
+    // death, walking away, finish, load — and the bar falls back
+    // to the live crosshair target on arrival.
+    lastHitMob=null;attacker=null;attackerT=0;
     if(!trial)return;
     for(const mob of trial.remaining){if(!mob.dead)mob.remove();}
     trial=null;refreshPill();frontManager.reset();

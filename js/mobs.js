@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=34';
-import { Arrow } from './entities.js?v=34';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=34';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=34';
-import { borealPulse } from './aurora-citadel.js?v=34';
-import { abyssPulse } from './frostbound-abyss.js?v=34';
-import { monsterMaxHealth } from './combat-progression.js?v=34';
+import * as B from './blocks.js?v=35';
+import { Arrow } from './entities.js?v=35';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=35';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=35';
+import { borealPulse } from './aurora-citadel.js?v=35';
+import { abyssPulse } from './frostbound-abyss.js?v=35';
+import { monsterMaxHealth } from './combat-progression.js?v=35';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -1647,4 +1647,60 @@ export class Mob {
     }
     if (['zombie','skeleton','frostling','glacier_guardian','rime_knight','blizzard_titan','boreal_sovereign'].includes(k)) { const pl = this.game.player; const d = angDiff(this.yaw, Math.atan2(pl.x - this.x, pl.z - this.z)); P.head.rotation.y = Math.abs(d) < 1.2 ? d * 0.7 : 0; }
   }
+}
+
+// Round 35 — hard personal-space clamp. The round-34 floor is a
+// VELOCITY steering: a trial mob pressed inside 1.0 blocks walks
+// back out at 0.6x speed (0.18x while winding up, because the hit
+// block multiplies speed by 0.3). A hit's knockback flings the
+// player 1.5-2.5 blocks in one flight — faster than the walk-back —
+// so a knockback flight re-glues the player to the second mob, and
+// the floor takes ~0.5-1 s to re-establish 1.0 blocks, during which
+// the mob sits at the camera. The faithful frame-loop repro
+// (separation pass included, per-substep sampling) shows the floor
+// is only marginal: minDist 0.89-0.99 blocks in every 2-mob variant
+// (the mob parks at 0.96-1.0 with windup 0, cool 0 — re-pressed by
+// the next knockback, not stuck), and 0.48 with a third mob. A
+// Frostling at 0.9 blocks subtends ~72 degrees vertically, so it
+// fills most of the screen — the round-34 live "flat blue wall
+// clipped into the camera" is a mob at ~0.9 blocks, which Node
+// reproduces. Steering cannot fix this: the shove (knockback,
+// separation, orbit overshoot) is faster than the walk-back, so
+// the guarantee must be POSITIONAL, applied after every movement
+// in the substep (player knockback, mob update, separation pass).
+// clampTrialPersonalSpace moves a trial mob that ended a substep
+// inside TRIAL_PERSONAL_SPACE back out to exactly that distance
+// along the radius — preserving its bearing, so it stays central
+// — unless the spot is inside solid terrain, in which case it
+// tries tangential spots on the same circle (±0.6 and ±1.2 rad)
+// and leaves the mob alone if every spot is walled in (a pocket
+// the front manager's watchdog already rescues from). 1.0 blocks
+// is still inside melee reach (1.9), so the mob can still wind up
+// and land from the clamped distance — the clamp changes no hit,
+// only where the mob stands when it swings. It runs in main.js
+// after the separation pass, once per substep, so no position
+// change in the substep can leave a trial mob inside 1.0 at the
+// end of it. Returns true when it moved the mob.
+export const TRIAL_PERSONAL_SPACE = 1.0;
+export function clampTrialPersonalSpace(mob, player, world) {
+  if (!mob || !player || mob.dead || !mob.trialId) return false;
+  if (Math.abs((mob.y ?? 0) - (player.y ?? 0)) >= 1.7) return false;
+  const dx = mob.x - player.x, dz = mob.z - player.z;
+  const d = Math.hypot(dx, dz);
+  if (!(d < TRIAL_PERSONAL_SPACE) || d < 1e-6) return false;
+  const rx = dx / d, rz = dz / d;
+  const dirs = [[rx, rz]];
+  for (const a of [-0.6, 0.6, -1.2, 1.2]) {
+    const c = Math.cos(a), s = Math.sin(a);
+    dirs.push([rx * c - rz * s, rx * s + rz * c]);
+  }
+  for (const [ux, uz] of dirs) {
+    const nx = player.x + ux * TRIAL_PERSONAL_SPACE;
+    const nz = player.z + uz * TRIAL_PERSONAL_SPACE;
+    if (world && typeof world.collides === 'function' &&
+        world.collides(nx, mob.y, nz, mob.hw, mob.h)) continue;
+    mob.x = nx; mob.z = nz;
+    return true;
+  }
+  return false;
 }

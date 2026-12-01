@@ -1,30 +1,30 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=34';
-import { World, CH, SEA } from './world.js?v=34';
-import { BIOME_NAMES } from './worldgen.js?v=34';
-import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=34';
-import { Sound } from './audio.js?v=34';
-import { Player } from './player.js?v=34';
-import { UI } from './ui.js?v=34';
-import { Mob } from './mobs.js?v=34';
-import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=34';
-import { Weather } from './weather.js?v=34';
-import { initTouch } from './touch.js?v=34';
-import { initFlurry } from './flurry.js?v=34';
-import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=34';
-import { migratePlayerHealth } from './combat-progression.js?v=34';
-import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=34';
-import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=34';
-import { createTitleLens } from './title-lens.js?v=34';
-import { hostileSpawnAllowed } from './spawn-guard.js?v=34';
-import { pickMobByRay } from './combat-targeting.js?v=34';
-import { cycleHotbarSelection } from './hotbar-select.js?v=34';
-import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=34';
-import { writeProgressReceipt, readProgressReceipt, readProgressReceiptDate, clearProgressReceipt, writeLastPlayed, readLastPlayed, claimWorldOwner, ownsWorld, receiptAppliesToSave, claimActiveTab, isActiveTab } from './progress-receipt.js?v=34';
-import { simStepsFor } from './fixed-timestep.js?v=34';
-import { tourResumeStep } from './judge-tour-core.js?v=34';
-import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=34';
-import { resolveResumeWorld } from './resume-world.js?v=34';
+import * as B from './blocks.js?v=35';
+import { World, CH, SEA } from './world.js?v=35';
+import { BIOME_NAMES } from './worldgen.js?v=35';
+import { createAtlasTexture, createMaterials, Sky, Particles, makeItemMesh, setItemLight } from './render.js?v=35';
+import { Sound } from './audio.js?v=35';
+import { Player } from './player.js?v=35';
+import { UI } from './ui.js?v=35';
+import { Mob, clampTrialPersonalSpace } from './mobs.js?v=35';
+import { ItemEntity, FallingBlock, PrimedTNT } from './entities.js?v=35';
+import { Weather } from './weather.js?v=35';
+import { initTouch } from './touch.js?v=35';
+import { initFlurry } from './flurry.js?v=35';
+import { saveWorldSafely,loadWorldSafely,exportWorldBackup,importWorldBackup,WORLD_BACKUP_MAX_CHARS } from './world-save-guard.js?v=35';
+import { migratePlayerHealth } from './combat-progression.js?v=35';
+import { isSwordEquipped, GUARD_MAX_STAMINA } from './combat-guard.js?v=35';
+import { createGraphicsController,normalizeGraphicsMode,nextAdaptiveViewRadius } from './graphics-quality.js?v=35';
+import { createTitleLens } from './title-lens.js?v=35';
+import { hostileSpawnAllowed } from './spawn-guard.js?v=35';
+import { pickMobByRay } from './combat-targeting.js?v=35';
+import { cycleHotbarSelection } from './hotbar-select.js?v=35';
+import { writeTrialRestart, readTrialRestart, clearTrialRestart } from './trial-restart.js?v=35';
+import { writeProgressReceipt, readProgressReceipt, readProgressReceiptDate, clearProgressReceipt, writeLastPlayed, readLastPlayed, claimWorldOwner, ownsWorld, receiptAppliesToSave, claimActiveTab, isActiveTab } from './progress-receipt.js?v=35';
+import { simStepsFor } from './fixed-timestep.js?v=35';
+import { tourResumeStep } from './judge-tour-core.js?v=35';
+import { readTourProgress, bestTourState, clearTourProgress } from './tour-progress.js?v=35';
+import { resolveResumeWorld } from './resume-world.js?v=35';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flurrycraft_save_v1', SET_KEY = 'flurrycraft_settings_v1';
@@ -1504,6 +1504,12 @@ function frame(now) {
     for (const m of game.mobs) { if (Math.hypot(m.x - player.x, m.z - player.z) > 110) m.remove(); else m.update(sdt); }
     game.mobs = game.mobs.filter((m) => !m.dead);
     for (let i = 0; i < game.mobs.length; i++) { const a = game.mobs[i]; if (a.deadT > 0) continue; for (let j = i + 1; j < game.mobs.length; j++) { const b2 = game.mobs[j]; if (b2.deadT > 0 || Math.abs(a.y - b2.y) > 1.2) continue; const dx = b2.x - a.x, dz = b2.z - a.z, r = a.hw + b2.hw, d2 = dx * dx + dz * dz; if (d2 < r * r && d2 > 1e-6) { const d = Math.sqrt(d2), push = (r - d) * 0.5; const nx = dx / d * push, nz = dz / d * push; if (!w.collides(a.x - nx, a.y, a.z - nz, a.hw, a.h)) { a.x -= nx; a.z -= nz; } if (!w.collides(b2.x + nx, b2.y, b2.z + nz, b2.hw, b2.h)) { b2.x += nx; b2.z += nz; } } } }
+    // Round 35 — hard personal-space clamp, after the separation
+    // pass: the separation shove is the last position change in
+    // the substep, and it can push a trial mob inside 1.0 blocks
+    // after the mob's own steering already ran. No trial mob may
+    // end a substep inside 1.0 blocks of the player.
+    for (const m of game.mobs) clampTrialPersonalSpace(m, player, w);
     for (const e of game.projectiles) e.update(sdt); game.projectiles = game.projectiles.filter((e) => !e.dead);
     spawnT -= sdt; if (spawnT <= 0) { spawnT = 2.6; trySpawnHostile(); if (game.env.day > 0.8) for (const m of game.mobs) if (!m.sp.passive && m.sp.creeper && Math.random() < 0.05 && Math.hypot(m.x - player.x, m.z - player.z) > 30) m.remove(); }
     }

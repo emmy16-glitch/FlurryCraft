@@ -1,5 +1,5 @@
-import { Noise, mulberry, hash3 } from './noise.js?v=34';
-import * as B from './blocks.js?v=34';
+import { Noise, mulberry, hash3 } from './noise.js?v=35';
+import * as B from './blocks.js?v=35';
 
 export const CS = 16, CH = 96, SEA = 30;
 export const BIOME = { PLAINS: 0, FOREST: 1, DESERT: 2, SNOWY: 3, MOUNTAIN: 4, OCEAN: 5, BEACH: 6 };
