@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=36';
-import { Arrow } from './entities.js?v=36';
-import { winterMeleeSpacing, trialMeleeSpacing } from './winter-survival-core.js?v=36';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=36';
-import { borealPulse } from './aurora-citadel.js?v=36';
-import { abyssPulse } from './frostbound-abyss.js?v=36';
-import { monsterMaxHealth } from './combat-progression.js?v=36';
+import * as B from './blocks.js?v=37';
+import { Arrow } from './entities.js?v=37';
+import { winterMeleeSpacing, trialMeleeSpacing } from './winter-survival-core.js?v=37';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=37';
+import { borealPulse } from './aurora-citadel.js?v=37';
+import { abyssPulse } from './frostbound-abyss.js?v=37';
+import { monsterMaxHealth } from './combat-progression.js?v=37';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -498,6 +498,18 @@ export class Mob {
     this.duelT = Math.max(0, (this.duelT || 0) - dt);
     this.frontStepCd = Math.max(0, (this.frontStepCd || 0) - dt);
     this.convergeCd = Math.max(0, (this.convergeCd || 0) - dt);
+    // Round 37 — the trial fight is the TRIAL's fight, not the trial
+    // mobs' fight. A wild Frostling that wanders into an active trial
+    // (they loiter at the Frost Ruins entrance — the round-29 live
+    // test tracked one across runs 10-16) already shares the hit
+    // clock (round 33), but it kept the wild 1.65/1.9 spacing and
+    // was never clamped, so it parked at ~1.5 blocks, dead centre,
+    // heads-only (visibleFrac 0.62) while both trial mobs stood fully
+    // visible at 2.2 — the round-36 live re-test, all five entries.
+    // A mob in the trial fight therefore fights from the display
+    // distance whether or not it carries a trialId; outside a trial
+    // nothing changes — wild mobs keep their own cycles and spacing.
+    const inTrialFight = this.trialId || g.adventure?.isDungeonActive?.();
     // environment
     const inWater = w.getBlock(Math.floor(this.x), Math.floor(this.y + 0.4), Math.floor(this.z)) === B.WATER;
     const inLava = w.getBlock(Math.floor(this.x), Math.floor(this.y + 0.2), Math.floor(this.z)) === B.LAVA;
@@ -593,12 +605,15 @@ export class Mob {
         // hall wall with the player 1 block away on the other side
         // must not look "in reach" to the progress tracker while it
         // can never swing.
-        // Round 36: trial mobs fight from display distance
-        // (trialMeleeSpacing) — 2.2 blocks, where the mob is fully
-        // visible — not from the wild 1.65-block stop, where only
-        // ~34% of it fits in the frame. Wild mobs keep the base
-        // spacing.
-        const spacing = this.trialId ? trialMeleeSpacing(this.kind) : winterMeleeSpacing(this.kind);
+        // Round 36/37: mobs in the trial fight fight from display
+        // distance (trialMeleeSpacing) — 2.2 blocks, where the mob is
+        // fully visible — not from the wild 1.65-block stop, where
+        // only ~34% of it fits in the frame. Wild mobs OUTSIDE a
+        // trial keep the base spacing; a wild mob that wanders into
+        // an active trial fights from display distance too (round
+        // 37 — the round-36 live re-test showed the wild joiner at
+        // ~1.5 blocks, heads-only, in all five entries).
+        const spacing = inTrialFight ? trialMeleeSpacing(this.kind) : winterMeleeSpacing(this.kind);
         // Point-blank swing: at under ~1.25 blocks the creature is
         // touching the player — a one-block floor step between them
         // cannot block a swing at that range, but the chest ray reads
@@ -911,9 +926,11 @@ export class Mob {
           // the round-12 deadlock shape, re-triggered by the hop).
           // A trial mob within 3.0 vertically is hopping on the
           // same flat chamber floor, not attacking from another
-          // floor — the same 3.0 the clamp uses. Wild mobs keep
-          // 1.7; wild bosses keep 2.9.
-          const inReach = dist < (sp.spider ? 1.45 : spacing.attack) && Math.abs(dyp) < (this.trialId ? 3.0 : (sp.boss ? 2.9 : 1.7));
+          // floor — the same 3.0 the clamp uses. Wild mobs outside
+          // a trial keep 1.7; wild bosses keep 2.9. A wild mob in
+          // an active trial uses 3.0 too (round 37 — it hops the
+          // same door threshold).
+          const inReach = dist < (sp.spider ? 1.45 : spacing.attack) && Math.abs(dyp) < (inTrialFight ? 3.0 : (sp.boss ? 2.9 : 1.7));
           // Melee needs a clear swing: a creature behind a wall, a tree
           // or a snowbank must not hit the player through solid terrain.
           // (Ranged creatures and boss pulses already check line of sight.)
@@ -1243,8 +1260,9 @@ export class Mob {
           // a wild mob is spaced by the clock alone, and its windup
           // still resets when the gate closes (round-12 invariant,
           // final else below). Outside a trial nothing changes: wild
-          // mobs keep their own cycles.
-          const inTrialFight = this.trialId || g.adventure?.isDungeonActive?.();
+          // mobs keep their own cycles. (inTrialFight is declared
+          // once at the top of update() — round 37 — and shared by
+          // the spacing, the reach gate and this clock.)
           const sharedHitHot = inTrialFight && (trialNow - (g.lastTrialHitAt ?? -1e9)) < 4;
           // A mate only holds the turn when it is COMMITTED to a swing
           // (windup past 0.3 of 0.5, ~0.2 s from landing) AND can
@@ -1712,18 +1730,28 @@ export class Mob {
 // end of it. 2.2 is inside the trial attack range (2.6), so the
 // mob can still wind up and land from the clamped distance — the
 // clamp changes no hit, only where the mob stands when it swings.
-// clampTrialPersonalSpace moves a trial mob that ended a substep
-// inside TRIAL_PERSONAL_SPACE back out to exactly that distance
-// along the radius — preserving its bearing, so it stays central
-// — unless the spot is inside solid terrain, in which case it
+// clampTrialPersonalSpace moves a mob in the trial fight that ended
+// a substep inside TRIAL_PERSONAL_SPACE back out to exactly that
+// distance along the radius — preserving its bearing, so it stays
+// central — unless the spot is inside solid terrain, in which case it
 // tries tangential spots on the same circle (±0.6 and ±1.2 rad)
 // and leaves the mob alone if every spot is walled in (a pocket
 // the front manager's watchdog already rescues from). It runs in
 // main.js after the separation pass, once per substep. Returns
 // true when it moved the mob.
+// Round 37: the clamp applies to every mob in the trial fight,
+// not only to mobs carrying a trialId. A wild Frostling that
+// wanders into an active trial used to keep the wild spacing and
+// park at ~1.5 blocks, heads-only, while the trial mobs stood
+// fully visible at 2.2 (round-36 live, all five entries). The
+// caller passes the fight predicate (trialId OR dungeon active);
+// when it is omitted the clamp falls back to the mob's own
+// trialId, so the existing unit tests and harnesses keep working.
 export const TRIAL_PERSONAL_SPACE = 2.2;
-export function clampTrialPersonalSpace(mob, player, world) {
-  if (!mob || !player || mob.dead || !mob.trialId) return false;
+export function clampTrialPersonalSpace(mob, player, world, inTrialFight) {
+  if (!mob || !player || mob.dead) return false;
+  const inFight = inTrialFight === undefined ? !!mob.trialId : !!inTrialFight;
+  if (!inFight) return false;
   // Round 36: the floor gate is 3.0 blocks, not 1.7. A trial mob
   // HOPS to climb the door threshold — its y peaks ~2.5 blocks
   // above the player's while it keeps closing horizontally — and

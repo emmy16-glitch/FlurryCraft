@@ -648,16 +648,16 @@ test('round-35 bug 2 — clamp unit: untouched cases (at range, non-trial, dead,
 });
 
 test('round-35 bug 2 — source: the clamp exists in mobs.js and main.js calls it after the separation pass', () => {
-  assert.ok(mobsSrc.includes('export function clampTrialPersonalSpace(mob, player, world) {'),
-    'clampTrialPersonalSpace is exported from mobs.js');
+  assert.ok(mobsSrc.includes('export function clampTrialPersonalSpace(mob, player, world, inTrialFight) {'),
+    'clampTrialPersonalSpace is exported from mobs.js (round 37: it takes the trial-fight predicate)');
   assert.ok(mobsSrc.includes('export const TRIAL_PERSONAL_SPACE = 2.2;'),
     'the personal-space distance is a named constant');
   assert.ok(mainSrc.includes("clampTrialPersonalSpace } from './mobs.js"),
     'main.js imports the clamp');
-  assert.ok(mainSrc.includes('for (const m of game.mobs) clampTrialPersonalSpace(m, player, w);'),
-    'main.js calls the clamp once per substep');
+  assert.ok(mainSrc.includes('for (const m of game.mobs) clampTrialPersonalSpace(m, player, w, m.trialId || game.adventure?.isDungeonActive?.());'),
+    'main.js calls the clamp once per substep, for every mob in the trial fight (round 37: trialId OR dungeon active)');
   const sepIdx = mainSrc.indexOf('for (let i = 0; i < game.mobs.length; i++) { const a = game.mobs[i];');
-  const clampIdx = mainSrc.indexOf('for (const m of game.mobs) clampTrialPersonalSpace(m, player, w);');
+  const clampIdx = mainSrc.indexOf('for (const m of game.mobs) clampTrialPersonalSpace(m, player, w, m.trialId || game.adventure?.isDungeonActive?.());');
   assert.ok(sepIdx >= 0 && clampIdx > sepIdx,
     'the clamp call sits after the separation pass in main.js (sep ' + sepIdx + ', clamp ' + clampIdx + ')');
   // The round-34 velocity floor is still there too — the clamp is

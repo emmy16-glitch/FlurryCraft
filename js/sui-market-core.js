@@ -1,5 +1,5 @@
 // Plain JavaScript helpers for transaction safety and testability.
-import { normalizeBlueprint, canonicalBlueprintContent } from './creator-studio.js?v=36';
+import { normalizeBlueprint, canonicalBlueprintContent } from './creator-studio.js?v=37';
 export const MIST_PER_SUI=1000000000n;
 export const MAX_CONTENT_BYTES=24000;
 export function packageId(value) {

@@ -451,7 +451,7 @@ test('round-36 geometry — a Frostling is fully visible only at d >= 2.11 block
 });
 
 // --- The corrected design: trial spacing at display distance ---
-test('round-36 spacing — trial mobs fight from display distance 2.2; wild mobs and tall kinds keep their own spacing', () => {
+test('round-36 spacing — trial mobs fight from display distance 2.2; wild mobs outside a trial and tall kinds keep their own spacing (round 37: a wild joiner in an active trial fights from display distance too)', () => {
   assert.equal(TRIAL_DISPLAY_DISTANCE, 2.2, 'the display distance is 2.2 blocks');
   assert.deepEqual(trialMeleeSpacing('frostling'), {stop: 2.2, attack: 2.6},
     'a trial Frostling stops at 2.2 and can land from 2.6 — fully visible and still in hitting range (the 0.4 margin keeps it in reach through the windup crawl and the separation drift)');
@@ -464,13 +464,13 @@ test('round-36 spacing — trial mobs fight from display distance 2.2; wild mobs
   assert.deepEqual(trialMeleeSpacing('abyss_keeper'), {stop: 3.0, attack: 3.5},
     'a tall kind keeps its own spacing');
   assert.deepEqual(winterMeleeSpacing('frostling'), {stop: 1.65, attack: 1.9},
-    'the wild spacing is unchanged — wild Frostlings still fight at 1.65/1.9');
+    'the wild spacing function is unchanged — a wild Frostling OUTSIDE a trial still fights at 1.65/1.9 (round 37: inside an active trial it fights from display distance instead)');
   assert.ok(coreSrc.includes('export const TRIAL_DISPLAY_DISTANCE = 2.2;'),
     'the display distance is a named constant in winter-survival-core.js');
   assert.ok(coreSrc.includes('export function trialMeleeSpacing(kind)'),
     'trialMeleeSpacing is exported from winter-survival-core.js');
-  assert.ok(mobsSrc.includes('const spacing = this.trialId ? trialMeleeSpacing(this.kind) : winterMeleeSpacing(this.kind);'),
-    'the trial update uses the trial spacing only when the mob has a trialId');
+  assert.ok(mobsSrc.includes('const spacing = inTrialFight ? trialMeleeSpacing(this.kind) : winterMeleeSpacing(this.kind);'),
+    'the trial update uses the trial spacing for every mob in the trial fight (trialId OR dungeon active, round 37) — not only when the mob has a trialId');
   assert.ok(mobsSrc.includes('m.trialId ? trialMeleeSpacing(m.kind).attack : winterMeleeSpacing(m.kind).attack'),
     'mateCanFight judges trial mates at the trial range (2.6), so a mate at 2.2 still counts as able to fight — without this the turn-taking breaks');
   assert.ok(mobsSrc.includes('export const TRIAL_PERSONAL_SPACE = 2.2;'),
