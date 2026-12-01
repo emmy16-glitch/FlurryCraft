@@ -1,10 +1,10 @@
 // Low-cost, in-world 3D winter landmarks and optional one-time Survival perks.
 // Rendering is visual-only and does not write or overwrite player-built voxels.
 import * as THREE from 'three';
-import * as B from './blocks.js?v=30';
+import * as B from './blocks.js?v=31';
 import {TYPES,MAX_ACTIVE_LANDMARKS,nearbyWinterSites,
   nearestInteractableSite,safeWinterLandmarks,visitWinterSite,
-  useWinterSite,visitedLandmarkPlaces} from './winter-landmarks-core.js?v=30';
+  useWinterSite,visitedLandmarkPlaces} from './winter-landmarks-core.js?v=31';
 
 export function initWinterLandmarks({game,panel,openDialog,closeDialog,
   notify,isBusy=()=>false}){

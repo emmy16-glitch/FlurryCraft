@@ -543,8 +543,8 @@ test('issue 2 — the stall only accumulates when the mob stops closing on the p
     'the old anchor, which reset the stall on any sideways slide, is gone');
   assert.match(mobsSrc, /orbits around the player toward the front/,
     'a trial mob in reach with clear LOS steers toward the front of the player');
-  assert.match(mobsSrc, /dot < 0\.5\) \{/,
-    'the orbit runs until the mob is within 60° of the player\'s facing, not merely out of the rear half');
+  assert.match(mobsSrc, /dot < 0\.75\) \{/,
+    'the orbit runs until the mob is within ~41° of the player\'s facing (round 31: 0.5 was 60° off-axis — at/beyond the camera\'s ~56° half-FOV — so a mob parked at the screen edge and counted as front)');
   assert.match(mobsSrc, /frontStepCd/,
     'a mob whose front-dot has not improved in 8 s mist-steps to a front-first landing, on a 20 s cooldown');
   assert.match(mobsSrc, /const wallStuck = this\.trialId && !losClose/,

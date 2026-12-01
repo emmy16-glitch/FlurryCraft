@@ -273,13 +273,36 @@ test('round-29 bug 3 — stopping navigation resets the minimap aria-label', () 
     assert.match(h.mini.getAttribute('aria-label') || '', /Guiding to/,
       'the aria-label names the guide while a trial mob is tracked');
     h.explorer.stop();
-    assert.equal(h.mini.getAttribute('aria-label'), 'Expand world map',
-      'no stale guide survives after navigation stops');
+    // Round 31: stopNavigation still writes 'Expand world map' first,
+    // but it then calls drawMini(), whose fallback renders a guiding
+    // label from liveTarget() while a trial mob is near — and drawMini
+    // now writes the aria-label from the SAME navD it renders. So the
+    // aria-label agrees with the visible label in the same instant
+    // instead of the label guiding while the name says 'Expand world
+    // map' (the round-30 same-DOM-view disagreement). The guide after
+    // a stop is a FRESH nearest-mob guide, not a stale one.
+    const aria = h.mini.getAttribute('aria-label') || '';
+    const label = h.mini.renderedText;
+    const m = label.match(/· ([←→↑↓]) (\d+)b/);
+    if (m) {
+      const turn = m[1] === '→' ? 'Right' : m[1] === '←' ? 'Left' : m[1] === '↓' ? 'Behind' : 'Ahead';
+      assert.match(aria, new RegExp('Guiding to Frostling, ' + m[2] + ' blocks away, ' + turn),
+        'after stopping, the aria-label agrees with the guiding label drawMini renders (got ' + aria + ')');
+    } else {
+      assert.equal(aria, 'Expand world map', 'no stale guide survives after navigation stops when nothing is guided to');
+    }
   } finally { h.restore(); }
 });
 test('round-29 bug 3 — source: drawMini no longer writes the aria-label from its fallback snapshot', () => {
-  assert.equal(mapSrc.indexOf("', '+d+' blocks away, '+turn"), -1,
-    'drawMini does not write the guiding aria-label from its fallback snapshot (updateNavigation owns it per frame)');
+  // Round 31 narrowed this: drawMini no longer writes the aria-label
+  // from a SECOND measurement while updateNavigation is running, but
+  // it DOES write it from the SAME navD it renders the label from
+  // while navDisplay is null (after a stop) — so the name and the
+  // label can never disagree in the same instant. The stale-value
+  // write (a fresh liveTarget() measurement into the aria-label while
+  // the label came from navDisplay) is gone.
+  assert.match(mapSrc, /if\(!navDisplay&&mini\)mini\.setAttribute\('aria-label','Open map\. Guiding to '\+labelName\+', '\+b\.distance\+' blocks away, '\+dir\.turn\);/,
+    'drawMini writes the aria-label from the same navD it renders, only while navDisplay is null');
   assert.match(mapSrc, /mini\.setAttribute\('aria-label','Open map\. Guiding to '\+\(target\.name\|\|active\?\.name\|\|''\)\+', '\+navDisplay\.distance\+' blocks away, '\+dir\.turn\)/,
     'updateNavigation writes the minimap aria-label from the shared navDisplay');
   assert.match(mapSrc, /if\(mini\)mini\.setAttribute\('aria-label','Expand world map'\)/,

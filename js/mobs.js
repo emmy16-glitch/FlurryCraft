@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=30';
-import { Arrow } from './entities.js?v=30';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=30';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=30';
-import { borealPulse } from './aurora-citadel.js?v=30';
-import { abyssPulse } from './frostbound-abyss.js?v=30';
-import { monsterMaxHealth } from './combat-progression.js?v=30';
+import * as B from './blocks.js?v=31';
+import { Arrow } from './entities.js?v=31';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=31';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=31';
+import { borealPulse } from './aurora-citadel.js?v=31';
+import { abyssPulse } from './frostbound-abyss.js?v=31';
+import { monsterMaxHealth } from './combat-progression.js?v=31';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -749,8 +749,13 @@ export class Mob {
             const dot = ((this.x - p.x) * fwdX + (this.z - p.z) * fwdZ) / dist;
             // Converged: in reach, in the forward view, with a clear
             // swing — the fight the player can see. The convergence
-            // watchdog below stops counting once this is true.
-            if (dot > 0.3 && losClose) this.everFront = true;
+            // watchdog below stops counting once this is true. The
+            // threshold is the CENTRAL front (dot > 0.7, ~45°): an
+            // edge visit at dot 0.3-0.7 is 45-72° off-axis, at or
+            // beyond the screen edge, and must not count as having
+            // reached the front (round 31: the orbit parks a mob at
+            // dot ~0.5 and the watchdog went silent for it).
+            if (dot > 0.7 && losClose) this.everFront = true;
             if (dot > (this.frontBest ?? -1) + 0.05) { this.frontBest = dot; this.frontStaleT = 0; }
             else this.frontStaleT = (this.frontStaleT || 0) + dt;
             if (dot < 0.2 && (this.frontStaleT || 0) > 8 && (this.frontStepCd || 0) <= 0) {
@@ -944,11 +949,16 @@ export class Mob {
             const fwdX = -Math.sin(p.yaw), fwdZ = -Math.cos(p.yaw);
             const dot = ((this.x - p.x) * fwdX + (this.z - p.z) * fwdZ) / dist;
             // Orbit until the mob is clearly IN the forward view (within
-            // 60° of the player's facing, dot >= 0.5), not merely out of
-            // the rear half: the old 0.2 threshold stopped the orbit at
-            // ~78° off-axis — the screen edge, where the round-16 live
-            // test kept losing the Frostling ("1 block to the Right").
-            if (dot < 0.5) {
+            // ~41° of the player's facing, dot >= 0.75), not merely out of
+            // the rear half: the old 0.5 threshold stopped the orbit at
+            // ~60° off-axis — the screen edge (75° vertical FOV at 16:9
+            // is ~56° horizontal half-angle, dot ~0.56 at the edge) —
+            // so the round-30 live test kept losing the Frostling as "a
+            // blue edge at the right" for 30 s while every mechanism
+            // counted it as front (the manager's 0.3, the orbit's 0.5).
+            // A mob parked at the edge is not the fight the player can
+            // see; the orbit walks it well inside the view instead.
+            if (dot < 0.75) {
               // Orbit AROUND the player, never through them: steer
               // tangentially (perpendicular to the player->mob radius),
               // in the direction that turns the mob toward the front,
@@ -1318,7 +1328,7 @@ export class Mob {
         if (this.trialId && !this.everFront) {
           if (dist < 2.5 && Number.isFinite(p.yaw)) {
             const wdot = ((this.x - p.x) * -Math.sin(p.yaw) + (this.z - p.z) * -Math.cos(p.yaw)) / dist;
-            if (wdot > 0.3 && this.hasMeleeLOS(p)) this.everFront = true;
+            if (wdot > 0.7 && this.hasMeleeLOS(p)) this.everFront = true;
           }
           this.watchdogTick(dt, dist);
         }
@@ -1425,17 +1435,21 @@ export class Mob {
     // deterministically forever (round-17 live: 1 success in 44
     // mist-step calls). A closer or farther ring usually has a clear
     // spot the 4.5 ring does not.
-    // The close ring is a FRONT landing only: at 2.2 blocks a back or
-    // side landing pins the mob in the player's blind spot, too close
-    // to orbit around to the front — round 28: facing a wall, the
+    // The close ring is a CENTRAL-FRONT landing only: at 2.2 blocks a
+    // back or side landing pins the mob in the player's blind spot, too
+    // close to orbit around to the front — round 28: facing a wall, the
     // close ring landed a Frostling at 2.2 blocks directly BEHIND the
     // player (dot -1.0) and it never reached the front in 60 s, while
     // the standard rings (which give the mob room to walk around)
-    // passed the same geometry. So a close-ring candidate whose dot
-    // is not in front (<= 0.3) is skipped, and the search falls
-    // through to the standard rings.
+    // passed the same geometry. And a landing at the screen edge is
+    // no better: round 31, the orbit parks a mob at dot ~0.5 (60°
+    // off-axis, at/beyond the ~56° horizontal half-FOV) and the
+    // manager counted it as front, so the second Frostling sat at
+    // the right edge for 30 s. So a close-ring candidate whose dot is
+    // not in the central front (<= 0.7, ~45°) is skipped, and the
+    // search falls through to the standard rings.
     for (const radius of radii) for (const a of angles) {
-      if (close && radius === 2.2 && (fwdX * Math.cos(a) + fwdZ * Math.sin(a)) <= 0.3) continue;
+      if (close && radius === 2.2 && (fwdX * Math.cos(a) + fwdZ * Math.sin(a)) <= 0.7) continue;
       const x = p.x + Math.cos(a) * radius, z = p.z + Math.sin(a) * radius;
       const bx = Math.floor(x), bz = Math.floor(z);
       let ground = null;

@@ -4,8 +4,8 @@ import {
  MAP_CELLS,MAP_STEPS,MAX_PLACES,mapToWorld,worldToMap,directionTo,
  markerKey,cleanPlace,sanitizePlaces,winterMapColor,dungeonChapterProgress,
  clusterMapLabels,planMapLabels,navDirection,chooseNavSnapshot,navDisplayFromSnapshot
-} from './explorer-map-core.js?v=30';
-import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=30';
+} from './explorer-map-core.js?v=31';
+import {discoveredDungeons,nearbyMonsterMarkers,mapMarkerAt} from './map-discoveries.js?v=31';
 
 export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialogOpen,isBlocked=()=>false}){
   let places={home:null,marks:[]},active=null,loadedWorld=null;
@@ -452,6 +452,17 @@ export function initExplorerMap({game,panel,openDialog,closeDialog,notify,dialog
       miniLabel.textContent=labelName+' · '+dir.arrow+' '+b.distance+'b';
       miniLabel.title='Guiding to '+labelName+' · '+dir.turn;
       miniLabel.dataset.guiding='true';
+      // The button's accessible name follows the SAME display the label
+      // renders (round 31): updateNavigation owns it every frame while
+      // the pill runs, but drawMini is the only writer while the pill
+      // is stopped — stopNavigation() calls drawMini() right after
+      // nulling navDisplay, and its fallback still renders a guiding
+      // label — so without this the label guides to a mob while the
+      // accessible name says 'Expand world map'. The write below only
+      // fires while navDisplay is null, so it can never fight
+      // updateNavigation's per-frame value: when the pill runs, navD
+      // IS navDisplay and the values are identical anyway.
+      if(!navDisplay&&mini)mini.setAttribute('aria-label','Open map. Guiding to '+labelName+', '+b.distance+' blocks away, '+dir.turn);
       // No aria-label write here (round 29): updateNavigation sets
       // the minimap button's accessible name every frame from the
       // shared navDisplay, and this 0.22 s draw falls back to a fresh

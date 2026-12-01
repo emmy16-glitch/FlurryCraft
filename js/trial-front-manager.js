@@ -24,15 +24,22 @@
 //
 // This manager runs in adventure.update() once per frame, independent
 // of each mob's branch/state. It tracks, per trial mob, the last
-// game.time it was seen IN FRONT (within 2.5 blocks, dot > 0.3, clear
-// melee LOS — the same front definition the watchdog uses) and
-// mist-steps any trial mob that has not been seen there for 12 s.
-// No distance gate, no branch gate, no timer the mob's own movement
-// can reset. The mist-step itself validates the landing (front-first,
-// clear LOS, distinct from the mate); a failed landing retries after
-// the cooldown. 12 s leaves ~18 s for the walk in from a front-first
-// landing — inside the 30 s discriminator — and a normally approaching
-// mob reaches the front in ~3-6 s, so the manager never fires for one.
+// game.time it was seen IN FRONT (within 2.5 blocks, dot > 0.7, clear
+// melee LOS) and mist-steps any trial mob that has not been seen there
+// for 12 s. The front is the CENTRAL front, not the loose dot > 0.3
+// the manager used before round 31: 0.3 is 72° off-axis, and the
+// orbit's old 0.5 stop is 60° — both outside the camera's ~56°
+// horizontal half-FOV at 75° FOV, so a mob parked at the screen edge
+// (dot ~0.5, "a blue edge at the right" in the round-30 live test)
+// refreshed seenAt every frame and was never rescued, while the
+// player could not see it. 0.7 is ~45° off-axis, comfortably on
+// screen. No distance gate, no branch gate, no timer the mob's own
+// movement can reset. The mist-step itself validates the landing
+// (front-first, clear LOS, distinct from the mate); a failed landing
+// retries after the cooldown. 12 s leaves ~18 s for the walk in from
+// a front-first landing — inside the 30 s discriminator — and a
+// normally approaching mob reaches the front in ~3-6 s, so the
+// manager never fires for one.
 //
 // Pure: no DOM, no adventure closure. adventure.js owns one instance
 // and calls check() from update(); the tests import this module
@@ -76,7 +83,7 @@ export function createTrialFrontManager({frontWindow = 12, rescueCooldown = 10, 
         const dx = mob.x - player.x, dz = mob.z - player.z;
         const dist = Math.hypot(dx, dz);
         const dot = dist > 1e-6 ? (dx * fwdX + dz * fwdZ) / dist : 0;
-        if (dist < 2.5 && dot > 0.3 && mob.hasMeleeLOS?.(player)) {
+        if (dist < 2.5 && dot > 0.7 && mob.hasMeleeLOS?.(player)) {
           seenAt.set(mob, now);
           continue;
         }

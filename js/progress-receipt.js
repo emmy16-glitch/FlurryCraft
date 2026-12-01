@@ -32,7 +32,7 @@
 // startGame). A receipt also carries the demo Frostling's dead state
 // (`demoDead`): a kill is progress too, and the receipt is the only
 // record of it when the world save has not landed yet.
-import {xpToNext} from './adventure-core.js?v=30';
+import {xpToNext} from './adventure-core.js?v=31';
 
 export const PROGRESS_RECEIPT_PREFIX = 'vc_receipt_';
 export const LAST_PLAYED_KEY = 'vc_last_played_v1';
