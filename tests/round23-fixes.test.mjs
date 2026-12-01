@@ -292,7 +292,7 @@ function liveStanceFight(opts = {}) {
           const d = Math.hypot(m.x - p.x, m.z - p.z);
           if (i < 2) {
             const dot = ((m.x - p.x) * fwdX() + (m.z - p.z) * fwdZ()) / (d || 1);
-            if (dot > 0.3 && d < 2.5 && m.hasMeleeLOS(p)) {
+            if (dot > 0.3 && d < 2.9 && m.hasMeleeLOS(p)) {
               if (firstFront[i] === null) firstFront[i] = realT;
               frontTime[i] += sdt;
             }

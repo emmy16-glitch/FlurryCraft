@@ -344,7 +344,7 @@ function doorFight35({seedStr = 'CLAY-LOFI-ADVENTURE', yaw = -1.429, seconds = 1
     const fullyVisible = (ang + Math.atan(0.3 / Math.max(d, 0.5))) < HALF_H;
     return {d: +d.toFixed(2), dot: +dot.toFixed(2), los, screenFrac, fullyVisible,
       loose: d < 2.5 && dot > 0.3 && los,
-      central: d < 2.5 && dot >= 0.9 && fullyVisible};
+      central: d < 2.9 && dot >= 0.9 && fullyVisible};
   };
   const frameDt = 1 / fps;
   const frames = Math.round(seconds * fps);
@@ -560,12 +560,13 @@ test('round-35 bug 1 — a wild mob joining at 1 block dominates the clock but d
 // 0.6 blocks, in any variant — while the hit rate and the central
 // front are unchanged. Round 36: the floor moved from 1.0 to 2.2
 // blocks (the display distance — see tests/round36-fixes.test.mjs
-// for the geometry); the assertions below were updated with that
-// evidence in place.
-test('round-35 bug 2 — personal space at 1.5 fps: no trial mob ends a substep inside 2.2 blocks (round 36: the floor is the display distance)', () => {
+// for the geometry); round 38: the floor moved from 2.2 to 2.6,
+// because the feet at 2.2 sit behind the hotbar live. The assertions
+// below were updated with that evidence in place.
+test('round-35 bug 2 — personal space at 1.5 fps: no trial mob ends a substep inside 2.6 blocks (round 38: the floor is the display distance)', () => {
   const r = doorFight35({grace: true});
-  assert.ok(r.minDistSub.every((d) => d >= 2.19),
-    'both trial mobs stay >= 2.19 blocks out at every substep (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
+  assert.ok(r.minDistSub.every((d) => d >= 2.59),
+    'both trial mobs stay >= 2.59 blocks out at every substep (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
   assert.equal(r.subInside06Frac, 0, 'no substep has a mob inside 0.6 blocks (subInside06Frac ' + r.subInside06Frac + ')');
   assert.ok(r.bothCentralAt15, 'both mobs still central at 15 s with the clamp');
   assert.ok(r.bothCentralAt30, 'both mobs still central at 30 s with the clamp');
@@ -576,7 +577,7 @@ test('round-35 bug 2 — personal space at 1.5 fps: no trial mob ends a substep 
     'both mobs central at 30 s (dots ' + JSON.stringify(r.central[30]) + ')');
 });
 
-test('round-35 bug 2 — personal space holds in the variants that clipped pre-fix: grace, stalls, third mob, SEED-ALPHA, high fps (round 36: floor is 2.2)', () => {
+test('round-35 bug 2 — personal space holds in the variants that clipped pre-fix: grace, stalls, third mob, SEED-ALPHA, high fps (round 38: floor is 2.6)', () => {
   const variants = [
     ['grace 1.5 fps', doorFight35({grace: true})],
     ['grace + stalls 1.5 fps', doorFight35({grace: true, stalls: true})],
@@ -587,8 +588,8 @@ test('round-35 bug 2 — personal space holds in the variants that clipped pre-f
     ['30 fps', doorFight35({fps: 30, grace: true})],
   ];
   for (const [label, r] of variants) {
-    assert.ok(r.minDistSub.every((d) => d >= 2.19),
-      label + ': every mob stays >= 2.19 blocks out at every substep (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
+    assert.ok(r.minDistSub.every((d) => d >= 2.59),
+      label + ': every mob stays >= 2.59 blocks out at every substep (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
     assert.equal(r.subInside06Frac, 0, label + ': no substep has a mob inside 0.6 blocks');
     assert.ok(r.deathAt !== null && r.deathAt >= 100 && r.deathAt <= 130,
       label + ': the clamp does not slow the fight (death ' + r.deathAt + ' s)');
@@ -603,37 +604,37 @@ test('round-35 bug 2 — fighting player with the clamp: both trial mobs still d
   assert.ok(r.hpAtReal[30] >= 18, 'the fighting player survives with HP >= 18 (got ' + r.hpAtReal[30] + ' at 30 s)');
   assert.ok(r.hitCount <= 4, 'the player takes at most 4 hits before both mobs die (got ' + r.hitCount + ')');
   assert.equal(r.deathAt, null, 'the fighting player does not die');
-  assert.ok(r.minDistSub.every((d) => d >= 2.19),
-    'the fighting run never has a mob inside 2.19 blocks either (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
+  assert.ok(r.minDistSub.every((d) => d >= 2.59),
+    'the fighting run never has a mob inside 2.59 blocks either (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
 });
 
 // --- Bug 2: the clamp itself ------------------------------------------
-test('round-35 bug 2 — clamp unit: a mob pressed inside 2.2 blocks is moved out to exactly 2.2 along its bearing (round 36: display distance)', () => {
+test('round-35 bug 2 — clamp unit: a mob pressed inside 2.6 blocks is moved out to exactly 2.6 along its bearing (round 38: display distance)', () => {
   const p = {x: 10, y: 20, z: 10};
   const m = {x: 10.3, y: 20, z: 10, hw: 0.3, h: 1.3, trialId: 4242, dead: false};
   assert.equal(clampTrialPersonalSpace(m, p, null), true, 'the clamp fires for a trial mob at 0.3 blocks');
-  assert.ok(Math.abs(Math.hypot(m.x - p.x, m.z - p.z) - 2.2) < 1e-9,
-    'the mob ends exactly 2.2 blocks out (got ' + Math.hypot(m.x - p.x, m.z - p.z) + ')');
-  assert.ok(Math.abs(m.x - 12.2) < 1e-9 && Math.abs(m.z - 10) < 1e-9,
+  assert.ok(Math.abs(Math.hypot(m.x - p.x, m.z - p.z) - 2.6) < 1e-9,
+    'the mob ends exactly 2.6 blocks out (got ' + Math.hypot(m.x - p.x, m.z - p.z) + ')');
+  assert.ok(Math.abs(m.x - 12.6) < 1e-9 && Math.abs(m.z - 10) < 1e-9,
     'the mob keeps its bearing (radially out, +x) — it stays central');
 });
 
-test('round-35 bug 2 — clamp unit: a wall at the radial spot falls back to a tangential spot on the 2.2 circle (round 36)', () => {
+test('round-35 bug 2 — clamp unit: a wall at the radial spot falls back to a tangential spot on the 2.6 circle (round 38)', () => {
   const p = {x: 0, y: 20, z: 0};
   const m = {x: 0.4, y: 20, z: 0, hw: 0.3, h: 1.3, trialId: 4242, dead: false};
-  // Only the radial spot (2.2, 0) is solid: the mob must slide around it.
-  const wall = {collides(x, y, z) { return Math.hypot(x - 2.2, z - 0) < 0.05; }};
+  // Only the radial spot (2.6, 0) is solid: the mob must slide around it.
+  const wall = {collides(x, y, z) { return Math.hypot(x - 2.6, z - 0) < 0.05; }};
   assert.equal(clampTrialPersonalSpace(m, p, wall), true, 'the clamp fires via a tangential fallback');
   const d = Math.hypot(m.x - p.x, m.z - p.z);
-  assert.ok(Math.abs(d - 2.2) < 1e-9, 'the fallback spot is still exactly 2.2 blocks out (got ' + d + ')');
-  assert.ok(Math.abs(m.x - 2.2) > 0.05, 'the mob is NOT at the walled radial spot');
+  assert.ok(Math.abs(d - 2.6) < 1e-9, 'the fallback spot is still exactly 2.6 blocks out (got ' + d + ')');
+  assert.ok(Math.abs(m.x - 2.6) > 0.05, 'the mob is NOT at the walled radial spot');
 });
 
 test('round-35 bug 2 — clamp unit: untouched cases (at range, non-trial, dead, other floor, fully walled)', () => {
   const p = {x: 0, y: 20, z: 0};
-  const atRange = {x: 2.5, y: 20, z: 0, hw: 0.3, h: 1.3, trialId: 4242, dead: false};
-  assert.equal(clampTrialPersonalSpace(atRange, p, null), false, 'a mob at 2.5 blocks is untouched (round 36: the floor is 2.2, so 1.5 would now be clamped)');
-  assert.equal(atRange.x, 2.5, 'its position does not move');
+  const atRange = {x: 2.7, y: 20, z: 0, hw: 0.3, h: 1.3, trialId: 4242, dead: false};
+  assert.equal(clampTrialPersonalSpace(atRange, p, null), false, 'a mob at 2.7 blocks is untouched (round 38: the floor is 2.6, so 2.5 would now be clamped)');
+  assert.equal(atRange.x, 2.7, 'its position does not move');
   const wild = {x: 0.3, y: 20, z: 0, hw: 0.3, h: 1.3, trialId: 0, dead: false};
   assert.equal(clampTrialPersonalSpace(wild, p, null), false, 'a wild mob (no trialId) is untouched');
   const dead = {x: 0.3, y: 20, z: 0, hw: 0.3, h: 1.3, trialId: 4242, dead: true};
@@ -644,13 +645,13 @@ test('round-35 bug 2 — clamp unit: untouched cases (at range, non-trial, dead,
   const solid = {collides() { return true; }};
   assert.equal(clampTrialPersonalSpace(walled, p, solid), false, 'a mob walled in on every spot is left alone');
   assert.equal(walled.x, 0.4, 'it is not teleported into a wall');
-  assert.equal(TRIAL_PERSONAL_SPACE, 2.2, 'the personal-space distance is 2.2 blocks (round 36: the display distance)');
+  assert.equal(TRIAL_PERSONAL_SPACE, 2.6, 'the personal-space distance is 2.6 blocks (round 38: the display distance)');
 });
 
 test('round-35 bug 2 — source: the clamp exists in mobs.js and main.js calls it after the separation pass', () => {
   assert.ok(mobsSrc.includes('export function clampTrialPersonalSpace(mob, player, world, inTrialFight) {'),
     'clampTrialPersonalSpace is exported from mobs.js (round 37: it takes the trial-fight predicate)');
-  assert.ok(mobsSrc.includes('export const TRIAL_PERSONAL_SPACE = 2.2;'),
+  assert.ok(mobsSrc.includes('export const TRIAL_PERSONAL_SPACE = 2.6;'),
     'the personal-space distance is a named constant');
   assert.ok(mainSrc.includes("clampTrialPersonalSpace } from './mobs.js"),
     'main.js imports the clamp');

@@ -24,7 +24,7 @@
 //
 // This manager runs in adventure.update() once per frame, independent
 // of each mob's branch/state. It tracks, per trial mob, the last
-// game.time it was seen IN FRONT (within 2.5 blocks, dot >= 0.9, clear
+// game.time it was seen IN FRONT (within 2.9 blocks, dot >= 0.9, clear
 // melee LOS) and mist-steps any trial mob that has not been seen there
 // for 12 s. The front is the CENTRAL front, not the loose dot > 0.3
 // the manager used before round 31, and not the dot > 0.7 round 31
@@ -86,7 +86,7 @@ export function createTrialFrontManager({frontWindow = 12, rescueCooldown = 10, 
         const dx = mob.x - player.x, dz = mob.z - player.z;
         const dist = Math.hypot(dx, dz);
         const dot = dist > 1e-6 ? (dx * fwdX + dz * fwdZ) / dist : 0;
-        if (dist < 2.5 && dot >= 0.9 && mob.hasMeleeLOS?.(player)) {
+        if (dist < 2.9 && dot >= 0.9 && mob.hasMeleeLOS?.(player)) {
           seenAt.set(mob, now);
           continue;
         }
@@ -113,7 +113,7 @@ export function createTrialFrontManager({frontWindow = 12, rescueCooldown = 10, 
           // trees/terrain never counts as "in front" within the 30 s
           // discriminator even though the rescue fires (round-27 live:
           // one Frostling stayed 7–10 blocks ahead, stationary, for
-          // 30 s). Landing at ~2.2 blocks in front IS the fight
+          // 30 s). Landing at ~2.6 blocks in front IS the fight
           // immediately, instead of a walk-in that may never arrive.
           const stepped = typeof mob.mistStepToPlayer === 'function' ? mob.mistStepToPlayer({close: true}) : false;
           const landed = stepped !== false;

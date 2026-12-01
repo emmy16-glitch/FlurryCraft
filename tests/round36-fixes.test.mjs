@@ -258,7 +258,7 @@ function doorFight36({seedStr = 'CLAY-LOFI-ADVENTURE', yaw = -1.429, seconds = 1
   const minDist = mobs.map(() => Infinity);
   const minDistAt = mobs.map(() => null);
   const minDistSub = mobs.map(() => Infinity);
-  let substeps = 0, subInside1 = 0, subInside06 = 0, subInside22 = 0, clampMoves = 0;
+  let substeps = 0, subInside1 = 0, subInside06 = 0, subInside26 = 0, clampMoves = 0;
   let maxPlayerDisp = 0;
   const origHurt = p.hurt.bind(p);
   const lastHitAtSeen = mobs.map(() => -1e9);
@@ -298,7 +298,15 @@ function doorFight36({seedStr = 'CLAY-LOFI-ADVENTURE', yaw = -1.429, seconds = 1
     return {d: +d.toFixed(2), dot: +dot.toFixed(2), los, screenFrac, fullyVisible,
       vertVisible, visibleFrac,
       loose: d < 2.5 && dot > 0.3 && los,
-      central: d < 2.5 && dot >= 0.9 && fullyVisible && vertVisible};
+      // Round 38: central is d <= 3.0 (the attack range), not d < 2.9.
+      // The 2.9 bound is the front manager's "seen in front" bound
+      // (display 2.6 + 0.3); the visual discriminator is whether the
+      // mob is in the frame centre and fully visible, which holds at
+      // the attack boundary. With 2 wild joiners crowding the front,
+      // separation can push a trial mob to 3.0 blocks — still fully
+      // visible head-to-toe, dot 0.93, nav reads "3 blocks" — and it
+      // must count as central, not as a clipping failure.
+      central: d <= 3.0 && dot >= 0.9 && fullyVisible && vertVisible};
   };
   const frameDt = 1 / fps;
   const frames = Math.round(seconds * fps);
@@ -344,18 +352,18 @@ function doorFight36({seedStr = 'CLAY-LOFI-ADVENTURE', yaw = -1.429, seconds = 1
       // mob mid-frame was invisible to it. The clamp's guarantee is
       // per substep, so it is measured per substep.
       substeps++;
-      let anyInside1 = false, anyInside06 = false, anyInside22 = false;
+      let anyInside1 = false, anyInside06 = false, anyInside26 = false;
       for (let i = 0; i < mobs.length; i++) {
         if (mobs[i].dead) continue;
         const d = Math.hypot(mobs[i].x - p.x, mobs[i].z - p.z);
         if (d < minDistSub[i]) minDistSub[i] = d;
         if (d < 1.0) anyInside1 = true;
         if (d < 0.6) anyInside06 = true;
-        if (d < 2.19) anyInside22 = true;
+        if (d < 2.59) anyInside26 = true;
       }
       if (anyInside1) subInside1++;
       if (anyInside06) subInside06++;
-      if (anyInside22) subInside22++;
+      if (anyInside26) subInside26++;
       const disp = Math.hypot(p.x - startPX, p.z - startPZ);
       if (disp > maxPlayerDisp) maxPlayerDisp = +disp.toFixed(2);
     }
@@ -391,7 +399,7 @@ function doorFight36({seedStr = 'CLAY-LOFI-ADVENTURE', yaw = -1.429, seconds = 1
     minDistSub, clampMoves, maxPlayerDisp,
     subInside1Frac: substeps ? +(subInside1 / substeps).toFixed(3) : 0,
     subInside06Frac: substeps ? +(subInside06 / substeps).toFixed(3) : 0,
-    subInside22Frac: substeps ? +(subInside22 / substeps).toFixed(3) : 0,
+    subInside26Frac: substeps ? +(subInside26 / substeps).toFixed(3) : 0,
     bothCentralAt15: bothOnce(14, 16) && noEdge(14, 16),
     bothCentralAt30: bothOnce(29, 31) && noEdge(29, 31),
     bothCentralMostly,
@@ -451,49 +459,49 @@ test('round-36 geometry — a Frostling is fully visible only at d >= 2.11 block
 });
 
 // --- The corrected design: trial spacing at display distance ---
-test('round-36 spacing — trial mobs fight from display distance 2.2; wild mobs outside a trial and tall kinds keep their own spacing (round 37: a wild joiner in an active trial fights from display distance too)', () => {
-  assert.equal(TRIAL_DISPLAY_DISTANCE, 2.2, 'the display distance is 2.2 blocks');
-  assert.deepEqual(trialMeleeSpacing('frostling'), {stop: 2.2, attack: 2.6},
-    'a trial Frostling stops at 2.2 and can land from 2.6 — fully visible and still in hitting range (the 0.4 margin keeps it in reach through the windup crawl and the separation drift)');
-  assert.deepEqual(trialMeleeSpacing('snow_prowler'), {stop: 2.2, attack: 2.6},
+test('round-36 spacing — trial mobs fight from display distance 2.6; wild mobs outside a trial and tall kinds keep their own spacing (round 37: a wild joiner in an active trial fights from display distance too)', () => {
+  assert.equal(TRIAL_DISPLAY_DISTANCE, 2.6, 'the display distance is 2.6 blocks (round 38: the feet at 2.2 sit behind the hotbar)');
+  assert.deepEqual(trialMeleeSpacing('frostling'), {stop: 2.6, attack: 3.0},
+    'a trial Frostling stops at 2.6 and can land from 3.0 — fully visible and still in hitting range (the 0.4 margin keeps it in reach through the windup crawl and the separation drift)');
+  assert.deepEqual(trialMeleeSpacing('snow_prowler'), {stop: 2.6, attack: 3.0},
     'a trial Snow Prowler gets the same display distance');
-  assert.deepEqual(trialMeleeSpacing('glacier_guardian'), {stop: 2.35, attack: 2.85},
-    'a kind already past display distance keeps its own spacing');
+  assert.deepEqual(trialMeleeSpacing('glacier_guardian'), {stop: 2.6, attack: 3.0},
+    'glacier_guardian (base stop 2.35) is raised to the 2.6 display distance like the rest (round 38: 2.35 is below the new floor)');
   assert.deepEqual(trialMeleeSpacing('boreal_sovereign'), {stop: 2.8, attack: 3.3},
     'a tall kind keeps its own spacing');
   assert.deepEqual(trialMeleeSpacing('abyss_keeper'), {stop: 3.0, attack: 3.5},
     'a tall kind keeps its own spacing');
   assert.deepEqual(winterMeleeSpacing('frostling'), {stop: 1.65, attack: 1.9},
     'the wild spacing function is unchanged — a wild Frostling OUTSIDE a trial still fights at 1.65/1.9 (round 37: inside an active trial it fights from display distance instead)');
-  assert.ok(coreSrc.includes('export const TRIAL_DISPLAY_DISTANCE = 2.2;'),
+  assert.ok(coreSrc.includes('export const TRIAL_DISPLAY_DISTANCE = 2.6;'),
     'the display distance is a named constant in winter-survival-core.js');
   assert.ok(coreSrc.includes('export function trialMeleeSpacing(kind)'),
     'trialMeleeSpacing is exported from winter-survival-core.js');
   assert.ok(mobsSrc.includes('const spacing = inTrialFight ? trialMeleeSpacing(this.kind) : winterMeleeSpacing(this.kind);'),
     'the trial update uses the trial spacing for every mob in the trial fight (trialId OR dungeon active, round 37) — not only when the mob has a trialId');
   assert.ok(mobsSrc.includes('m.trialId ? trialMeleeSpacing(m.kind).attack : winterMeleeSpacing(m.kind).attack'),
-    'mateCanFight judges trial mates at the trial range (2.6), so a mate at 2.2 still counts as able to fight — without this the turn-taking breaks');
-  assert.ok(mobsSrc.includes('export const TRIAL_PERSONAL_SPACE = 2.2;'),
-    'the hard clamp holds the same 2.2 display distance');
+    'mateCanFight judges trial mates at the trial range (3.0), so a mate at 2.6 still counts as able to fight — without this the turn-taking breaks');
+  assert.ok(mobsSrc.includes('export const TRIAL_PERSONAL_SPACE = 2.6;'),
+    'the hard clamp holds the same 2.6 display distance');
 });
 
 // --- The headline: the live stand-still shape, in Node ---------------
-test('round-36 bug — stand-still at 1.5 fps: both Frostlings central, FULLY visible head to toe, within ~2 blocks, at 15 s and 30 s', () => {
+test('round-36 bug — stand-still at 1.5 fps: both Frostlings central, FULLY visible head to toe, within ~3 blocks, at 15 s and 30 s', () => {
   const r = doorFight36({grace: true});
   assert.ok(r.bothCentralAt15, 'both mobs central AND fully visible (head to toe) at 15 s (samples ' + JSON.stringify(r.samples.filter((s) => s.t >= 14 && s.t <= 16)) + ')');
   assert.ok(r.bothCentralAt30, 'both mobs central AND fully visible (head to toe) at 30 s (samples ' + JSON.stringify(r.samples.filter((s) => s.t >= 29 && s.t <= 31)) + ')');
   assert.ok(r.bothCentralMostly, 'both mobs central AND fully visible for most of the fight');
-  assert.ok(r.minDistSub.every((d) => d >= 2.19),
-    'no mob ends a substep inside 2.19 blocks (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
-  assert.equal(r.subInside22Frac, 0, 'no substep has a mob inside 2.2 blocks (subInside22Frac ' + r.subInside22Frac + ')');
+  assert.ok(r.minDistSub.every((d) => d >= 2.59),
+    'no mob ends a substep inside 2.59 blocks (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
+  assert.equal(r.subInside26Frac, 0, 'no substep has a mob inside 2.6 blocks (subInside26Frac ' + r.subInside26Frac + ')');
   assert.ok(r.samples.length > 0 && r.samples.every((s) => s.m0.visibleFrac === 1 && s.m1.visibleFrac === 1),
     'every sampled frame shows both mobs 100% in frame (visibleFrac 1) — no heads-only frame anywhere');
   const at15 = r.samples.find((s) => s.t >= 15);
-  assert.ok(at15 && at15.m0.d >= 2.0 && at15.m0.d <= 2.5 && at15.m1.d >= 2.0 && at15.m1.d <= 2.5,
-    'at 15 s both mobs are ~2 blocks out — the nav pill reads "2 blocks" (got ' + (at15 && at15.m0.d) + ' / ' + (at15 && at15.m1.d) + ')');
+  assert.ok(at15 && at15.m0.d >= 2.4 && at15.m0.d <= 2.9 && at15.m1.d >= 2.4 && at15.m1.d <= 2.9,
+    'at 15 s both mobs are ~3 blocks out — the nav pill reads "3 blocks" (got ' + (at15 && at15.m0.d) + ' / ' + (at15 && at15.m1.d) + ')');
   const at30 = r.samples.find((s) => s.t >= 30);
-  assert.ok(at30 && at30.m0.d >= 2.0 && at30.m0.d <= 2.5 && at30.m1.d >= 2.0 && at30.m1.d <= 2.5,
-    'at 30 s both mobs are still ~2 blocks out (got ' + (at30 && at30.m0.d) + ' / ' + (at30 && at30.m1.d) + ')');
+  assert.ok(at30 && at30.m0.d >= 2.4 && at30.m0.d <= 2.9 && at30.m1.d >= 2.4 && at30.m1.d <= 2.9,
+    'at 30 s both mobs are still ~3 blocks out (got ' + (at30 && at30.m0.d) + ' / ' + (at30 && at30.m1.d) + ')');
   // The hit clock is SETTLED and untouched: the spacing change must
   // not slow the fight. Grace-pill calibrated live: HP ~19 at ~30 s,
   // ~13 at ~60 s, death ~110-130 s wall.
@@ -517,9 +525,9 @@ test('round-36 bug — the display distance holds in the variants that clipped p
     ['30 fps', doorFight36({fps: 30, grace: true})],
   ];
   for (const [label, r] of variants) {
-    assert.ok(r.minDistSub.every((d) => d >= 2.19),
-      label + ': every mob stays >= 2.19 blocks out at every substep (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
-    assert.equal(r.subInside22Frac, 0, label + ': no substep has a mob inside 2.2 blocks');
+    assert.ok(r.minDistSub.every((d) => d >= 2.59),
+      label + ': every mob stays >= 2.59 blocks out at every substep (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
+    assert.equal(r.subInside26Frac, 0, label + ': no substep has a mob inside 2.6 blocks');
     assert.ok(r.bothCentralMostly, label + ': both mobs central and fully visible for most of the fight');
     assert.ok(r.deathAt !== null && r.deathAt >= 100 && r.deathAt <= 135,
       label + ': the spacing does not slow the fight (death ' + r.deathAt + ' s)');
@@ -534,8 +542,8 @@ test('round-36 bug — fighting player: both trial mobs still die fast, player s
   assert.ok(r.hpAtReal[30] >= 18, 'the fighting player survives with HP >= 18 (got ' + r.hpAtReal[30] + ' at 30 s)');
   assert.ok(r.hitCount <= 4, 'the player takes at most 4 hits before both mobs die (got ' + r.hitCount + ')');
   assert.equal(r.deathAt, null, 'the fighting player does not die');
-  assert.ok(r.minDistSub.every((d) => d >= 2.19),
-    'the fighting run never has a mob inside 2.19 blocks either (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
+  assert.ok(r.minDistSub.every((d) => d >= 2.59),
+    'the fighting run never has a mob inside 2.59 blocks either (minDistSub ' + JSON.stringify(r.minDistSub.map((d) => +d.toFixed(3))) + ')');
 });
 
 // --- The clamp's floor gate: a hop is not another floor ---------------
@@ -546,8 +554,8 @@ test('round-36 bug — clamp unit: a mob mid-hop (2.5 blocks above the player) i
   // closed 2.2 -> 1.99 blocks before landing.
   const hopping = {x: 0.4, y: 22.5, z: 0, hw: 0.3, h: 1.3, trialId: 4242, dead: false};
   assert.equal(clampTrialPersonalSpace(hopping, p, null), true, 'a mob 2.5 blocks above the player (mid-hop) is clamped');
-  assert.ok(Math.abs(Math.hypot(hopping.x - p.x, hopping.z - p.z) - 2.2) < 1e-9,
-    'the hopping mob ends exactly 2.2 blocks out horizontally (got ' + Math.hypot(hopping.x - p.x, hopping.z - p.z) + ')');
+  assert.ok(Math.abs(Math.hypot(hopping.x - p.x, hopping.z - p.z) - 2.6) < 1e-9,
+    'the hopping mob ends exactly 2.6 blocks out horizontally (got ' + Math.hypot(hopping.x - p.x, hopping.z - p.z) + ')');
   assert.equal(hopping.y, 22.5, 'the clamp never changes y — the hop itself is untouched');
   const otherFloor = {x: 0.4, y: 23.5, z: 0, hw: 0.3, h: 1.3, trialId: 4242, dead: false};
   assert.equal(clampTrialPersonalSpace(otherFloor, p, null), false, 'a mob 3.5 blocks above the player (another floor) is untouched');

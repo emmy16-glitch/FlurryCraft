@@ -192,7 +192,7 @@ function doorFightWithManager(fps, seconds, yaw) {
   const frontAt = (m) => {
     const d = Math.hypot(m.x - p.x, m.z - p.z);
     const dot = d > 1e-6 ? ((m.x - p.x) * fwdX + (m.z - p.z) * fwdZ) / d : 0;
-    return {d, dot, front: d < 2.5 && dot > 0.3 && m.hasMeleeLOS(p)};
+    return {d, dot, front: d < 2.9 && dot > 0.3 && m.hasMeleeLOS(p)};
   };
   const hitTimes = [];
   const samples = []; // {t, bothFront} per real second
@@ -281,7 +281,7 @@ function forcedRescueFight(fps, seconds, yaw) {
   const frontAt = (m) => {
     const d = Math.hypot(m.x - p.x, m.z - p.z);
     const dot = d > 1e-6 ? ((m.x - p.x) * fwdX + (m.z - p.z) * fwdZ) / d : 0;
-    return {d, dot, front: d < 2.5 && dot > 0.3 && m.hasMeleeLOS(p)};
+    return {d, dot, front: d < 2.9 && dot > 0.3 && m.hasMeleeLOS(p)};
   };
   const hitTimes = [];
   const samples = [];

@@ -191,7 +191,7 @@ function runDungeonSim(fight, seconds) {
       ctx.ensureChunks(Math.floor(m.x / 16), Math.floor(m.z / 16), 1);
       m.update(dt);
       const d = Math.hypot(m.x - p.x, m.z - p.z);
-      if (firstFront[i] === null && d <= 2.5) {
+      if (firstFront[i] === null && d <= 2.9) {
         const dot = ((m.x - p.x) * fwdX + (m.z - p.z) * fwdZ) / (d || 1);
         if (dot > 0.3 && m.hasMeleeLOS(p)) firstFront[i] = t;
       }
@@ -218,7 +218,7 @@ function assertFrontFight(sim, label) {
   assert.ok(!sim.dead, label + ': the player survives 60 s, HP ' + sim.hp);
   assert.ok(sim.finalSep > 0.8, label + ': the two Frostlings end at distinct positions, ' + sim.finalSep.toFixed(2) + ' blocks apart');
   for (let i = 0; i < 2; i++) {
-    assert.ok(sim.final[i].d <= 2.5, label + ': mob ' + i + ' ends in reach, dist ' + sim.final[i].d);
+    assert.ok(sim.final[i].d <= 2.9, label + ': mob ' + i + ' ends in reach, dist ' + sim.final[i].d);
     assert.ok(sim.final[i].dot > 0.3, label + ': mob ' + i + ' ends IN FRONT of the player, dot ' + sim.final[i].dot);
     assert.ok(sim.final[i].los, label + ': mob ' + i + ' ends with a clear melee line of sight');
   }
@@ -274,7 +274,7 @@ function doorFight(yaw, seconds = 60) {
       ctx.ensureChunks(Math.floor(m.x / 16), Math.floor(m.z / 16), 1);
       m.update(dt);
       const d = Math.hypot(m.x - p.x, m.z - p.z);
-      if (firstFront[i] === null && d <= 2.5) {
+      if (firstFront[i] === null && d <= 2.9) {
         const dot = ((m.x - p.x) * fwdX + (m.z - p.z) * fwdZ) / (d || 1);
         if (dot > 0.3 && m.hasMeleeLOS(p)) firstFront[i] = t;
       }
@@ -324,7 +324,7 @@ test('issue 1 — door fight facing south into the dungeon (π, regression): bot
 test('issue 1 — a windup is held at the attack edge only once the mob is demonstrably stuck in the reset loop', () => {
   const fight = buildDungeonFight({x: (door) => door.x, y: (door) => door.y, z: (door) => door.z, yaw: Math.PI});
   const {game, p, mobs} = fight;
-  // Park one mob just past the attack edge (2.6, round 36 — was 1.9)
+  // Park one mob just past the attack edge (3.0, round 38 — was 2.6 in round 36, 1.9 before)
   // with a half-wound swing and clear LOS, alone (no mate to veto it). A FRESH mob
   // loses that windup when it steps out — that is the round-17 wall
   // behaviour, and it must stay: a healthy mob lands regularly and
@@ -340,10 +340,10 @@ test('issue 1 — a windup is held at the attack edge only once the mob is demon
   const parkAndStep = () => {
     // Re-park just past the attack edge each frame: the mob chases
     // toward the player and would otherwise drift into reach.
-    // Round 36: 2.8 is just past the 2.6 trial attack edge (was 2.1
-    // past the old 1.9 edge) — inside the reach-edge decay band
-    // (2.6–2.85), so a fresh mob resets and a stuck mob decays.
-    m.x = p.x + 2.8; m.z = p.z; m.y = p.y;
+    // Round 38: 3.2 is just past the 3.0 trial attack edge (was 2.8
+    // past the 2.6 edge in round 36) — inside the reach-edge decay band
+    // (3.0–3.25), so a fresh mob resets and a stuck mob decays.
+    m.x = p.x + 3.2; m.z = p.z; m.y = p.y;
     p.update(dt, {fwd: 0, strafe: 0});
     m.update(dt);
   };

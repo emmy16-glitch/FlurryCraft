@@ -218,7 +218,7 @@ function doorFightDt(yaw, seconds = 60, dt = 1 / 60) {
       ctx.ensureChunks(Math.floor(m.x / 16), Math.floor(m.z / 16), 1);
       m.update(dt);
       const d = Math.hypot(m.x - p.x, m.z - p.z);
-      if (firstFront[i] === null && d <= 2.5) {
+      if (firstFront[i] === null && d <= 2.9) {
         const dot = ((m.x - p.x) * fwdX + (m.z - p.z) * fwdZ) / (d || 1);
         if (dot > 0.3 && m.hasMeleeLOS(p)) firstFront[i] = t;
       }
@@ -255,7 +255,7 @@ function assertFrontFight(sim, label) {
   // floor changes the trajectory, not the distinctness.
   assert.ok(sim.finalSep > 0.7, label + ': the two Frostlings end at distinct positions, ' + sim.finalSep.toFixed(2) + ' blocks apart');
   for (let i = 0; i < 2; i++) {
-    assert.ok(sim.final[i].d <= 2.5, label + ': mob ' + i + ' ends in reach, dist ' + sim.final[i].d);
+    assert.ok(sim.final[i].d <= 2.9, label + ': mob ' + i + ' ends in reach, dist ' + sim.final[i].d);
     assert.ok(sim.final[i].dot > 0.3, label + ': mob ' + i + ' ends IN FRONT of the player, dot ' + sim.final[i].dot);
     assert.ok(sim.final[i].los, label + ': mob ' + i + ' ends with a clear melee line of sight');
   }
@@ -304,13 +304,13 @@ test('issue 1a — small mid-swing windups count toward the stuck reset loop, so
   // the mob wound up forever without landing. A reset counts from
   // 0.05 up: the first three still zero the windup (the round-19
   // "fresh mob loses its swing" behaviour), the fourth decays.
-  const mob = new Mob(game, 'frostling', p.x, p.y, p.z + 2.7, {level: 2, trialId: 4242});
+  const mob = new Mob(game, 'frostling', p.x, p.y, p.z + 3.1, {level: 2, trialId: 4242});
   game.mobs = [mob];
   const dt = 1 / 60;
   const parkAndStep = () => {
-    // Round 36: 2.8 is just past the 2.6 trial attack edge (was 1.95
-    // past the old 1.9 edge) — inside the reach-edge decay band.
-    mob.x = p.x; mob.z = p.z + 2.8; mob.y = den.y + 0.05;
+    // Round 38: 3.2 is just past the 3.0 trial attack edge (was 2.8
+    // past the 2.6 edge in round 36) — inside the reach-edge decay band.
+    mob.x = p.x; mob.z = p.z + 3.2; mob.y = den.y + 0.05;
     p.update(dt, {fwd: 0, strafe: 0});
     mob.update(dt);
   };
@@ -325,17 +325,17 @@ test('issue 1a — small mid-swing windups count toward the stuck reset loop, so
   assert.ok((mob.windup || 0) > 0.05,
     'once stuck (3 resets), the small windup survives one frame just past the attack edge, windup ' + mob.windup);
   // ...and a mob that genuinely leaves the fight still loses it: park
-  // it 3 blocks out (re-parked each frame, so it cannot walk back
-  // into reach) with the same windup and it must be gone within a
-  // second of frames.
+  // it 3.5 blocks out (re-parked each frame, so it cannot walk back
+  // into reach — beyond the 3.0–3.25 decay band) with the same windup
+  // and it must be gone within a second of frames.
   mob.windup = 0.1;
   for (let i = 0; i < 60; i++) {
     game.time += dt;
-    mob.x = p.x; mob.z = p.z + 3.0; mob.y = den.y + 0.05;
+    mob.x = p.x; mob.z = p.z + 3.5; mob.y = den.y + 0.05;
     p.update(dt, {fwd: 0, strafe: 0});
     mob.update(dt);
   }
-  assert.equal(mob.windup || 0, 0, 'a windup 3 blocks out is gone within 1 s');
+  assert.equal(mob.windup || 0, 0, 'a windup 3.5 blocks out is gone within 1 s');
 });
 
 // --- Issue 1b: orbit + separation must not cancel ---

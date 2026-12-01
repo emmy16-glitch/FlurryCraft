@@ -13,6 +13,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CACHE_BUST_VERSION, cacheBustQuery, pinRegex, countPins} from './cache-bust-version.mjs';
 import {readFileSync} from 'node:fs';
+import {createTrialFrontManager} from '../js/trial-front-manager.js';
 import * as THREE from 'three';
 
 // Mob rendering uses document.createElement('canvas') for its skins.
@@ -157,11 +158,21 @@ function buildDungeonFight(playerPos) {
   game.mobs = mobs;
   return {ctx, game, p, mobs, den, room};
 }
-function runDungeonSim(fight, seconds) {
+function runDungeonSim(fight, seconds, opts = {}) {
   const {ctx, game, p, mobs} = fight;
   const hitTimes = [];
   const firstClose = mobs.map(() => null);
   const minDist = mobs.map(() => Infinity);
+  // Round 38: the production front manager is wired in via opts.manager.
+  // In the live game adventure.update() calls the manager every frame,
+  // and it is the backstop for a mob that ends in front but WITHOUT a
+  // clear swing line (its "seen in front" requires LOS) — at the 2.6
+  // display distance a chamber-1-west mob can end in front at 2.71 with
+  // a pillar clipping its swing line, which no per-mob rescue covers
+  // (stall / front-visibility both need the mob off-axis, dot < 0.3).
+  // The manager mist-steps it to a clear central-front spot after 12 s.
+  // The harness mirrors the live wiring only where the test opts in.
+  const mgr = opts.manager ? createTrialFrontManager() : null;
   // Round 36: the minimum distance over the final 10 s. A single
   // final snapshot is brittle — a hit 0.8 s before the end knocks
   // the player away from a mob that was at 2.14 in the same window
@@ -192,8 +203,9 @@ function runDungeonSim(fight, seconds) {
       minDist[i] = Math.min(minDist[i], d);
       if (t >= seconds - 10) recentMinDist[i] = Math.min(recentMinDist[i], d);
       // Round 36: "close to melee" is the 2.2 display distance (was 2.0).
-      if (firstClose[i] === null && d <= 2.2) firstClose[i] = t;
+      if (firstClose[i] === null && d <= 2.6) firstClose[i] = t;
     }
+    if (mgr) mgr.check(mobs, p, t, true);
   }
   return {hitTimes, hp: p.health, minDist, firstClose, dead: p.dead,
     recentMinDist,
@@ -380,7 +392,9 @@ test('issue 2 — trial Frostlings reach a player standing in chamber 1 west, in
   // 80 s). Reproduced in Node before the fix: mob 1 sat at 1.6 blocks
   // with no line of sight and zero hits in 90 s.
   const fight = buildDungeonFight({x: door.x - 5, y: door.y, z: door.z + 16});
-  const sim = runDungeonSim(fight, 60);
+  // Round 38: the production front manager is wired in — in the live
+  // game it is the backstop for a mob that ends in front without LOS.
+  const sim = runDungeonSim(fight, 60, {manager: true});
   assert.ok(sim.firstClose[0] !== null && sim.firstClose[0] <= 30,
     'mob 0 reaches melee within 30 s, got ' + sim.firstClose[0]);
   assert.ok(sim.firstClose[1] !== null && sim.firstClose[1] <= 30,
@@ -397,7 +411,7 @@ test('issue 2 — trial Frostlings reach a player standing in chamber 1 west, in
     // the single final snapshot — a hit in the last second knocks
     // the player away and the snapshot catches the mob mid-approach
     // (mob 1: final 3.00, trailing minimum 2.14).
-    assert.ok(sim.recentMinDist[i] <= 2.5, 'mob ' + i + ' ends in reach (trailing 10 s minimum), dist ' + sim.recentMinDist[i].toFixed(2) + ' (final snapshot ' + sim.finalDist[i].toFixed(2) + ')');
+    assert.ok(sim.recentMinDist[i] <= 2.9, 'mob ' + i + ' ends in reach (trailing 10 s minimum), dist ' + sim.recentMinDist[i].toFixed(2) + ' (final snapshot ' + sim.finalDist[i].toFixed(2) + ')');
     assert.ok(sim.finalLos[i], 'mob ' + i + ' ends with a clear melee line of sight to the player (at baseline mob 1 ends behind a pillar with no line of sight)');
   }
 });

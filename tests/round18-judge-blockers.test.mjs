@@ -224,7 +224,7 @@ function assertFrontFight(sim, label) {
   assert.ok(!sim.dead, label + ': the player survives 60 s, HP ' + sim.hp);
   assert.ok(sim.finalSep > 0.8, label + ': the two Frostlings end at distinct positions, ' + sim.finalSep.toFixed(2) + ' blocks apart');
   for (let i = 0; i < 2; i++) {
-    assert.ok(sim.final[i].d <= 2.5, label + ': mob ' + i + ' ends in reach, dist ' + sim.final[i].d);
+    assert.ok(sim.final[i].d <= 2.9, label + ': mob ' + i + ' ends in reach, dist ' + sim.final[i].d);
     assert.ok(sim.final[i].dot > 0.3, label + ': mob ' + i + ' ends IN FRONT of the player, dot ' + sim.final[i].dot);
     assert.ok(sim.final[i].los, label + ': mob ' + i + ' ends with a clear melee line of sight');
   }

@@ -255,7 +255,7 @@ function doorFight33({seedStr = 'CLAY-LOFI-ADVENTURE', yaw = -1.429, seconds = 1
     const fullyVisible = (ang + Math.atan(0.3 / Math.max(d, 0.5))) < HALF_H;
     return {d: +d.toFixed(2), dot: +dot.toFixed(2), los, screenFrac, fullyVisible,
       loose: d < 2.5 && dot > 0.3 && los,
-      central: d < 2.5 && dot >= 0.9 && fullyVisible};
+      central: d < 2.9 && dot >= 0.9 && fullyVisible};
   };
   const frameDt = 1 / fps;
   const frames = Math.round(seconds * fps);

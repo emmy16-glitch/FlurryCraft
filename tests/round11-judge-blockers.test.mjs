@@ -621,7 +621,10 @@ test('issue 5 — trial Frostlings close to melee in the real dungeon', () => {
     }
     if (p.dead) break;
   }
-  assert.ok(minDist <= 2.0, 'a trial Frostling must close to melee, closest ' + minDist.toFixed(2) + ' blocks');
+  // Round 38: "close to melee" is the 2.9 attack-range bound (was 2.0
+  // when trial mobs fought at 1.65/1.9) — they now stop at the 2.6
+  // display distance, so the closest approach is ~2.4.
+  assert.ok(minDist <= 2.9, 'a trial Frostling must close to melee, closest ' + minDist.toFixed(2) + ' blocks');
   assert.ok(hits >= 4, 'the trial fight must land repeated melee hits, got ' + hits + ' in 30 s');
   assert.ok(!p.dead, 'the player must survive the 30 s engagement (fairness, not a slaughter)');
 });

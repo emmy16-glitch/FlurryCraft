@@ -210,8 +210,8 @@ test('drag-to-look only steers while the primary button is actually held', () =>
 
 // --- Issue 4/5: dungeon trial restart + lingering labels ---
 test('trial snapshot is stored outside adventure progress and the player restarts at the entrance', () => {
-  assert.match(adventure, /function trialSnapshot\(\)\{ return trial\?\{chapter:trial\.chapter,wave:trial\.wave\}:null; \}/,
-    'a mid-trial save records chapter and wave');
+  assert.match(adventure, /function trialSnapshot\(\)\{ return trial\?\{chapter:trial\.chapter,wave:trial\.wave,startedAt:trial\.startedAt\}:null; \}/,
+    'a mid-trial save records chapter and wave (round 38: plus the trial start, for the banner entry window)');
   assert.match(adventure, /function armTrialRestart\(snapshot\)/,
     'load arms a restart from the snapshot');
   assert.match(adventure, /game\.tp\?\.\(at\.x,at\.y,at\.z\);/,

@@ -1,5 +1,5 @@
 // Pure Survival UI and recovery rules. No renderer or storage dependencies.
-import {playerMaxHealth,PLAYER_BASE_HEALTH} from './combat-progression.js?v=37';
+import {playerMaxHealth,PLAYER_BASE_HEALTH} from './combat-progression.js?v=38';
 export const MAX_HEALTH = PLAYER_BASE_HEALTH; // Starting cap, not a permanent ceiling.
 export const FROST_RECOVERY_COST = 2;
 export const FROST_RECOVERY_HEAL = 6;
@@ -77,14 +77,21 @@ export function winterMeleeSpacing(kind) {
 // outline" was wrong, and the live round-35 re-test showed exactly
 // that shape: heads-only blue blocks cut off at the bottom of the
 // frame, with the near-white horns floating separately in mid-frame.
-// Trial mobs therefore fight from 2.2 blocks (0.09 of margin over
-// 2.11; the nav pill reads Math.round(2.2) = 2 blocks) with an
-// attack range of 2.6, so they wind up and land from display
-// distance. The hit clock, windup, cooldown and damage are
-// untouched — only where the mob stands when it swings. Kinds
-// whose base stop is already >= 2.2 (glacier_guardian 2.35,
-// boreal_sovereign 2.8, abyss_keeper 3.0) keep their own spacing.
-export const TRIAL_DISPLAY_DISTANCE = 2.2;
+// Trial mobs therefore fight from 2.6 blocks with an attack range of
+// 3.0, so they wind up and land from display distance. The hit clock,
+// windup, cooldown and damage are untouched — only where the mob stands
+// when it swings. Round 38: 2.2 was NOT enough, even though the frame
+// geometry says a Frostling fits at 2.11 — the feet at 2.2 sit at
+// y~995 of a 998 px frame, behind the centred hotbar (bottom:10px,
+// ~54 px tall) and the bars above it, so live (rounds 36-37) the mob
+// still read as head-and-shoulders only, body/legs cut off at the
+// bottom. At 2.6 the feet sit at ~924 px — 14 px above the hotbar —
+// the body clears the bars, and the whole creature (horns ~514 px to
+// feet ~924 px, after the round-38 horn fix) is in frame with margin.
+// The nav pill reads Math.round(2.6) = 3 blocks. Kinds whose base stop
+// is already >= 2.6 (boreal_sovereign 2.8, abyss_keeper 3.0) keep their
+// own spacing; glacier_guardian (2.35) is raised to 2.6 like the rest.
+export const TRIAL_DISPLAY_DISTANCE = 2.6;
 export function trialMeleeSpacing(kind) {
   const base = winterMeleeSpacing(kind);
   if (base.stop >= TRIAL_DISPLAY_DISTANCE) return base;
@@ -95,11 +102,11 @@ export function trialMeleeSpacing(kind) {
   // (attack 2.4) a third trial mob bobbed at 2.38-2.42 blocks,
   // just outside reach, its windup dying at 0.35-0.45 again and
   // again while it never landed (Node: the 3-mob fight never
-  // killed the player in 130 s). At 2.6 the mob stays in reach
+  // killed the player in 130 s). At 3.0 the mob stays in reach
   // through the windup's crawl and the separation drift, and it
-  // still lands from a fully visible distance (2.6 needs only
+  // still lands from a fully visible distance (3.0 needs only
   // 2.11 for full visibility).
-  // Rounded to 2 decimals: 2.2 + 0.4 is 2.6000000000000001 in
+  // Rounded to 2 decimals: 2.6 + 0.4 is 3.0000000000000004 in
   // float arithmetic, and deepEqual in the tests (and any exact
   // comparison) sees the difference.
   return {stop: TRIAL_DISPLAY_DISTANCE, attack: +(Math.max(base.attack, TRIAL_DISPLAY_DISTANCE + 0.4)).toFixed(2)};

@@ -168,7 +168,7 @@ function runDungeonSim(fight, seconds) {
       // Round 36: "close to melee" is the 2.2 display distance
       // (was 2.0, just past the old 1.9 attack edge). A trial mob
       // fights from 2.2 now, so it arrives at 2.2 and stays there.
-      if (firstClose[i] === null && d <= 2.2) firstClose[i] = t;
+      if (firstClose[i] === null && d <= 2.6) firstClose[i] = t;
     }
   }
   return {hitTimes, hp: p.health, minDist, firstClose, dead: p.dead};

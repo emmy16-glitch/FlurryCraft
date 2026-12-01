@@ -2,26 +2,26 @@
 // This module intentionally contains NO wallet calls or real-money listings.
 // NFT mint/list/buy requires audited Move contracts and an ownership-aware backend.
 import * as THREE from 'three';
-import * as B from './blocks.js?v=37';
-import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=37';
-import { normalizeBlueprint } from './creator-studio.js?v=37';
-import { initCreatorStudioUI } from './creator-studio-ui.js?v=37';
-import { initSuiMarketUI } from './sui-market-ui.js?v=37';
-import { EditHistory } from './edit-history.js?v=37';
-import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=37';
-import { initExplorerMap } from './explorer-map.js?v=37';
-import { initExplorerJournal } from './explorer-journal.js?v=37';
-import { initWinterLandmarks } from './winter-landmarks.js?v=37';
-import { initWorldExploration } from './world-exploration.js?v=37';
-import { initAdventure } from './adventure.js?v=37';
-import { initJudgeTour } from './judge-tour.js?v=37';
-import { writeTourProgress } from './tour-progress.js?v=37';
-import { normalizeHotbarSelection } from './hotbar-select.js?v=37';
-import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=37';
-import { chooseLofiSpot, aimYawAt } from './lofi-spot.js?v=37';
-import { initRewardsHub } from './rewards-ui.js?v=37';
-import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=37';
-import { makeSwordMesh,setItemLight } from './render.js?v=37';
+import * as B from './blocks.js?v=38';
+import { rotateXZ, rotatedSize, selectionBounds } from './blueprints.js?v=38';
+import { normalizeBlueprint } from './creator-studio.js?v=38';
+import { initCreatorStudioUI } from './creator-studio-ui.js?v=38';
+import { initSuiMarketUI } from './sui-market-ui.js?v=38';
+import { EditHistory } from './edit-history.js?v=38';
+import { weatherProfile,cycleWeatherMode } from './winter-weather.js?v=38';
+import { initExplorerMap } from './explorer-map.js?v=38';
+import { initExplorerJournal } from './explorer-journal.js?v=38';
+import { initWinterLandmarks } from './winter-landmarks.js?v=38';
+import { initWorldExploration } from './world-exploration.js?v=38';
+import { initAdventure } from './adventure.js?v=38';
+import { initJudgeTour } from './judge-tour.js?v=38';
+import { writeTourProgress } from './tour-progress.js?v=38';
+import { normalizeHotbarSelection } from './hotbar-select.js?v=38';
+import { chooseDemoFrostling, DEMO_FROSTLING_LEASH_RADIUS } from './demo-frostling.js?v=38';
+import { chooseLofiSpot, aimYawAt } from './lofi-spot.js?v=38';
+import { initRewardsHub } from './rewards-ui.js?v=38';
+import {nearLofi,lofiQuestDialogue,lofiWaypoint,expeditionGuideTarget} from './expedition-guide.js?v=38';
+import { makeSwordMesh,setItemLight } from './render.js?v=38';
 
 const PREFERENCES = 'flurrycraft_yeti_v1';
 const BLUEPRINTS = 'flurrycraft_blueprints_v1';

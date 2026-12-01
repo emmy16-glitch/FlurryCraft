@@ -68,11 +68,11 @@
 // the rescue lands at 3.2–6.0 blocks and the mob must still WALK in,
 // and a mob whose walk stalls on trees/terrain never counts as front
 // within 30 s even though every rescue fires. Fix: trial rescues land
-// CLOSE — a new 2.2-block ring, tried first, inside the <2.5-block
-// front definition with a clear swing line — so a rescued mob IS the
-// fight immediately instead of a walk-in that may never arrive. Only
-// trial rescues use the close ring; a wild mob keeps the standard
-// rings. The hold-front logic (round 26) is untouched.
+// CLOSE — a new 2.6-block ring (round 38; was 2.2), tried first,
+// inside the <2.9-block front definition with a clear swing line — so
+// a rescued mob IS the fight immediately instead of a walk-in that may
+// never arrive. Only trial rescues use the close ring; a wild mob keeps
+// the standard rings. The hold-front logic (round 26) is untouched.
 //
 // MINOR (minimap/nav distances differed by 1 block, direction agreed
 // 12/12): the pill updates every frame but drawMini only runs every
@@ -695,7 +695,7 @@ function frontOf(player, mob) {
   const dx = mob.x - player.x, dz = mob.z - player.z, dist = Math.hypot(dx, dz);
   const fwdX = -Math.sin(player.yaw), fwdZ = -Math.cos(player.yaw);
   const dot = dist > 1e-6 ? (dx * fwdX + dz * fwdZ) / dist : 0;
-  return {dist, dot, inFront: dist < 2.5 && dot > 0.3 && mob.hasMeleeLOS(player)};
+  return {dist, dot, inFront: dist < 2.9 && dot > 0.3 && mob.hasMeleeLOS(player)};
 }
 
 test('round-28 bug C — a close-ring mist-step lands inside the front definition; the standard rings land at >=3 blocks', () => {
@@ -708,7 +708,7 @@ test('round-28 bug C — a close-ring mist-step lands inside the front definitio
   const ok = mob.mistStepToPlayer({close: true});
   assert.equal(ok, true, 'the close-ring mist-step lands');
   const after = frontOf(p, mob);
-  assert.ok(after.dist < 2.5, 'the close landing is inside the 2.5-block front definition (got ' + after.dist.toFixed(2) + ')');
+  assert.ok(after.dist < 2.9, 'the close landing is inside the 2.9-block front definition (got ' + after.dist.toFixed(2) + ')');
   assert.ok(after.dot > 0.3, 'the close landing is in the forward view (dot ' + after.dot.toFixed(2) + ')');
   assert.ok(after.inFront, 'the rescued mob IS in front immediately — no walk-in needed');
   // The standard rings (a wild mob, or the old behaviour) land further out.
@@ -776,17 +776,17 @@ test('round-28 bug C — source: every trial rescue uses the close ring', () => 
   assert.match(managerSrc, /mob\.mistStepToPlayer\(\{close: true\}\)/,
     'the trial front manager rescues with the close ring');
   assert.match(mobsSrc, /mistStepToPlayer\(opts\)/, 'mistStepToPlayer takes the close option');
-  assert.match(mobsSrc, /const radii = close \? \[2\.2, 4\.5, 3\.2, 6\.0\] : \[4\.5, 3\.2, 6\.0\];/,
-    'the close ring tries 2.2 blocks first, then the standard rings');
+  assert.match(mobsSrc, /const radii = close \? \[2\.6, 4\.5, 3\.2, 6\.0\] : \[4\.5, 3\.2, 6\.0\];/,
+    'the close ring tries 2.6 blocks first, then the standard rings');
   assert.match(mobsSrc, /const minDist = close \? 2\.0 : 3;/,
     'the close ring allows a landing 2+ blocks from the player');
-  // The close ring is FRONT-ONLY: a non-front angle at 2.2 blocks is
+  // The close ring is FRONT-ONLY: a non-front angle at 2.6 blocks is
   // skipped so a wall-blocked front never lands the mob close-behind.
   // Round 32 raised the front to the CENTRAL front (dot < 0.9):
   // 0.7 is 45° off-axis and the orbit parked a mob there (round-31
   // live: right screen edge for 60 s), so a landing at the edge
   // counted as front and was never fixed.
-  assert.match(mobsSrc, /if \(close && radius === 2\.2 && \(fwdX \* Math\.cos\(a\) \+ fwdZ \* Math\.sin\(a\)\) < 0\.9\) continue;/,
+  assert.match(mobsSrc, /if \(close && radius === 2\.6 && \(fwdX \* Math\.cos\(a\) \+ fwdZ \* Math\.sin\(a\)\) < 0\.9\) continue;/,
     'the close ring skips any angle that is not in the central front (dot < 0.9)');
   // The per-mob rescues pass close only for trial mobs.
   const closeCalls = (mobsSrc.match(/mistStepToPlayer\(this\.trialId \? \{close: true\} : undefined\)/g) || []).length;

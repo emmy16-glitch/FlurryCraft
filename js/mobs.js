@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=37';
-import { Arrow } from './entities.js?v=37';
-import { winterMeleeSpacing, trialMeleeSpacing } from './winter-survival-core.js?v=37';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=37';
-import { borealPulse } from './aurora-citadel.js?v=37';
-import { abyssPulse } from './frostbound-abyss.js?v=37';
-import { monsterMaxHealth } from './combat-progression.js?v=37';
+import * as B from './blocks.js?v=38';
+import { Arrow } from './entities.js?v=38';
+import { winterMeleeSpacing, trialMeleeSpacing } from './winter-survival-core.js?v=38';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=38';
+import { borealPulse } from './aurora-citadel.js?v=38';
+import { abyssPulse } from './frostbound-abyss.js?v=38';
+import { monsterMaxHealth } from './combat-progression.js?v=38';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -163,7 +163,14 @@ function winterCreature(kind) {
     for(const side of [-1,1]){
       makePart(group,parts,side<0?'armL':'armR',[4,8,5],[side*8,13,0],[0,-4,0],snow);
       makePart(group,parts,side<0?'legL':'legR',[5,6,6],[side*3,5,0],[0,-3,0],skin([88,158,196],{seed:154}));
-      makePart(group,parts,'horn'+side,[3,6,4],[side*4,25,-1],[0,3,0],skin([205,249,255],{seed:157,jit:3}));
+      // Horns sit ON the head, not above it: the horn bottom (pos y 21
+      // + off 3 - half-height 3 = 21 px = 1.22 blocks after the 0.93
+      // group scale) overlaps the head top (1.28 blocks) by 0.06, so
+      // the pale horns read as attached. At pos y 25 the horn bottom
+      // was 1.45 — 0.17 above the head top — and live (rounds 35-37)
+      // the horns rendered as two pale slabs floating ~55 px above
+      // the head, detached by a clear gap, at every distance.
+      makePart(group,parts,'horn'+side,[3,6,4],[side*4,21,-1],[0,3,0],skin([205,249,255],{seed:157,jit:3}));
     }
     group.scale.setScalar(.93);
   }else if(kind==='snow_prowler'){
@@ -472,6 +479,19 @@ export class Mob {
     if (this.sp.creeper && !this.exploded) { /* creepers drop only */ }
   }
   lightColor() { return this.game.lightAt(this.x, this.y + this.h * 0.6, this.z); }
+  // Round 38 — re-apply the logical position to the visual group.
+  // Mob.update sets the group position, but the separation pass and
+  // the personal-space clamp in main.js move x/z AFTER update runs
+  // in the same substep, so the render showed the pre-clamp position
+  // — about 0.12 blocks inside display distance, enough to put the
+  // rendered feet just past the 37.5° frame edge at 2.2. main.js
+  // calls this after the clamp, once per substep, so the render
+  // matches the logical position the clamp actually left the mob at.
+  syncGroupPosition() {
+    if (!this.group) return;
+    this.group.position.set(this.x, this.y + (this.kind === 'aurora_wisp' ? .18 + Math.sin(this.age * 2.2) * .12 : 0), this.z);
+    this.group.rotation.y = this.yaw;
+  }
   update(dt) {
     const g = this.game, w = g.world, p = g.player, sp = this.sp;
     this.age += dt;
@@ -505,7 +525,10 @@ export class Mob {
     // clock (round 33), but it kept the wild 1.65/1.9 spacing and
     // was never clamped, so it parked at ~1.5 blocks, dead centre,
     // heads-only (visibleFrac 0.62) while both trial mobs stood fully
-    // visible at 2.2 — the round-36 live re-test, all five entries.
+    // visible at 2.2 — the round-36 live re-test, all five entries
+    // (round 38: the display distance is now 2.6 — the trial mobs
+    // stood fully visible at 2.2 in the frame sense, but their feet
+    // sat behind the hotbar, so live they still read as heads-only).
     // A mob in the trial fight therefore fights from the display
     // distance whether or not it carries a trialId; outside a trial
     // nothing changes — wild mobs keep their own cycles and spacing.
@@ -606,8 +629,8 @@ export class Mob {
         // must not look "in reach" to the progress tracker while it
         // can never swing.
         // Round 36/37: mobs in the trial fight fight from display
-        // distance (trialMeleeSpacing) — 2.2 blocks, where the mob is
-        // fully visible — not from the wild 1.65-block stop, where
+        // distance (trialMeleeSpacing) — 2.6 blocks (round 38), where
+        // the mob is fully visible — not from the wild 1.65-block stop, where
         // only ~34% of it fits in the frame. Wild mobs OUTSIDE a
         // trial keep the base spacing; a wild mob that wanders into
         // an active trial fights from display distance too (round
@@ -713,7 +736,15 @@ export class Mob {
           // sideways sliding does not reset the clock.
           if (losClose) this.losClearT = (this.losClearT || 0) + dt; else this.losClearT = 0;
           const losSettled = (this.losClearT || 0) > 0.75;
-          if (dist < 2.5 && losSettled) { this.chaseStaleT = 0; this.chaseBest = dist; }
+          // Round 38 — the arrival reset is the mob's own stop distance,
+          // not a hardcoded 2.5: a trial mob fights from 2.6 and is
+          // never within 2.5, so the old threshold never reset its
+          // chase clock — it grew past 8 s and the far stall (dist > 3)
+          // mist-stepped a mob that was in front, in reach and hitting
+          // (round-23 healthy fight: three rescues for a mob at
+          // dot 0.92–0.93, dist 2.4–2.8). The +0.3 margin covers the
+          // separation bob around the stop.
+          if (dist < spacing.stop + 0.3 && losSettled) { this.chaseStaleT = 0; this.chaseBest = dist; }
           if (dist < 3 && !losClose) {
             if (progressed) this.losStaleT = 0;
             else this.losStaleT = (this.losStaleT || 0) + dt;
@@ -1338,7 +1369,21 @@ export class Mob {
               // terrain — not only when it is nearly behind (the old
               // dot < 0.2 gate never fired for a Frostling at the screen
               // edge or behind a pillar, so HP drained with no warning).
-              if (shouldWarnUnseenAttack(dot, los) && (this.warnT || 0) <= 0) {
+              // Round 38 — no banner for the first 12 s of a trial:
+              // the front manager's window is 12 s, and the mobs are
+              // still arriving and being brought to the front in that
+              // window — a hit then is an arrival, not a flanking
+              // (round 37 trial 5: the banner fired on entry while
+              // both mobs were in front, nav Right/Ahead/Left). After
+              // 12 s a mob still hitting from behind/side has evaded
+              // the front-keeping and deserves the warning. When the
+              // adventure snapshot carries no start time (harness
+              // stubs) the banner is unchanged.
+              const trialStart = g.adventure?.trialSnapshot?.()?.startedAt;
+              const trialAge = (typeof trialStart === 'number')
+                ? ((typeof g.realTime === 'number' ? g.realTime : (typeof g.time === 'number' ? g.time : this.age)) - trialStart)
+                : Infinity;
+              if (shouldWarnUnseenAttack(dot, los) && (this.warnT || 0) <= 0 && trialAge >= 12) {
                 this.warnT = 4;
                 const name = this.kind.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
                 g.ui?.toast?.('⚠ ' + name + ' hit you from behind — turn around!');
@@ -1442,7 +1487,7 @@ export class Mob {
         // drops. The front is measured inline here because the
         // chase branch (which measures it) is not running.
         if (this.trialId && !this.everFront) {
-          if (dist < 2.5 && Number.isFinite(p.yaw)) {
+          if (dist < 2.9 && Number.isFinite(p.yaw)) {
             const wdot = ((this.x - p.x) * -Math.sin(p.yaw) + (this.z - p.z) * -Math.cos(p.yaw)) / dist;
             if (wdot >= 0.9 && this.hasMeleeLOS(p)) this.everFront = true;
           }
@@ -1466,7 +1511,7 @@ export class Mob {
     // animation
     const hs = Math.hypot(this.vx, this.vz); this.amp += ((hs > 0.2 ? Math.min(1, hs / 2) : 0) - this.amp) * Math.min(1, dt * 10); this.walk += hs * dt * 4.2;
     this.animate(dt);
-    this.group.position.set(this.x, this.y+(this.kind==='aurora_wisp'?.18+Math.sin(this.age*2.2)*.12:0), this.z); this.group.rotation.y = this.yaw;
+    this.syncGroupPosition();
     // lighting / hurt tint
     this.hurtT = Math.max(0, this.hurtT - dt);
     this.warnT = Math.max(0, (this.warnT || 0) - dt);
@@ -1527,7 +1572,7 @@ export class Mob {
   // 30 s discriminator even though every rescue fires (round-27
   // live: one Frostling stayed 7–10 blocks ahead, stationary, for
   // 30 s, while its mate fought in front). A rescue that lands at
-  // ~2.2 blocks in front — inside the <2.5-block front definition,
+  // ~2.6 blocks in front — inside the <2.9-block front definition,
   // with a clear swing line — IS the fight immediately, instead of
   // a walk-in that may never arrive. Only trial rescues use the
   // close ring (opts.close); a wild mob keeps the standard rings so
@@ -1538,7 +1583,7 @@ export class Mob {
     const yaw = Number.isFinite(p.yaw) ? p.yaw : 0;
     const fwdX = -Math.sin(yaw), fwdZ = -Math.cos(yaw);
     const close = !!(opts && opts.close);
-    const radii = close ? [2.2, 4.5, 3.2, 6.0] : [4.5, 3.2, 6.0];
+    const radii = close ? [2.6, 4.5, 3.2, 6.0] : [4.5, 3.2, 6.0];
     const minDist = close ? 2.0 : 3;
     const angles = [];
     for (let i = 0; i < 8; i++) angles.push((i / 8) * Math.PI * 2 + (this.mistStepSeed || 0));
@@ -1551,7 +1596,7 @@ export class Mob {
     // deterministically forever (round-17 live: 1 success in 44
     // mist-step calls). A closer or farther ring usually has a clear
     // spot the 4.5 ring does not.
-    // The close ring is a CENTRAL-FRONT landing only: at 2.2 blocks a
+    // The close ring is a CENTRAL-FRONT landing only: at 2.6 blocks a
     // back or side landing pins the mob in the player's blind spot, too
     // close to orbit around to the front — round 28: facing a wall, the
     // close ring landed a Frostling at 2.2 blocks directly BEHIND the
@@ -1565,7 +1610,7 @@ export class Mob {
     // not in the central front (< 0.9, ~26°) is skipped, and the
     // search falls through to the standard rings.
     for (const radius of radii) for (const a of angles) {
-      if (close && radius === 2.2 && (fwdX * Math.cos(a) + fwdZ * Math.sin(a)) < 0.9) continue;
+      if (close && radius === 2.6 && (fwdX * Math.cos(a) + fwdZ * Math.sin(a)) < 0.9) continue;
       const x = p.x + Math.cos(a) * radius, z = p.z + Math.sin(a) * radius;
       const bx = Math.floor(x), bz = Math.floor(z);
       let ground = null;
@@ -1724,12 +1769,17 @@ export class Mob {
 // at 1.0 blocks is big but complete" was wrong and the live
 // round-35 re-test showed heads-only blue blocks with the
 // near-white horns floating separately in mid-frame. The clamp
-// therefore holds trial mobs at 2.2 blocks — the same distance
+// therefore holds trial mobs at 2.6 blocks — the same distance
 // the trial spacing stops at — so no position change in the
 // substep can leave a trial mob inside display distance at the
-// end of it. 2.2 is inside the trial attack range (2.6), so the
-// mob can still wind up and land from the clamped distance — the
-// clamp changes no hit, only where the mob stands when it swings.
+// end of it. Round 38: 2.2 was the display distance through round
+// 37, but the feet at 2.2 sit at y~995 of a 998 px frame, behind
+// the centred hotbar and the bars above it, so live the mob still
+// read as head-and-shoulders only. At 2.6 the feet sit at ~924 px,
+// above the hotbar, and the whole creature is in frame. 2.6 is
+// inside the trial attack range (3.0), so the mob can still wind
+// up and land from the clamped distance — the clamp changes no
+// hit, only where the mob stands when it swings.
 // clampTrialPersonalSpace moves a mob in the trial fight that ended
 // a substep inside TRIAL_PERSONAL_SPACE back out to exactly that
 // distance along the radius — preserving its bearing, so it stays
@@ -1747,7 +1797,7 @@ export class Mob {
 // caller passes the fight predicate (trialId OR dungeon active);
 // when it is omitted the clamp falls back to the mob's own
 // trialId, so the existing unit tests and harnesses keep working.
-export const TRIAL_PERSONAL_SPACE = 2.2;
+export const TRIAL_PERSONAL_SPACE = 2.6;
 export function clampTrialPersonalSpace(mob, player, world, inTrialFight) {
   if (!mob || !player || mob.dead) return false;
   const inFight = inTrialFight === undefined ? !!mob.trialId : !!inTrialFight;

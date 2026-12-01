@@ -4,27 +4,27 @@
 import { xpToNext,safeAdventure,grantXP,trialLocation,ruinBlocks,
   FROST_CREATURES,winterMobLevel,winterKillXP,trialWaves,stormspireWaves,auroraWaves,abyssWaves,withinWard,chooseWinterMob,
   graceRemainingSeconds }
-from './adventure-core.js?v=37';
-import {mergeProgressReceipt} from './progress-receipt.js?v=37';
+from './adventure-core.js?v=38';
+import {mergeProgressReceipt} from './progress-receipt.js?v=38';
 import { DUNGEON_VERSION,ROOM_NAMES,ROOM_OFFSETS,ENTRANCE_OFFSET,chamberPosition,dungeonEntrance,
- withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=37';
-import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=37';
-import { createTrialFrontManager } from './trial-front-manager.js?v=37';
-import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=37';
+ withinDungeonEntry,enteredChamber,generateFrostDungeon,chooseTrialSpawn } from './frost-dungeon.js?v=38';
+import { aimedCreature,actionForTarget } from './combat-hud-core.js?v=38';
+import { createTrialFrontManager } from './trial-front-manager.js?v=38';
+import { playerAttackBonus,playerMaxHealth,healthAfterLevelUp } from './combat-progression.js?v=38';
 import { AURORA_VERSION,AURORA_UNLOCK_LEVEL,AURORA_ROOM_NAMES,AURORA_ROOM_OFFSETS,
   AURORA_FOOTPRINT,AURORA_REWARDS,auroraRoom,nearAuroraGate,inAuroraRoom,
-  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=37';
+  findAuroraSite,generateAuroraCitadel } from './aurora-citadel.js?v=38';
 import { ABYSS_VERSION,ABYSS_UNLOCK_LEVEL,ABYSS_ROOM_NAMES,ABYSS_ROOM_OFFSETS,
   ABYSS_FOOTPRINT,ABYSS_REWARDS,abyssRoom,nearAbyssGate,inAbyssRoom,
-  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=37';
+  findAbyssSite,generateFrostboundAbyss } from './frostbound-abyss.js?v=38';
 import { STORM_VERSION,STORM_UNLOCK_LEVEL,STORM_ROOM_NAMES,STORM_ROOM_OFFSETS,
   STORM_FOOTPRINT,stormRoom,nearStormGate,inStormRoom,stormSite,generateStormspire }
-  from './stormspire-dungeon.js?v=37';
+  from './stormspire-dungeon.js?v=38';
 import { survivalVitals,checkFrostRecovery,recoveredHealth,
-  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=37';
+  FROST_RECOVERY_COST,FROST_RECOVERY_COOLDOWN } from './winter-survival-core.js?v=38';
 import {MAX_WARD_TIER,WARD_COSTS,WARD_CONFIG,REPAIR_COST,REPAIR_INTEGRITY,
   SIEGE_REWARDS,wardKey,wardTier,wardStats,wardContains,canUpgradeWard,
-  siegeWaves,canStartSiege} from './castle-defense-core.js?v=37';
+  siegeWaves,canStartSiege} from './castle-defense-core.js?v=38';
 
 export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explorer,isInterfaceBusy=()=>false}) {
   let progress=safeAdventure(),world=null,denPending=false,buildPlan=[],buildIndex=0;
@@ -64,7 +64,7 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
   // update()): the zone is generous, not infinite — 60 s, twice the
   // longest live entrance stand (30 s) — and the pill counts it down
   // in real time so the protection is visible, never silent.
-  function trialSnapshot(){ return trial?{chapter:trial.chapter,wave:trial.wave}:null; }
+  function trialSnapshot(){ return trial?{chapter:trial.chapter,wave:trial.wave,startedAt:trial.startedAt}:null; }
   function armTrialRestart(snapshot){
     pendingTrialRestart = snapshot && typeof snapshot==='object' &&
       ['frost','storm','aurora','abyss'].includes(snapshot.chapter)
@@ -1067,8 +1067,14 @@ export function initAdventure({game,B,openDialog,closeDialog,panel,notify,explor
       }
     }
     closeDialog();
+    // Round 38 — record when the trial started, in the same game-time
+    // base the mobs read (game.realTime, falling back to game.time):
+    // the behind-you banner is suppressed for the first 12 s of a
+    // trial, while the front manager is still bringing the mobs to
+    // the front — a hit then is an arrival, not a flanking.
     trial={id:++nextRun,chapter:abyss?'abyss':aurora?'aurora':storm?'storm':'frost',wave:0,
-      remaining:new Set(),nextIn:0,waiting:false};
+      remaining:new Set(),nextIn:0,waiting:false,
+      startedAt:(typeof game.realTime==='number'?game.realTime:(typeof game.time==='number'?game.time:0))};
     frontManager.reset();
     spawnWave();
     grantTrialGrace();

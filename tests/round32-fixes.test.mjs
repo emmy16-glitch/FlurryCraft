@@ -175,7 +175,7 @@ globalThis.requestAnimationFrame = () => 0;
 // game.realTime by the frame's real elapsed time — exactly as main.js
 // frame() does. The manager runs once per frame, as adventure.update()
 // calls it. Front status is sampled every real second and judged by
-// the CENTRAL front (dist < 2.5, dot > 0.7, clear melee LOS): the
+// the CENTRAL front (dist < 2.9, dot > 0.7, clear melee LOS): the
 // live discriminator wants the mob visibly in front, not at the
 // screen edge (dot 0.5 is 60° off-axis, outside the ~56°
 // horizontal half-FOV). The LOOSE front (dot > 0.3) is measured too:
@@ -269,12 +269,12 @@ function doorFight({seedStr = 'CLAY-LOFI-ADVENTURE', yaw = -1.429, seconds = 60,
     // reported as its own field and `loose` still uses it.
     const fullyVisible = (ang + Math.atan(0.3 / Math.max(d, 0.5))) < HALF_H;
     return {d: +d.toFixed(2), dot: +dot.toFixed(2), los, screenFrac, fullyVisible,
-      loose: d < 2.5 && dot > 0.3 && los,
+      loose: d < 2.9 && dot > 0.3 && los,
       // Inclusive boundary (round 32): the orbit stops steering at
       // dot >= 0.9, so its equilibrium sits AT 0.9 — a strict >
       // fails a mob the orbit considers in front. The live-visible
       // test is "on screen, central, ~2 blocks", not the swing line.
-      central: d < 2.5 && dot >= 0.9 && fullyVisible};
+      central: d < 2.9 && dot >= 0.9 && fullyVisible};
   };
   const hitTimes = [];
   const samples = [];
@@ -435,17 +435,17 @@ test('round-32 bug 1 — a close-ring mist-step lands in the CENTRAL front, not 
   assert.equal(ok, true, 'the close-ring mist-step lands');
   const d = Math.hypot(mob.x - p.x, mob.z - p.z);
   const dot = d > 1e-6 ? ((mob.x - p.x) * fwdX + (mob.z - p.z) * fwdZ) / d : 0;
-  assert.ok(d < 2.5, 'the close landing is inside 2.5 blocks (got ' + d.toFixed(2) + ')');
+  assert.ok(d < 2.9, 'the close landing is inside 2.9 blocks (got ' + d.toFixed(2) + ')');
   assert.ok(dot >= 0.9, 'the close landing is in the CENTRAL front (dot ' + dot.toFixed(2) + '), not at the screen edge');
   assert.ok(mob.hasMeleeLOS(p), 'the close landing has a clear swing line');
 });
 
 test('round-32 bug 1 — source: one central-front definition (dot >= 0.9) in the manager, the orbit, the close ring and everFront', () => {
-  assert.match(managerSrc, /dist < 2\.5 && dot >= 0\.9 && mob\.hasMeleeLOS/,
+  assert.match(managerSrc, /dist < 2\.9 && dot >= 0\.9 && mob\.hasMeleeLOS/,
     'the trial front manager only counts a mob as seen-in-front in the central front (dot >= 0.9)');
   assert.match(mobsSrc, /if \(dot < 0\.93\) \{/,
     'the orbit walks a flank mob in until dot >= 0.93 — 0.03 above the 0.9 definition, so its ±0.02 oscillation settles above the line instead of straddling it');
-  assert.match(mobsSrc, /if \(close && radius === 2\.2 && \(fwdX \* Math\.cos\(a\) \+ fwdZ \* Math\.sin\(a\)\) < 0\.9\) continue;/,
+  assert.match(mobsSrc, /if \(close && radius === 2\.6 && \(fwdX \* Math\.cos\(a\) \+ fwdZ \* Math\.sin\(a\)\) < 0\.9\) continue;/,
     'the close ring only lands in the central front (dot >= 0.9)');
   assert.match(mobsSrc, /if \(dot >= 0\.9 && losClose\) this\.everFront = true;/,
     'everFront (chase branch) only counts the central front');
