@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=33';
-import { Arrow } from './entities.js?v=33';
-import { assistedMeleeTarget } from './combat-targeting.js?v=33';
-import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=33';
+import * as B from './blocks.js?v=34';
+import { Arrow } from './entities.js?v=34';
+import { assistedMeleeTarget } from './combat-targeting.js?v=34';
+import { playerAttackDamage,playerMaxHealth } from './combat-progression.js?v=34';
 import {guardDamage,isSwordEquipped,GUARD_MAX_STAMINA,GUARD_DRAIN_PER_SECOND,
-  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=33';
+  GUARD_REGEN_PER_SECOND,GUARD_BREAK_COOLDOWN} from './combat-guard.js?v=34';
 
 const REACH = 5.0;
 // Earned progress is not loot to lose on death: a Frost Shard (and the

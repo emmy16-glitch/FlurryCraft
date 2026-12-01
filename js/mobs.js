@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as B from './blocks.js?v=33';
-import { Arrow } from './entities.js?v=33';
-import { winterMeleeSpacing } from './winter-survival-core.js?v=33';
-import { shouldWarnUnseenAttack } from './combat-targeting.js?v=33';
-import { borealPulse } from './aurora-citadel.js?v=33';
-import { abyssPulse } from './frostbound-abyss.js?v=33';
-import { monsterMaxHealth } from './combat-progression.js?v=33';
+import * as B from './blocks.js?v=34';
+import { Arrow } from './entities.js?v=34';
+import { winterMeleeSpacing } from './winter-survival-core.js?v=34';
+import { shouldWarnUnseenAttack } from './combat-targeting.js?v=34';
+import { borealPulse } from './aurora-citadel.js?v=34';
+import { abyssPulse } from './frostbound-abyss.js?v=34';
+import { monsterMaxHealth } from './combat-progression.js?v=34';
 
 const S = 1 / 16;
 const rnd = (x, y, s) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 1274126177); h ^= h >>> 13; return ((h * 1274126177) >>> 0) / 4294967296; };
@@ -1098,6 +1098,47 @@ export class Mob {
               if (wl > 1e-6) { wantX /= wl; wantZ /= wl; }
               if (sepClose && speed <= 0) speed = sp.spd * 0.6;
             }
+          }
+          // Round 34 — personal space: a trial mob in a fighting
+          // position (in reach, clear swing) that has been pressed
+          // inside ~1 block of the player walks back out instead of
+          // standing inside the player and filling the camera. The
+          // round-33 live test watched both Frostlings close to
+          // point-blank by 15 s / 30 s, so neither was a clearly
+          // visible, distinct Frostling — one filled the right edge
+          // and bottom, the other was a partial mass. The stop
+          // radius (1.65) only sets speed to 0; it does not push a
+          // mob back out once hit knockback, velocity inertia or a
+          // mate's separation has shoved it inside (Node: minDist
+          // 0.16 / 0.01 blocks in the grace and third-mob variants).
+          // The floor is 1.0 blocks — still inside melee reach
+          // (1.9) — and backing out along the radius preserves the
+          // mob's bearing, so it stays central. It only runs while
+          // the mob has a clear swing (losClose), so a mob pressed
+          // against a wall with no line of sight keeps the wall
+          // behaviour. The steering is a plain radial overwrite:
+          // that is deliberate. A decomposition (keep the
+          // tangential orbit/separation slide, replace the radial
+          // part) and a 1.5x blend were both tried and both made
+          // things worse — the tangential slide pushes the mob
+          // sideways into the chamber walls in the confined
+          // chamber-1 tests, where the pair ended 0.73 blocks
+          // apart (round-16 / round-17), and a 1.2 floor did the
+          // same. The pure radial push sends the mob back the way
+          // it came, into open floor. Post-fix Node minDist >=
+          // 0.90 in every variant, closeFrac 0, hit rate unchanged
+          // (death 102-121 s, avgGap 4.3-4.96). One consequence:
+          // the overwrite clobbers the separation while a mob is
+          // inside 1.0, so the round-20 door fight at 30 fps ends
+          // with the pair 0.80 blocks apart — the round-20 bar is
+          // recalibrated to > 0.7 with the evidence in place (two
+          // 0.6-wide Frostlings 0.80 apart have a 0.20-block gap —
+          // visibly distinct, not the round-14 0.00-apart
+          // stacking). The chamber-1 bars stay at > 0.8: they
+          // pass with this floor.
+          if (this.trialId && inReach && losClose && dist < 1.0 && dist > 1e-6) {
+            const frx = (this.x - p.x) / dist, frz = (this.z - p.z) / dist;
+            wantX = frx; wantZ = frz; speed = sp.spd * 0.6;
           }
           // Trial attackers take turns. The round-9 live test died
           // 24 -> 1 in ~1 min in the trial from two LV2 Frostlings

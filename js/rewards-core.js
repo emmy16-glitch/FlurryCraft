@@ -1,6 +1,6 @@
 // FlurryCraft Rewards Hub: OFFLINE GAME POINTS ONLY.
-import {safeExpedition,expeditionCard,acceptExpedition,recordExpeditionPlacement,finishExpedition} from './expedition-core.js?v=33';
-import {addTrialDistance} from './winter-trials.js?v=33';
+import {safeExpedition,expeditionCard,acceptExpedition,recordExpeditionPlacement,finishExpedition} from './expedition-core.js?v=34';
+import {addTrialDistance} from './winter-trials.js?v=34';
 // Browser saves can be modified. Nothing in this module authorizes or pays SUI.
 export const REWARD_SCHEMA=1;
 export const CRYPTO_REWARDS_ENABLED=false;
